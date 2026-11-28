@@ -365,3 +365,52 @@ export function filterAndRankMedicines(
     return sortAz ? compareNameID(a.name, b.name) : compareNameID(b.name, a.name);
   });
 }
+
+export interface AuthErrorInfo {
+  title: string;
+  message: string;
+  tone: 'warning' | 'error';
+}
+
+export function formatAuthError(err: unknown): AuthErrorInfo {
+  const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code?: unknown }).code || '') : '';
+  const raw = typeof err === 'object' && err !== null && 'message' in err ? String((err as { message?: unknown }).message || '') : '';
+  const haystack = `${code} ${raw}`.toLowerCase();
+
+  if (haystack.includes('auth/popup-closed-by-user') || haystack.includes('auth/cancelled-popup-request')) {
+    return {
+      title: 'Login dibatalkan',
+      message: 'Jendela login Google ditutup sebelum selesai. Klik tombol di bawah untuk mencoba lagi.',
+      tone: 'warning',
+    };
+  }
+  if (haystack.includes('auth/popup-blocked')) {
+    return {
+      title: 'Popup diblokir browser',
+      message: 'Izinkan popup untuk situs ini di pengaturan browser, lalu klik Masuk dengan Google lagi.',
+      tone: 'warning',
+    };
+  }
+  if (haystack.includes('auth/network-request-failed')) {
+    return {
+      title: 'Koneksi bermasalah',
+      message: 'Tidak dapat terhubung ke Google. Periksa koneksi internet lalu coba lagi.',
+      tone: 'error',
+    };
+  }
+  if (haystack.includes('auth/unauthorized-domain')) {
+    return {
+      title: 'Domain belum diizinkan',
+      message: 'Domain situs ini belum terdaftar di Firebase Auth. Hubungi pemilik apotek.',
+      tone: 'error',
+    };
+  }
+  if (raw && !raw.startsWith('Firebase:')) {
+    return { title: 'Login gagal', message: raw, tone: 'error' };
+  }
+  return {
+    title: 'Login gagal',
+    message: 'Terjadi kendala saat masuk dengan Google. Silakan coba lagi.',
+    tone: 'error',
+  };
+}

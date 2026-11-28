@@ -6,15 +6,20 @@ import { parseAndValidateBackupJson } from '../src/backup.ts';
 import { sanitizeExcelCellValue } from '../src/excel.ts';
 import {
   DELTA_OVERLAP_MS,
+  REALTIME_MEDICINE_OVERLAP_MS,
   applyCloudResetEpoch,
+  buildUpdatedMedicineFromImport,
   computeAtomicStockUpdates,
   computeDeltaSinceMs,
+  computeRealtimeMedicineSinceMs,
   mergeMedicineDeltaRows,
   mergeSyncIntoState,
+  nextMonotonicTimestamp,
 } from '../src/syncMerge.ts';
 import {
   compareNameID,
   filterAndRankMedicines,
+  formatAuthError,
   nextProgressiveLimit,
 } from '../src/types.ts';
 
@@ -426,4 +431,240 @@ test('sanitizeExcelCellValue escapes formula prefixes and firebase.json defines 
   assert.equal(headerMap['X-Content-Type-Options'], 'nosniff');
   assert.equal(headerMap['X-Frame-Options'], 'DENY');
   assert.equal(headerMap['Referrer-Policy'], 'strict-origin-when-cross-origin');
+});
+
+test('formatAuthError maps raw Firebase auth errors into clear Indonesian messages', () => {
+  const closed = formatAuthError({ code: 'auth/popup-closed-by-user', message: 'Firebase: Error (auth/popup-closed-by-user).' });
+  assert.equal(closed.tone, 'warning');
+  assert.doesNotMatch(closed.message, /Firebase:/);
+
+  const blocked = formatAuthError({ code: 'auth/popup-blocked' });
+  assert.equal(blocked.tone, 'warning');
+
+  const net = formatAuthError({ code: 'auth/network-request-failed' });
+  assert.equal(net.tone, 'error');
+
+  const rawFb = formatAuthError({ message: 'Firebase: Error (auth/internal-error).' });
+  assert.equal(rawFb.tone, 'error');
+  assert.doesNotMatch(rawFb.message, /Firebase:/);
+});
+
+test('buildUpdatedMedicineFromImport skips unchanged rows and clears missing remoteId dirty flag cleanly', () => {
+  const existing = {
+    id: 1,
+    name: 'Paracetamol 500mg',
+    category: 'Obat Bebas',
+    medicineType: 'Tablet',
+    unit: 'Strip',
+    buyPrice: 2000,
+    sellPrice: 4000,
+    wholesalePrice: 3500,
+    stock: 20,
+    expiryDate: '2027-12-31',
+    barcode: '899123',
+    createdAt: '2026-11-01T00:00:00.000Z',
+    remoteId: 'obat-1',
+    updatedAt: 1000,
+    terhapus: false,
+    kotor: false,
+  };
+
+  // Identical Excel row must return null so 1609 unchanged medicines do not dirty/re-sync
+  const unchanged = buildUpdatedMedicineFromImport(
+    existing,
+    {
+      name: ' Paracetamol 500mg ',
+      category: 'Obat Bebas',
+      medicineType: 'Tablet',
+      unit: 'Strip',
+      buyPrice: 2000,
+      sellPrice: 4000,
+      wholesalePrice: 3500,
+      stock: 20,
+      expiryDate: '2027-12-31',
+      barcode: '899123',
+    },
+    '899123',
+    9000
+  );
+  assert.equal(unchanged, null);
+
+  // Changed stock bumps updatedAt and sets kotor: true
+  const changed = buildUpdatedMedicineFromImport(
+    existing,
+    {
+      name: 'Paracetamol 500mg',
+      category: 'Obat Bebas',
+      medicineType: 'Tablet',
+      unit: 'Strip',
+      buyPrice: 0,
+      sellPrice: 0,
+      wholesalePrice: 0,
+      stock: 15,
+      expiryDate: null,
+      barcode: null,
+    },
+    null,
+    9000
+  );
+  assert.ok(changed);
+  assert.equal(changed.stock, 15);
+  assert.equal(changed.sellPrice, 4000);
+  assert.equal(changed.updatedAt, 9000);
+  assert.equal(changed.kotor, true);
+
+  // Dirty row without remoteId must clear kotor instead of leaving stillDirty true forever
+  const baseWithOrphan = {
+    medicines: [{ ...existing, remoteId: '', kotor: true }],
+    sales: [],
+    saleItems: [],
+    cashEntries: [],
+    purchases: [],
+    purchaseItems: [],
+    suppliers: [],
+    closedMonths: [],
+    lastSyncAt: 0,
+  };
+  const emptyRemote = { obat: [], penjualan: [], pbf: [], kas: [], pemasok: [], penjualan_item: [], pbf_item: [] };
+  const emptyPush = { medicines: new Map(), sales: new Map(), purchases: new Map(), cashEntries: new Map(), suppliers: new Map(), saleItems: new Map(), purchaseItems: new Map() };
+  const nopMappers = {
+    obatFromMap: () => null,
+    penjualanFromMap: () => null,
+    pbfFromMap: () => null,
+    kasFromMap: () => null,
+    pemasokFromMap: () => null,
+    itemJualFromMap: () => null,
+    itemPbfFromMap: () => null,
+  };
+  const merged = mergeSyncIntoState(baseWithOrphan, emptyRemote, emptyPush, nopMappers, 9500);
+  assert.equal(merged.stillDirty, false);
+  assert.equal(merged.nextDb.medicines[0].kotor, false);
+});
+
+test('mergeSyncIntoState and nextMonotonicTimestamp keep slower-clock edits from reverting', () => {
+  const remoteFutureTs = 2_000_000_000_000;
+  const localClockBehind = 1_700_000_000_000;
+  const fromMap = (m, localId) => ({
+    id: localId,
+    remoteId: m.remoteId,
+    updatedAt: m.updatedAt,
+    terhapus: Boolean(m.terhapus),
+    kotor: false,
+    name: m.name,
+    category: m.category || 'Umum',
+    medicineType: m.medicineType || '',
+    unit: m.unit || 'Strip',
+    buyPrice: m.buyPrice || 0,
+    sellPrice: m.sellPrice || 0,
+    wholesalePrice: m.wholesalePrice || 0,
+    stock: m.stock || 0,
+    expiryDate: m.expiryDate ?? null,
+    barcode: m.barcode ?? null,
+    createdAt: m.createdAt || '',
+  });
+  const nopMappers = {
+    obatFromMap: fromMap,
+    penjualanFromMap: () => null,
+    pbfFromMap: () => null,
+    kasFromMap: () => null,
+    pemasokFromMap: () => null,
+    itemJualFromMap: () => null,
+    itemPbfFromMap: () => null,
+  };
+  const emptyRemote = { obat: [], penjualan: [], pbf: [], kas: [], pemasok: [], penjualan_item: [], pbf_item: [] };
+  const emptyPush = { medicines: new Map(), sales: new Map(), purchases: new Map(), cashEntries: new Map(), suppliers: new Map(), saleItems: new Map(), purchaseItems: new Map() };
+
+  // Device 2 pulls medicine created on Device 1 whose clock is ahead
+  const base = {
+    medicines: [],
+    sales: [],
+    saleItems: [],
+    cashEntries: [],
+    purchases: [],
+    purchaseItems: [],
+    suppliers: [],
+    closedMonths: [],
+    lastSyncAt: 0,
+  };
+  const remoteObatDoc = {
+    id: 'obat-skew',
+    data: { remoteId: 'obat-skew', name: 'Amoxicillin', stock: 10, updatedAt: remoteFutureTs, terhapus: false },
+  };
+  const pulled = mergeSyncIntoState(
+    base,
+    { ...emptyRemote, obat: [remoteObatDoc] },
+    emptyPush,
+    nopMappers,
+    localClockBehind
+  );
+  // Cursor advances to maxRemoteUpdatedAt so next delta sync does not re-pull 1609 docs
+  assert.equal(pulled.nextDb.lastSyncAt, remoteFutureTs);
+
+  // Device 2 edits stock even though Date.now() is still behind remoteFutureTs
+  const medPulled = pulled.nextDb.medicines[0];
+  const editedAt = nextMonotonicTimestamp(localClockBehind, medPulled.updatedAt, pulled.nextDb.lastSyncAt);
+  assert.equal(editedAt, remoteFutureTs + 1);
+  const afterEdit = {
+    ...pulled.nextDb,
+    medicines: [{ ...medPulled, stock: 25, updatedAt: editedAt, kotor: true }],
+  };
+
+  // Realtime echo or older server snapshot does not overwrite edited stock
+  const afterDelta = mergeMedicineDeltaRows(afterEdit, [remoteObatDoc], fromMap);
+  assert.equal(afterDelta.medicines[0].stock, 25);
+  assert.equal(afterDelta.medicines[0].kotor, true);
+});
+
+test('scoped resets isolate shared medicine reset from per-account sales and cash', () => {
+  const db = {
+    medicines: [
+      { id: 1, remoteId: 'obat-old', updatedAt: 500, terhapus: false, kotor: false, name: 'Lama', category: 'Umum', unit: 'Strip', buyPrice: 1, sellPrice: 2, wholesalePrice: 0, stock: 5, expiryDate: null, barcode: null, createdAt: '' },
+    ],
+    sales: [
+      { id: 1, remoteId: 'jual-akun2', updatedAt: 500, terhapus: false, kotor: false, invoiceNo: 'INV', total: 2000, paymentMethod: 'Tunai', amountPaid: 2000, changeAmount: 0, createdAt: '' },
+    ],
+    saleItems: [],
+    cashEntries: [
+      { id: 1, remoteId: 'kas-akun2', updatedAt: 500, terhapus: false, kotor: false, type: 'in', category: 'Penjualan', description: 'INV', amount: 2000, source: 'sale', createdAt: '' },
+    ],
+    purchases: [],
+    purchaseItems: [],
+    suppliers: [],
+    closedMonths: ['2026-10'],
+    lastSyncAt: 600,
+    lastResetSeenAt: 0,
+    lastUserResetSeenAt: 0,
+  };
+
+  // Owner resets shared medicines (sharedResetAt=1000) -> Account 2 keeps its own sales/cash/closedMonths
+  const afterMedReset = applyCloudResetEpoch(db, 1000, 'medicines');
+  assert.equal(afterMedReset.medicines.length, 0);
+  assert.equal(afterMedReset.sales.length, 1);
+  assert.equal(afterMedReset.cashEntries.length, 1);
+  assert.deepEqual(afterMedReset.closedMonths, ['2026-10']);
+  assert.equal(afterMedReset.lastResetSeenAt, 1000);
+  assert.equal(afterMedReset.lastUserResetSeenAt, 0);
+
+  // Per-account reset clears account tables without wiping shared medicines
+  const afterAccReset = applyCloudResetEpoch(db, 1200, 'account');
+  assert.equal(afterAccReset.medicines.length, 1);
+  assert.equal(afterAccReset.sales.length, 0);
+  assert.equal(afterAccReset.cashEntries.length, 0);
+  assert.deepEqual(afterAccReset.closedMonths, []);
+  assert.equal(afterAccReset.lastResetSeenAt, 0);
+  assert.equal(afterAccReset.lastUserResetSeenAt, 1200);
+});
+
+test('computeRealtimeMedicineSinceMs anchors to lastSyncAt when local clock lags', () => {
+  const localClock = 1_700_000_000_000;
+  const serverAheadSyncAt = 1_700_003_600_000;
+  assert.equal(
+    computeRealtimeMedicineSinceMs(localClock, 0),
+    localClock - REALTIME_MEDICINE_OVERLAP_MS
+  );
+  assert.equal(
+    computeRealtimeMedicineSinceMs(localClock, serverAheadSyncAt),
+    serverAheadSyncAt - REALTIME_MEDICINE_OVERLAP_MS
+  );
+  assert.equal(computeRealtimeMedicineSinceMs(1000, 0), 0);
 });

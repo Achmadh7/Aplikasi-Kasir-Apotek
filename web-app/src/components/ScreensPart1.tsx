@@ -41,7 +41,6 @@ import {
   TrendingUp,
   Package,
   CheckCircle2,
-  ShoppingCart,
   X,
 } from 'lucide-react';
 
@@ -79,7 +78,7 @@ export const StockPill: React.FC<{ stock: number }> = ({ stock }) => {
       : 'bg-[#BA1A1A] text-white';
   return (
     <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${style}`}
+      className={`inline-flex items-center justify-center shrink-0 whitespace-nowrap min-w-[116px] px-2.5 py-1 rounded-full text-xs font-bold leading-none tabular-nums ${style}`}
     >
       Stok {stock} • {label}
     </span>
@@ -187,17 +186,7 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
 
   return (
     <div className="space-y-4">
-      {/* Top Bar: Ringkasan */}
-      <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] shadow-xs p-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="hdr-slideup text-lg sm:text-xl font-extrabold tracking-tight text-[#1C1917]">
-            Ringkasan Apotek
-          </h1>
-          <p className="text-xs text-[#57534E] mt-0.5">
-            {dash.totalSalesToday} transaksi hari ini • Kemarin {formatIDR(dash.yesterdayIn)}
-          </p>
-        </div>
-      </div>
+      <h1 className="sr-only">Beranda Apotek Lestari</h1>
 
       {/* 2-Card KPI Strip: Penjualan Hari Ini & Transaksi Hari Ini ONLY */}
       <div className="grid grid-cols-2 gap-3">
@@ -782,7 +771,7 @@ export const StokScreen: React.FC = () => {
                     className="cv-card rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-3.5 space-y-2.5 shadow-xs"
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className="font-bold text-sm text-[#1C1917] leading-snug break-words">{m.name}</p>
                         <p className="text-xs text-[#57534E] mt-0.5">
                           {m.category} • {m.unit}
@@ -878,7 +867,9 @@ export const StokScreen: React.FC = () => {
                   <th className="py-3.5 px-3 text-right">Harga Grosir</th>
                   <th className="py-3.5 px-3">Status Stok</th>
                   <th className="py-3.5 px-3">Kadaluarsa</th>
-                  <th className="py-3.5 px-4 text-right">Aksi</th>
+                  <th className="py-3.5 px-4 text-right sticky right-0 z-20 bg-[#DCEBE2] shadow-[-1px_0_0_#B7D6C3]">
+                    Aksi
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#B7D6C3]">
@@ -894,7 +885,7 @@ export const StokScreen: React.FC = () => {
                     return (
                       <tr
                         key={m.id}
-                        className="hover:bg-[#DCEBE2]/60 transition"
+                        className="group hover:bg-[#DCEBE2]/60 transition"
                       >
                         <td className="py-3 px-4 font-bold text-[#1C1917]">
                           <div>{m.name}</div>
@@ -940,7 +931,7 @@ export const StokScreen: React.FC = () => {
                             '-'
                           )}
                         </td>
-                        <td className="py-3 px-4 text-right">
+                        <td className="py-3 px-4 text-right sticky right-0 z-[5] bg-[#E8F2EC] group-hover:bg-[#DCEBE2] shadow-[-1px_0_0_#B7D6C3] transition-colors">
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
@@ -1192,7 +1183,8 @@ export const ReceiptModal: React.FC<{
   sale: Sale;
   items: SaleItem[];
   onClose: () => void;
-}> = ({ sale, items, onClose }) => {
+  justPaid?: boolean;
+}> = ({ sale, items, onClose, justPaid = false }) => {
   const [paperWidth, setPaperWidth] = useState<'58' | '80'>(() =>
     localStorage.getItem('apotek_receipt_paper') === '58' ? '58' : '80'
   );
@@ -1210,6 +1202,13 @@ export const ReceiptModal: React.FC<{
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
+  const paidHighlight =
+    sale.paymentMethod === 'Tunai'
+      ? sale.changeAmount > 0
+        ? `Kembali ${formatIDR(sale.changeAmount)}`
+        : 'Uang Pas'
+      : `Lunas · ${formatIDR(sale.total)}`;
+
   return createPortal(
     <div
       id="receipt-print-portal"
@@ -1219,126 +1218,177 @@ export const ReceiptModal: React.FC<{
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+      className="receipt-backdrop fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
     >
       <style>{`@media print { @page { size: ${paperWidth}mm auto; margin: 0; } }`}</style>
-      <div className="bg-white text-black rounded-3xl max-w-sm w-full p-6 shadow-2xl max-h-[92vh] overflow-y-auto">
+      <div className="max-w-sm w-full">
+        {justPaid && (
+          <div
+            aria-hidden="true"
+            className="no-print mx-6 h-2.5 rounded-full bg-[#142E27] border border-white/10 shadow-inner"
+          />
+        )}
         <div
-          id="printable-receipt"
-          data-paper={paperWidth}
-          className={`font-mono space-y-2 ${
-            paperWidth === '58' ? 'max-w-[220px] mx-auto text-[10px]' : 'text-xs'
+          className={`bg-white text-black rounded-3xl w-full shadow-2xl max-h-[90dvh] overflow-y-auto ${
+            justPaid ? 'receipt-unroll -mt-1.5 border border-[#B7D6C3]' : 'receipt-modal-in'
           }`}
         >
-          <div className="text-center border-b border-dashed border-gray-400 pb-2">
-            <img
-              src="/logo-512.jpg"
-              alt="Logo Apotek Lestari"
-              width={paperWidth === '58' ? 40 : 48}
-              height={paperWidth === '58' ? 40 : 48}
-              className={`mx-auto mb-1 object-contain grayscale contrast-125 ${
-                paperWidth === '58' ? 'w-10 h-10' : 'w-12 h-12'
-              }`}
-            />
-            <h2
-              className={`font-extrabold tracking-wide ${
-                paperWidth === '58' ? 'text-sm' : 'text-base'
-              }`}
+          {justPaid && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="no-print receipt-banner-in bg-[#DCFCE7] border-b border-[#B7D6C3] px-5 py-3.5 flex items-center justify-between gap-3"
             >
-              APOTEK LESTARI
-            </h2>
-            <p className="text-[11px]">Struk Pembayaran Resmi</p>
-            <p className="text-[11px]">{formatDateTimeID(sale.createdAt)} WIB</p>
-            <p className="text-[11px] font-bold">{sale.invoiceNo}</p>
-          </div>
-          <div className="space-y-1.5 border-b border-dashed border-gray-400 pb-2">
-            {items.map((it, idx) => (
-              <div key={idx}>
-                <div className="font-bold">
-                  {it.medicineName}{' '}
-                  {it.priceType === 'GROSIR' && (
-                    <span className="text-[10px] font-normal">(GROSIR)</span>
-                  )}
-                </div>
-                <div className="flex justify-between">
-                  <span>
-                    {it.qty} {it.unit} x {formatIDR(it.price)}
-                  </span>
-                  <span className="font-bold">{formatIDR(it.subtotal)}</span>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="receipt-check-pop w-8 h-8 rounded-xl bg-[#15803D] text-white flex items-center justify-center shrink-0">
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path className="receipt-check-stroke" d="M5 13l4 4L19 7" />
+                  </svg>
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-bold text-[#166534] leading-tight">
+                    Transaksi Lunas
+                  </p>
+                  <p className="text-base font-extrabold text-[#142E27] tabular-nums leading-tight truncate">
+                    {paidHighlight}
+                  </p>
                 </div>
               </div>
-            ))}
-          </div>
-          <div className="space-y-1">
+              <span className="px-2 py-0.5 rounded-lg bg-white/85 text-[10px] font-bold text-[#166534] shrink-0">
+                {sale.paymentMethod}
+              </span>
+            </div>
+          )}
+
+          <div className="p-6">
             <div
-              className={`flex justify-between font-bold ${
-                paperWidth === '58' ? 'text-xs' : 'text-sm'
+              id="printable-receipt"
+              data-paper={paperWidth}
+              className={`font-mono space-y-2 ${
+                paperWidth === '58' ? 'max-w-[220px] mx-auto text-[10px]' : 'text-xs'
               }`}
             >
-              <span>TOTAL</span>
-              <span>{formatIDR(sale.total)}</span>
+              <div className="text-center border-b border-dashed border-gray-400 pb-2">
+                <img
+                  src="/logo-512.jpg"
+                  alt="Logo Apotek Lestari"
+                  width={paperWidth === '58' ? 40 : 48}
+                  height={paperWidth === '58' ? 40 : 48}
+                  className={`mx-auto mb-1 object-contain grayscale contrast-125 ${
+                    paperWidth === '58' ? 'w-10 h-10' : 'w-12 h-12'
+                  }`}
+                />
+                <h2
+                  className={`font-extrabold tracking-wide ${
+                    paperWidth === '58' ? 'text-sm' : 'text-base'
+                  }`}
+                >
+                  APOTEK LESTARI
+                </h2>
+                <p className="text-[11px]">Struk Pembayaran Resmi</p>
+                <p className="text-[11px]">{formatDateTimeID(sale.createdAt)} WIB</p>
+                <p className="text-[11px] font-bold">{sale.invoiceNo}</p>
+              </div>
+              <div className="space-y-1.5 border-b border-dashed border-gray-400 pb-2">
+                {items.map((it, idx) => (
+                  <div key={idx}>
+                    <div className="font-bold">
+                      {it.medicineName}{' '}
+                      {it.priceType === 'GROSIR' && (
+                        <span className="text-[10px] font-normal">(GROSIR)</span>
+                      )}
+                    </div>
+                    <div className="flex justify-between">
+                      <span>
+                        {it.qty} {it.unit} x {formatIDR(it.price)}
+                      </span>
+                      <span className="font-bold">{formatIDR(it.subtotal)}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className="space-y-1">
+                <div
+                  className={`flex justify-between font-bold ${
+                    paperWidth === '58' ? 'text-xs' : 'text-sm'
+                  }`}
+                >
+                  <span>TOTAL</span>
+                  <span>{formatIDR(sale.total)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Metode Bayar</span>
+                  <span>{sale.paymentMethod}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span>Dibayar</span>
+                  <span>{formatIDR(sale.amountPaid)}</span>
+                </div>
+                <div className="flex justify-between font-bold">
+                  <span>Kembalian</span>
+                  <span>{formatIDR(sale.changeAmount)}</span>
+                </div>
+              </div>
+              <div className="text-center border-t border-dashed border-gray-400 pt-2 text-[11px]">
+                Terima kasih, semoga lekas sembuh!
+              </div>
             </div>
-            <div className="flex justify-between">
-              <span>Metode Bayar</span>
-              <span>{sale.paymentMethod}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Dibayar</span>
-              <span>{formatIDR(sale.amountPaid)}</span>
-            </div>
-            <div className="flex justify-between font-bold">
-              <span>Kembalian</span>
-              <span>{formatIDR(sale.changeAmount)}</span>
-            </div>
-          </div>
-          <div className="text-center border-t border-dashed border-gray-400 pt-2 text-[11px]">
-            Terima kasih, semoga lekas sembuh!
-          </div>
-        </div>
 
-        <div className="no-print mt-4 space-y-2.5">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-gray-600">Ukuran Kertas:</span>
-            <div className="flex rounded-lg bg-gray-100 p-0.5 font-bold">
-              <button
-                type="button"
-                onClick={() => selectPaper('58')}
-                className={`min-h-[44px] px-3.5 py-1.5 rounded-md ${
-                  paperWidth === '58'
-                    ? 'bg-[#15803D] text-white'
-                    : 'text-gray-700'
-                }`}
-              >
-                58mm
-              </button>
-              <button
-                type="button"
-                onClick={() => selectPaper('80')}
-                className={`min-h-[44px] px-3.5 py-1.5 rounded-md ${
-                  paperWidth === '80'
-                    ? 'bg-[#15803D] text-white'
-                    : 'text-gray-700'
-                }`}
-              >
-                80mm
-              </button>
+            <div className="no-print mt-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-gray-600">Ukuran Kertas:</span>
+                <div className="flex rounded-lg bg-gray-100 p-0.5 font-bold">
+                  <button
+                    type="button"
+                    onClick={() => selectPaper('58')}
+                    className={`min-h-[44px] px-3.5 py-1.5 rounded-md ${
+                      paperWidth === '58'
+                        ? 'bg-[#15803D] text-white'
+                        : 'text-gray-700'
+                    }`}
+                  >
+                    58mm
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => selectPaper('80')}
+                    className={`min-h-[44px] px-3.5 py-1.5 rounded-md ${
+                      paperWidth === '80'
+                        ? 'bg-[#15803D] text-white'
+                        : 'text-gray-700'
+                    }`}
+                  >
+                    80mm
+                  </button>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="flex-1 min-h-[44px] py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] active:scale-[0.97] text-white font-bold text-sm flex items-center justify-center gap-2 transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]"
+                >
+                  <Printer className="w-4 h-4" aria-hidden="true" /> Cetak Struk
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-gray-200 hover:bg-gray-300 active:scale-[0.97] text-gray-800 font-bold text-sm transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]"
+                >
+                  Selesai
+                </button>
+              </div>
             </div>
-          </div>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="flex-1 min-h-[44px] py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white font-bold text-sm flex items-center justify-center gap-2"
-            >
-              <Printer className="w-4 h-4" aria-hidden="true" /> Cetak Struk
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold text-sm"
-            >
-              Selesai
-            </button>
           </div>
         </div>
       </div>
@@ -1458,6 +1508,15 @@ export const KasirScreen: React.FC = () => {
     }, 0);
   }, [cart, medById]);
 
+  const cartSummary = useMemo(() => {
+    if (cart.length === 0) return '';
+    const latest = cart[cart.length - 1];
+    const medName = medById.get(latest.medicineId)?.name || 'Obat';
+    return cart.length === 1
+      ? `${medName} (${latest.qty}x)`
+      : `${medName} +${cart.length - 1} obat lain`;
+  }, [cart, medById]);
+
   const paidNum =
     paymentMethod !== 'Tunai'
       ? cartTotal
@@ -1505,21 +1564,6 @@ export const KasirScreen: React.FC = () => {
       <PageHeader
         title="Kasir"
         subtitle="Klik obat untuk masuk ke keranjang, lalu buka keranjang untuk pembayaran & cetak struk"
-        action={
-          cart.length > 0 ? (
-            <button
-              type="button"
-              onClick={() => setCartModalOpen(true)}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold flex items-center gap-2 transition"
-            >
-              <ShoppingCart className="w-4 h-4" aria-hidden="true" />
-              <span>Keranjang ({cartItemCount})</span>
-              <span className="px-2 py-0.5 rounded-lg bg-white/15 tabular-nums">
-                {formatIDR(cartTotal)}
-              </span>
-            </button>
-          ) : undefined
-        }
       />
 
       {/* Full-Width Medicine Picker */}
@@ -1615,7 +1659,7 @@ export const KasirScreen: React.FC = () => {
                     </p>
                   </div>
                   <div className="flex items-center justify-between gap-2 mt-3 pt-2 border-t border-[#B7D6C3]">
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <p className={`font-extrabold text-sm ${m.sellPrice > 0 ? 'text-[#166534]' : 'text-[#BA1A1A]'}`}>
                         {m.sellPrice > 0 ? formatIDR(m.sellPrice) : 'Belum ada harga'}
                       </p>
@@ -1644,22 +1688,33 @@ export const KasirScreen: React.FC = () => {
         </div>
       </div>
 
-      {/* Floating Cart Trigger Bar */}
+      {/* Floating Cart Dock (Forest Dock) */}
       {cart.length > 0 && !cartModalOpen && (
-        <div className="no-print fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] inset-x-3 md:left-[17.5rem] md:right-4 z-20 pointer-events-none flex justify-center">
+        <div className="no-print fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] inset-x-3 xl:left-[17.5rem] xl:right-4 z-20 pointer-events-none flex justify-center">
           <button
             type="button"
             onClick={() => setCartModalOpen(true)}
-            className="pointer-events-auto pill-pop w-full max-w-lg min-h-[52px] px-4 py-3 rounded-2xl bg-[#142E27] hover:bg-[#1D4036] text-white shadow-xl border border-[#244C41] flex items-center justify-between gap-3 transition"
+            aria-label={`Buka keranjang, ${cartItemCount} item, total ${formatIDR(cartTotal)}`}
+            className="pointer-events-auto pill-pop group w-full max-w-[460px] rounded-[18px] p-1.5 pl-3 bg-[#142E27] hover:bg-[#1A3B32] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08),0_14px_30px_-6px_rgba(20,46,39,0.45)] flex items-center justify-between gap-3 transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F6F4EF]"
           >
-            <span className="flex items-center gap-2.5 text-xs sm:text-sm font-bold min-w-0">
-              <ShoppingCart className="w-4 h-4 shrink-0 text-[#86EFAC]" aria-hidden="true" />
-              <span className="truncate">
-                {cartItemCount} item • {formatIDR(cartTotal)}
+            <span className="flex items-center gap-3 min-w-0 text-left py-0.5">
+              <span className="w-8 h-8 rounded-[11px] bg-[#86EFAC] text-[#142E27] text-xs font-extrabold tabular-nums flex items-center justify-center shrink-0">
+                {cartItemCount}
+              </span>
+              <span className="min-w-0">
+                <span className="block text-xs font-bold text-white truncate leading-tight">
+                  {cartSummary}
+                </span>
+                <span className="block text-xs font-extrabold text-[#86EFAC] tabular-nums leading-tight mt-0.5">
+                  {formatIDR(cartTotal)}
+                </span>
               </span>
             </span>
-            <span className="px-3 py-1.5 rounded-xl bg-[#15803D] text-xs font-extrabold shrink-0">
-              Bayar / Keranjang
+            <span className="min-h-[44px] px-4 py-2 rounded-[12px] bg-[#15803D] group-hover:bg-[#166534] text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-colors duration-150">
+              <span>Bayar</span>
+              <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-white/15 text-[10px] font-bold">
+                F9
+              </kbd>
             </span>
           </button>
         </div>
@@ -1872,6 +1927,7 @@ export const KasirScreen: React.FC = () => {
         <ReceiptModal
           sale={lastReceipt.sale}
           items={lastReceipt.items}
+          justPaid
           onClose={() => setLastReceipt(null)}
         />
       )}

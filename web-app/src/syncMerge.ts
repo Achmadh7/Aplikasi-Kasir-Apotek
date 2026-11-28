@@ -22,9 +22,31 @@ export interface LocalDB {
   lastSyncAt: number;
   pendingCloudReplaceAt?: number;
   lastResetSeenAt?: number;
+  lastUserResetSeenAt?: number;
 }
 
-export const DELTA_OVERLAP_MS = 120_000;
+export const DELTA_OVERLAP_MS = 10_000;
+export const REALTIME_MEDICINE_OVERLAP_MS = 5_000;
+
+/**
+ * Anchors the realtime medicine listener to at least `lastSyncAt` so devices
+ * with lagging clocks do not re-download previously synced records on refresh.
+ */
+export function computeRealtimeMedicineSinceMs(nowMs: number, lastSyncAt = 0): number {
+  return Math.max(0, Math.max(nowMs, lastSyncAt || 0) - REALTIME_MEDICINE_OVERLAP_MS);
+}
+
+/**
+ * Ensures any local mutation advances strictly past both the record's previous timestamp
+ * and the highest synced timestamp seen so slower-clock devices never lose LWW sync.
+ */
+export function nextMonotonicTimestamp(
+  nowMs: number,
+  existingUpdatedAt = 0,
+  lastSyncAt = 0
+): number {
+  return Math.max(nowMs, (existingUpdatedAt || 0) + 1, (lastSyncAt || 0) + 1);
+}
 
 /**
  * Computes the Firestore `updatedAt > sinceMs` cutoff for incremental pulls.
@@ -51,17 +73,27 @@ export function computeDeltaSinceMs(params: {
   return Math.max(0, params.lastSyncAt - DELTA_OVERLAP_MS);
 }
 
-export function applyCloudResetEpoch(prev: LocalDB, resetAt: number): LocalDB {
-  if (!resetAt || resetAt <= (prev.lastResetSeenAt || 0)) return prev;
+export type ResetEpochScope = 'all' | 'medicines' | 'account';
+
+export function applyCloudResetEpoch(
+  prev: LocalDB,
+  resetAt: number,
+  scope: ResetEpochScope = 'all'
+): LocalDB {
+  const seenKey = scope === 'account' ? prev.lastUserResetSeenAt || 0 : prev.lastResetSeenAt || 0;
+  if (!resetAt || resetAt <= seenKey) return prev;
   const keepAfterReset = <T extends BaseEntity>(rows: T[]) =>
     rows.filter((r) => r.updatedAt > resetAt);
-  const medicines = keepAfterReset(prev.medicines);
-  const sales = keepAfterReset(prev.sales);
-  const saleItems = keepAfterReset(prev.saleItems);
-  const cashEntries = keepAfterReset(prev.cashEntries);
-  const purchases = keepAfterReset(prev.purchases);
-  const purchaseItems = keepAfterReset(prev.purchaseItems);
-  const suppliers = keepAfterReset(prev.suppliers);
+  const resetMed = scope === 'all' || scope === 'medicines';
+  const resetAccount = scope === 'all' || scope === 'account';
+
+  const medicines = resetMed ? keepAfterReset(prev.medicines) : prev.medicines;
+  const sales = resetAccount ? keepAfterReset(prev.sales) : prev.sales;
+  const saleItems = resetAccount ? keepAfterReset(prev.saleItems) : prev.saleItems;
+  const cashEntries = resetAccount ? keepAfterReset(prev.cashEntries) : prev.cashEntries;
+  const purchases = resetAccount ? keepAfterReset(prev.purchases) : prev.purchases;
+  const purchaseItems = resetAccount ? keepAfterReset(prev.purchaseItems) : prev.purchaseItems;
+  const suppliers = resetAccount ? keepAfterReset(prev.suppliers) : prev.suppliers;
   const noTransactionsLeft =
     sales.length === 0 && purchases.length === 0 && cashEntries.length === 0;
   return {
@@ -72,11 +104,14 @@ export function applyCloudResetEpoch(prev: LocalDB, resetAt: number): LocalDB {
     purchases,
     purchaseItems,
     suppliers,
-    closedMonths: noTransactionsLeft ? [] : prev.closedMonths,
+    closedMonths: resetAccount && noTransactionsLeft ? [] : prev.closedMonths,
     lastSyncAt: prev.lastSyncAt,
     pendingCloudReplaceAt:
       (prev.pendingCloudReplaceAt || 0) > resetAt ? prev.pendingCloudReplaceAt : 0,
-    lastResetSeenAt: resetAt,
+    lastResetSeenAt: resetMed ? resetAt : prev.lastResetSeenAt || 0,
+    lastUserResetSeenAt: resetAccount
+      ? Math.max(prev.lastUserResetSeenAt || 0, scope === 'account' ? resetAt : 0)
+      : prev.lastUserResetSeenAt || 0,
   };
 }
 
@@ -135,6 +170,7 @@ function clearPushedDirty<T extends BaseEntity>(
   let stillDirty = false;
   const nextRows = rows.map((row) => {
     if (!row.kotor) return row;
+    if (!row.remoteId) return { ...row, kotor: false };
     const pushedAt = pushed.get(row.remoteId);
     if (pushedAt !== undefined && pushedAt === row.updatedAt) {
       return { ...row, kotor: false };
@@ -273,12 +309,23 @@ export function mergeSyncIntoState(
   pushed: PushedWatermarks,
   mappers: SyncEntityMappers,
   nowMs: number = Date.now(),
-  options?: { replaceHandledAt?: number; remoteResetAt?: number }
+  options?: {
+    replaceHandledAt?: number;
+    remoteResetAt?: number;
+    sharedResetAt?: number;
+    userResetAt?: number;
+  }
 ): { nextDb: LocalDB; pulled: number; stillDirty: boolean } {
-  const basePrev =
+  let basePrev =
     options?.remoteResetAt && options.remoteResetAt > (prev.lastResetSeenAt || 0)
-      ? applyCloudResetEpoch(prev, options.remoteResetAt)
+      ? applyCloudResetEpoch(prev, options.remoteResetAt, 'all')
       : prev;
+  if (options?.sharedResetAt && options.sharedResetAt > (basePrev.lastResetSeenAt || 0)) {
+    basePrev = applyCloudResetEpoch(basePrev, options.sharedResetAt, 'medicines');
+  }
+  if (options?.userResetAt && options.userResetAt > (basePrev.lastUserResetSeenAt || 0)) {
+    basePrev = applyCloudResetEpoch(basePrev, options.userResetAt, 'account');
+  }
   const closedSet = new Set(basePrev.closedMonths);
   const isClosedIso = (iso?: string | null): boolean => {
     const b = bulanKeyDariIso(iso);
@@ -381,6 +428,14 @@ export function mergeSyncIntoState(
     cascadedSaleItems.anyCascaded ||
     cascadedPbfItems.anyCascaded;
 
+  let maxRemoteUpdatedAt = 0;
+  for (const docs of Object.values(remote)) {
+    for (const d of docs) {
+      const uAt = Number(d.data?.updatedAt) || 0;
+      if (uAt > maxRemoteUpdatedAt) maxRemoteUpdatedAt = uAt;
+    }
+  }
+
   return {
     nextDb: {
       medicines: mMed.rows,
@@ -391,14 +446,19 @@ export function mergeSyncIntoState(
       purchaseItems: mPbfItems.items,
       suppliers: mSup.rows,
       closedMonths: basePrev.closedMonths,
-      lastSyncAt: nowMs,
+      lastSyncAt: Math.max(nowMs, basePrev.lastSyncAt || 0, maxRemoteUpdatedAt),
       pendingCloudReplaceAt:
         options?.replaceHandledAt && basePrev.pendingCloudReplaceAt === options.replaceHandledAt
           ? 0
           : basePrev.pendingCloudReplaceAt || 0,
       lastResetSeenAt: Math.max(
         basePrev.lastResetSeenAt || 0,
-        options?.remoteResetAt || 0
+        options?.remoteResetAt || 0,
+        options?.sharedResetAt || 0
+      ),
+      lastUserResetSeenAt: Math.max(
+        basePrev.lastUserResetSeenAt || 0,
+        options?.userResetAt || 0
       ),
     },
     pulled,
@@ -556,4 +616,74 @@ export function mergeMedicineDeltaRows(
 
   if (!nextMeds) return prev;
   return { ...prev, medicines: nextMeds };
+}
+
+export interface ImportedMedicineInput {
+  name: string;
+  category: string;
+  medicineType?: string;
+  unit: string;
+  buyPrice: number;
+  sellPrice: number;
+  wholesalePrice: number;
+  stock: number;
+  expiryDate: string | null;
+  barcode: string | null;
+}
+
+/**
+ * Computes an updated medicine row during bulk spreadsheet import, returning `null`
+ * when every field already matches so unchanged rows are not dirtied or re-uploaded.
+ */
+export function buildUpdatedMedicineFromImport(
+  existing: Medicine,
+  item: ImportedMedicineInput,
+  cleanBarcode: string | null,
+  nowMs: number,
+  lastSyncAt = 0
+): Medicine | null {
+  const nextName = item.name.trim();
+  const nextCategory = item.category || existing.category;
+  const nextType = item.medicineType?.trim() || existing.medicineType || '';
+  const nextUnit = item.unit || existing.unit;
+  const nextSell = item.sellPrice > 0 ? item.sellPrice : existing.sellPrice;
+  const nextBuy = item.buyPrice > 0 ? item.buyPrice : existing.buyPrice;
+  const nextWholesale =
+    item.wholesalePrice > 0 ? item.wholesalePrice : existing.wholesalePrice;
+  const nextStock = item.stock;
+  const nextExpiry = item.expiryDate || existing.expiryDate;
+  const nextBarcode = cleanBarcode || existing.barcode;
+
+  if (
+    !existing.terhapus &&
+    existing.name === nextName &&
+    existing.category === nextCategory &&
+    (existing.medicineType || '') === nextType &&
+    existing.unit === nextUnit &&
+    existing.sellPrice === nextSell &&
+    existing.buyPrice === nextBuy &&
+    existing.wholesalePrice === nextWholesale &&
+    existing.stock === nextStock &&
+    (existing.expiryDate || null) === (nextExpiry || null) &&
+    (existing.barcode || null) === (nextBarcode || null)
+  ) {
+    return null;
+  }
+
+  return {
+    ...existing,
+    name: nextName,
+    category: nextCategory,
+    medicineType: nextType,
+    unit: nextUnit,
+    sellPrice: nextSell,
+    buyPrice: nextBuy,
+    wholesalePrice: nextWholesale,
+    stock: nextStock,
+    expiryDate: nextExpiry,
+    barcode: nextBarcode,
+    terhapus: false,
+    updatedAt: nextMonotonicTimestamp(nowMs, existing.updatedAt, lastSyncAt),
+    kotor: true,
+  };
 }

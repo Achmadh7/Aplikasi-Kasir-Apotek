@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useStore } from '../store';
 import { useFeedback } from './Feedback';
 import { exportRowsToXlsx } from '../excel';
@@ -44,6 +45,12 @@ const ACTIVE_PILL_CLS = 'bg-[#15803D] text-white border-[#15803D]';
 const INACTIVE_PILL_CLS =
   'bg-[#DCEBE2] text-[#1C1917] border-[#B7D6C3] hover:border-[#15803D] hover:bg-[#D0E3D8]';
 
+function filterPillClass(isActive: boolean): string {
+  return `min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-semibold transition whitespace-nowrap ${
+    isActive ? ACTIVE_PILL_CLS : INACTIVE_PILL_CLS
+  }`;
+}
+
 // Helper for previous months list in Tutup Buku
 function getPastMonthsList(count = 12): string[] {
   const list: string[] = [];
@@ -79,11 +86,47 @@ export const KeuanganScreen: React.FC = () => {
   const { notify } = useFeedback();
   const [period, setPeriod] = useState<'today' | 'month' | 'all'>('today');
   const [typeFilter, setTypeFilter] = useState<'all' | 'in' | 'out'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showKasModal, setShowKasModal] = useState(false);
   const [type, setType] = useState<'in' | 'out'>('out');
   const [category, setCategory] = useState('Operasional');
   const [customCategory, setCustomCategory] = useState('');
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
+  const openBtnRef = useRef<HTMLButtonElement | null>(null);
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  const openKasModal = () => {
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : openBtnRef.current;
+    setShowKasModal(true);
+  };
+
+  const closeKasModal = () => {
+    setShowKasModal(false);
+    requestAnimationFrame(() => {
+      const target = previousFocusRef.current;
+      if (target?.isConnected) target.focus();
+      else openBtnRef.current?.focus();
+    });
+  };
+
+  useEffect(() => {
+    if (!showKasModal) return;
+    const raf = requestAnimationFrame(() => amountInputRef.current?.focus());
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeKasModal();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [showKasModal]);
 
   const startToday = jakartaDayStartMillis(0);
   const endToday = jakartaDayStartMillis(1);
@@ -133,22 +176,53 @@ export const KeuanganScreen: React.FC = () => {
     };
   }, [cashEntries, filtered]);
 
-  const visibleEntries = useMemo(
-    () =>
-      typeFilter === 'all'
-        ? filtered
-        : filtered.filter((e) => e.type === typeFilter),
-    [filtered, typeFilter]
-  );
+  const visibleEntries = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return filtered.filter((e) => {
+      if (typeFilter !== 'all' && e.type !== typeFilter) return false;
+      if (q && !`${e.description} ${e.category}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [filtered, typeFilter, searchQuery]);
 
   const cashPager = useProgressiveList(visibleEntries, {
     initial: 50,
     step: 50,
-    resetKey: `${period}|${typeFilter}`,
+    resetKey: `${period}|${typeFilter}|${searchQuery}`,
   });
 
   const periodLabel =
     period === 'today' ? 'Hari Ini' : period === 'month' ? 'Bulan Ini' : 'Semua';
+
+  const emptyState = (() => {
+    const q = searchQuery.trim();
+    if (q) {
+      return {
+        reason: `Tidak ada catatan kas yang cocok dengan "${q}".`,
+        actionLabel: 'Reset Pencarian',
+        onAction: () => setSearchQuery(''),
+      };
+    }
+    if (filtered.length === 0 && period !== 'all') {
+      return {
+        reason: `Belum ada mutasi pada periode ${periodLabel.toLowerCase()}.`,
+        actionLabel: 'Lihat Semua Periode',
+        onAction: () => setPeriod('all'),
+      };
+    }
+    if (typeFilter !== 'all') {
+      return {
+        reason: `Tidak ada mutasi ${typeFilter === 'in' ? 'uang masuk' : 'uang keluar'} pada filter ${periodLabel.toLowerCase()}.`,
+        actionLabel: 'Tampilkan Semua Tipe',
+        onAction: () => setTypeFilter('all'),
+      };
+    }
+    return {
+      reason: 'Belum ada transaksi penjualan ataupun catatan kas manual.',
+      actionLabel: 'Catat Kas Pertama',
+      onAction: () => openKasModal(),
+    };
+  })();
 
   const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
@@ -159,6 +233,7 @@ export const KeuanganScreen: React.FC = () => {
       setCustomCategory('');
       setDescription('');
       setAmount('');
+      closeKasModal();
       notify('Catatan kas tersimpan', 'success');
     } catch (err: any) {
       notify(err.message, 'error');
@@ -166,12 +241,57 @@ export const KeuanganScreen: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
-      <PageHeader
-        title="Keuangan & Arus Kas"
-        subtitle={`Saldo Kas Keseluruhan: ${formatIDR(totals.allBalance)}`}
-      />
+    <div className="space-y-4">
+      {/* Ledger-First Header Summary + CTA Modal Trigger */}
+      <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-4 sm:p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="hdr-slideup text-xl font-extrabold tracking-tight text-[#1C1917]">
+            Keuangan &amp; Arus Kas
+          </h1>
+          <p className="text-sm font-bold text-[#1C1917] mt-1">
+            Saldo Kas Keseluruhan:{' '}
+            <span
+              className={`tabular-nums ${
+                totals.allBalance >= 0 ? 'text-[#166534]' : 'text-[#BA1A1A]'
+              }`}
+            >
+              {totals.allBalance < 0 ? '- ' : ''}
+              <AnimatedNumber value={Math.abs(totals.allBalance)} format={formatIDR} />
+            </span>
+          </p>
+          <p className="text-xs text-[#57534E] mt-1">
+            {periodLabel}: Masuk{' '}
+            <strong className="text-[#166534] tabular-nums">
+              + <AnimatedNumber value={totals.totalIn} format={formatIDR} />
+            </strong>{' '}
+            · Keluar{' '}
+            <strong className="text-[#BA1A1A] tabular-nums">
+              - <AnimatedNumber value={totals.totalOut} format={formatIDR} />
+            </strong>{' '}
+            · Bersih{' '}
+            <strong
+              className={`tabular-nums ${
+                totals.netFlow >= 0 ? 'text-[#166534]' : 'text-[#BA1A1A]'
+              }`}
+            >
+              {totals.netFlow >= 0 ? '+ ' : '- '}
+              <AnimatedNumber value={Math.abs(totals.netFlow)} format={formatIDR} />
+            </strong>
+          </p>
+        </div>
 
+        <button
+          ref={openBtnRef}
+          type="button"
+          onClick={openKasModal}
+          className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 shrink-0 transition"
+        >
+          <Plus className="w-4 h-4" aria-hidden="true" />
+          Catat Kas Manual
+        </button>
+      </div>
+
+      {/* Period Filter Pill Group (Preserved rounded-full style) */}
       <div
         className="flex flex-wrap gap-2 min-w-0"
         role="group"
@@ -189,10 +309,9 @@ export const KeuanganScreen: React.FC = () => {
             <button
               key={k}
               type="button"
+              aria-pressed={isActive}
               onClick={() => setPeriod(k)}
-              className={`min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-semibold transition whitespace-nowrap ${
-                isActive ? ACTIVE_PILL_CLS : INACTIVE_PILL_CLS
-              }`}
+              className={filterPillClass(isActive)}
             >
               {lbl}
             </button>
@@ -200,308 +319,305 @@ export const KeuanganScreen: React.FC = () => {
         })}
       </div>
 
-      {/* 3-KPI Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-4 shadow-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#1C1917]">
-              Uang Masuk
-            </span>
-            <span className="w-7 h-7 rounded-lg bg-[#DCFCE7] text-[#166534] flex items-center justify-center">
-              <ArrowDownLeft className="w-4 h-4" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="mt-2 text-xl sm:text-2xl font-extrabold tabular-nums text-[#166534]">
-            + <AnimatedNumber value={totals.totalIn} format={formatIDR} />
-          </p>
-          <p className="mt-1 text-xs text-[#57534E]">
-            {totals.inCount} transaksi masuk
-          </p>
-        </div>
-
-        <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-4 shadow-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#1C1917]">
-              Uang Keluar
-            </span>
-            <span className="w-7 h-7 rounded-lg bg-[#FEE2E2] text-[#BA1A1A] flex items-center justify-center">
-              <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
-            </span>
-          </div>
-          <p className="mt-2 text-xl sm:text-2xl font-extrabold tabular-nums text-[#BA1A1A]">
-            - <AnimatedNumber value={totals.totalOut} format={formatIDR} />
-          </p>
-          <p className="mt-1 text-xs text-[#57534E]">
-            {totals.outCount} transaksi keluar
-          </p>
-        </div>
-
-        <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-4 shadow-xs">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#1C1917]">
-              Arus Kas Bersih
-            </span>
-            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#DCEBE2] text-[#1C1917] border border-[#B7D6C3]">
-              {periodLabel}
-            </span>
-          </div>
-          <p
-            className={`mt-2 text-xl sm:text-2xl font-extrabold tabular-nums ${
-              totals.netFlow >= 0 ? 'text-[#166534]' : 'text-[#BA1A1A]'
-            }`}
-          >
-            {totals.netFlow >= 0 ? '+' : '-'}{' '}
-            <AnimatedNumber
-              value={Math.abs(totals.netFlow)}
-              format={formatIDR}
+      {/* Full-Width Riwayat Kas Ledger */}
+      <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] shadow-xs overflow-hidden">
+        <div className="p-3.5 sm:p-4 border-b border-[#B7D6C3] flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-extrabold text-base text-[#1C1917]">Riwayat Kas</h2>
+          <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+            <label htmlFor="kas-search" className="sr-only">
+              Cari riwayat kas
+            </label>
+            <input
+              id="kas-search"
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari keterangan / kategori..."
+              className="min-h-[44px] w-full sm:w-56 px-3.5 py-2 rounded-xl bg-[#FAF8F4] border border-[#B7D6C3] text-sm sm:text-xs text-[#1C1917] placeholder:text-[#57534E]"
             />
-          </p>
-          <p className="mt-1 text-xs text-[#57534E]">Selisih masuk &amp; keluar</p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Form Catat Kas */}
-        <div className="lg:col-span-4">
-          <form
-            onSubmit={handleAdd}
-            className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-5 space-y-3.5 text-sm shadow-xs"
-          >
-            <h3 className="font-extrabold text-base text-[#1C1917]">Catat Kas Manual</h3>
-            <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#DCEBE2] border border-[#B7D6C3]">
-              <button
-                type="button"
-                onClick={() => {
-                  setType('in');
-                  setCategory('Tambah Modal');
-                  setCustomCategory('');
-                }}
-                className={`min-h-[44px] py-2 rounded-lg font-bold text-xs transition ${
-                  type === 'in'
-                    ? 'bg-[#15803D] text-white shadow-xs'
-                    : 'text-[#57534E] hover:text-[#1C1917]'
-                }`}
-              >
-                + Uang Masuk
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setType('out');
-                  setCategory('Operasional');
-                  setCustomCategory('');
-                }}
-                className={`min-h-[44px] py-2 rounded-lg font-bold text-xs transition ${
-                  type === 'out'
-                    ? 'bg-[#BA1A1A] text-white shadow-xs'
-                    : 'text-[#57534E] hover:text-[#1C1917]'
-                }`}
-              >
-                - Uang Keluar
-              </button>
-            </div>
-            <div>
-              <label htmlFor="kas-category" className="block text-xs font-bold text-[#1C1917] mb-1">
-                Kategori
-              </label>
-              <select
-                id="kas-category"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FAF8F4] border border-[#B7D6C3] text-[#1C1917]"
-              >
-                {type === 'out'
-                  ? ['Operasional', 'Beli Stok', 'Listrik & Air', 'Gaji', 'Lainnya'].map(
-                      (c) => (
-                        <option key={c} value={c}>
-                          {c}
-                        </option>
-                      )
-                    )
-                  : ['Tambah Modal', 'Pendapatan Lain', 'Lainnya'].map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-              </select>
-            </div>
-            {category === 'Lainnya' && (
-              <div>
-                <label htmlFor="kas-custom-cat" className="block text-xs font-bold text-[#1C1917] mb-1">
-                  Kategori Lainnya *
-                </label>
-                <input
-                  id="kas-custom-cat"
-                  required
-                  value={customCategory}
-                  onChange={(e) => setCustomCategory(e.target.value)}
-                  placeholder="Tulis nama kategori..."
-                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FAF8F4] border border-[#B7D6C3] text-[#1C1917] placeholder:text-[#57534E]"
-                />
-              </div>
-            )}
-            <div>
-              <label htmlFor="kas-amount" className="block text-xs font-bold text-[#1C1917] mb-1">
-                Nominal (Rp) *
-              </label>
-              <input
-                id="kas-amount"
-                required
-                type="text"
-                inputMode="numeric"
-                value={amount}
-                onChange={(e) => setAmount(formatThousandID(e.target.value))}
-                placeholder="50.000"
-                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FAF8F4] border border-[#B7D6C3] text-[#1C1917] placeholder:text-[#57534E]"
-              />
-            </div>
-            <div>
-              <label htmlFor="kas-desc" className="block text-xs font-bold text-[#1C1917] mb-1">
-                Keterangan
-              </label>
-              <input
-                id="kas-desc"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Contoh: Token listrik apotek"
-                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FAF8F4] border border-[#B7D6C3] text-[#1C1917] placeholder:text-[#57534E]"
-              />
-            </div>
-            <button
-              type="submit"
-              className="w-full min-h-[44px] py-3 rounded-xl bg-[#142E27] hover:bg-[#1C3D34] text-white font-bold transition"
+            <div
+              className="flex flex-wrap gap-2 min-w-0"
+              role="group"
+              aria-label="Filter tipe kas"
             >
-              Simpan Catatan Kas
-            </button>
-          </form>
+              {(
+                [
+                  ['all', `Semua (${filtered.length})`],
+                  ['in', `Uang Masuk (${totals.inCount})`],
+                  ['out', `Uang Keluar (${totals.outCount})`],
+                ] as const
+              ).map(([k, lbl]) => {
+                const isActive = typeFilter === k;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setTypeFilter(k)}
+                    className={filterPillClass(isActive)}
+                  >
+                    {lbl}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
-        {/* Daftar Riwayat Kas */}
-        <div className="lg:col-span-8">
-          <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] shadow-xs overflow-hidden">
-            <div className="p-3.5 sm:p-4 border-b border-[#B7D6C3] flex flex-wrap items-center justify-between gap-3">
-              <h3 className="font-extrabold text-sm sm:text-base text-[#1C1917]">Riwayat Kas</h3>
-              <div
-                className="flex flex-wrap gap-2 min-w-0"
-                role="group"
-                aria-label="Filter tipe kas"
-              >
-                {(
-                  [
-                    ['all', `Semua (${filtered.length})`],
-                    ['in', `Uang Masuk (${totals.inCount})`],
-                    ['out', `Uang Keluar (${totals.outCount})`],
-                  ] as const
-                ).map(([k, lbl]) => {
-                  const isActive = typeFilter === k;
-                  return (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setTypeFilter(k)}
-                      className={`min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-semibold transition whitespace-nowrap ${
-                        isActive ? ACTIVE_PILL_CLS : INACTIVE_PILL_CLS
+        <div className="divide-y divide-[#B7D6C3]">
+          {visibleEntries.length === 0 ? (
+            <div className="py-10 px-4 text-center space-y-3">
+              <p className="text-sm font-bold text-[#1C1917]">Belum ada riwayat kas</p>
+              <p className="text-xs text-[#57534E] max-w-sm mx-auto">{emptyState.reason}</p>
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={emptyState.onAction}
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold transition"
+                >
+                  {emptyState.actionLabel}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              {cashPager.visibleItems.map((e) => (
+                <div
+                  key={e.id}
+                  className="cv-card p-3.5 sm:p-4 flex items-center justify-between gap-3 hover:bg-[#DCEBE2]/70 transition"
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <span
+                      className={`w-9 h-9 rounded-xl shrink-0 flex items-center justify-center ${
+                        e.type === 'in'
+                          ? 'bg-[#DCFCE7] text-[#166534]'
+                          : 'bg-[#FEE2E2] text-[#991B1B]'
                       }`}
                     >
-                      {lbl}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="divide-y divide-[#B7D6C3]">
-              {visibleEntries.length === 0 ? (
-                <p className="py-10 text-center text-sm text-[#57534E]">
-                  Belum ada catatan kas pada filter ini.
-                </p>
-              ) : (
-                <>
-                  {cashPager.visibleItems.map((e) => (
-                    <div
-                      key={e.id}
-                      className="cv-card p-4 flex items-center justify-between gap-3 hover:bg-[#DCEBE2]/70 transition"
-                    >
-                      <div className="flex items-start gap-3 min-w-0">
+                      {e.type === 'in' ? (
+                        <ArrowDownLeft className="w-4 h-4" aria-hidden="true" />
+                      ) : (
+                        <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span
-                          className={`w-9 h-9 rounded-xl shrink-0 flex items-center justify-center ${
+                          className={`px-2 py-0.5 rounded-lg text-[11px] font-bold ${
                             e.type === 'in'
                               ? 'bg-[#DCFCE7] text-[#166534]'
-                              : 'bg-[#FEE2E2] text-[#BA1A1A]'
+                              : 'bg-[#FEE2E2] text-[#991B1B]'
                           }`}
                         >
-                          {e.type === 'in' ? (
-                            <ArrowDownLeft className="w-4 h-4" aria-hidden="true" />
-                          ) : (
-                            <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
-                          )}
+                          {e.category}
                         </span>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span
-                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
-                                e.type === 'in'
-                                  ? 'bg-[#DCFCE7] text-[#166534]'
-                                  : 'bg-[#FEE2E2] text-[#BA1A1A]'
-                              }`}
-                            >
-                              {e.category}
-                            </span>
-                            <span className="text-xs text-[#57534E]">
-                              {formatDateTimeID(e.createdAt)}
-                            </span>
-                          </div>
-                          <p className="font-bold text-sm text-[#1C1917] mt-1 truncate">
-                            {e.description || e.category}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span
-                          className={`font-extrabold text-sm tabular-nums ${
-                            e.type === 'in'
-                              ? 'text-[#166534]'
-                              : 'text-[#BA1A1A]'
-                          }`}
-                        >
-                          {e.type === 'in' ? '+' : '-'} {formatIDR(e.amount)}
+                        <span className="text-xs text-[#57534E]">
+                          {formatDateTimeID(e.createdAt)}
                         </span>
-                        {e.source !== 'sale' && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              try {
-                                deleteCashEntry(e.id);
-                                notify('Catatan kas dihapus', 'info');
-                              } catch (err: any) {
-                                notify(err.message, 'error');
-                              }
-                            }}
-                            aria-label="Hapus catatan kas"
-                            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#BA1A1A] hover:bg-red-500/10"
-                          >
-                            <Trash2 className="w-4 h-4" aria-hidden="true" />
-                          </button>
-                        )}
                       </div>
+                      <p className="font-bold text-sm text-[#1C1917] mt-1 truncate">
+                        {e.description || e.category}
+                      </p>
                     </div>
-                  ))}
-                  <ListPaginationFooter
-                    shown={cashPager.shownCount}
-                    total={cashPager.total}
-                    remaining={cashPager.remaining}
-                    step={cashPager.step}
-                    itemLabel="catatan kas"
-                    onLoadMore={cashPager.loadMore}
-                    sentinelRef={cashPager.sentinelRef}
-                    className="bg-[#DCEBE2]/45"
-                  />
-                </>
-              )}
-            </div>
-          </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span
+                      className={`font-extrabold text-sm tabular-nums ${
+                        e.type === 'in' ? 'text-[#166534]' : 'text-[#991B1B]'
+                      }`}
+                    >
+                      {e.type === 'in' ? '+' : '-'} {formatIDR(e.amount)}
+                    </span>
+                    {e.source !== 'sale' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          try {
+                            deleteCashEntry(e.id);
+                            notify('Catatan kas dihapus', 'info');
+                          } catch (err: any) {
+                            notify(err.message, 'error');
+                          }
+                        }}
+                        aria-label="Hapus catatan kas"
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#991B1B] hover:bg-[#FEE2E2] transition"
+                      >
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+              <ListPaginationFooter
+                shown={cashPager.shownCount}
+                total={cashPager.total}
+                remaining={cashPager.remaining}
+                step={cashPager.step}
+                itemLabel="catatan kas"
+                onLoadMore={cashPager.loadMore}
+                sentinelRef={cashPager.sentinelRef}
+                className="bg-[#DCEBE2]/45"
+              />
+            </>
+          )}
         </div>
       </div>
+
+      {/* Modal Catat Kas Manual */}
+      {showKasModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="kas-modal-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) closeKasModal();
+            }}
+            className="no-print fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+          >
+            <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl bg-[#FAF8F4] border border-[#B7D6C3] p-5 space-y-4 shadow-xl">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#B7D6C3]">
+                <h2 id="kas-modal-title" className="text-base font-extrabold text-[#1C1917]">
+                  Catat Kas Manual
+                </h2>
+                <button
+                  type="button"
+                  onClick={closeKasModal}
+                  aria-label="Tutup form catatan kas"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-[#E8F2EC] text-[#1C1917] transition"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+
+              <form onSubmit={handleAdd} className="space-y-3.5 text-sm">
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#DCEBE2] border border-[#B7D6C3]">
+                  <button
+                    type="button"
+                    aria-pressed={type === 'in'}
+                    onClick={() => {
+                      setType('in');
+                      setCategory('Tambah Modal');
+                      setCustomCategory('');
+                    }}
+                    className={`min-h-[44px] py-2 rounded-lg font-bold text-xs transition ${
+                      type === 'in'
+                        ? 'bg-[#15803D] text-white shadow-xs'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    + Uang Masuk
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={type === 'out'}
+                    onClick={() => {
+                      setType('out');
+                      setCategory('Operasional');
+                      setCustomCategory('');
+                    }}
+                    className={`min-h-[44px] py-2 rounded-lg font-bold text-xs transition ${
+                      type === 'out'
+                        ? 'bg-[#BA1A1A] text-white shadow-xs'
+                        : 'text-[#57534E] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    - Uang Keluar
+                  </button>
+                </div>
+
+                <div>
+                  <label htmlFor="kas-category" className="block text-xs font-bold text-[#1C1917] mb-1">
+                    Kategori
+                  </label>
+                  <select
+                    id="kas-category"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#B7D6C3] text-sm text-[#1C1917]"
+                  >
+                    {type === 'out'
+                      ? ['Operasional', 'Beli Stok', 'Listrik & Air', 'Gaji', 'Lainnya'].map(
+                          (c) => (
+                            <option key={c} value={c}>
+                              {c}
+                            </option>
+                          )
+                        )
+                      : ['Tambah Modal', 'Pendapatan Lain', 'Lainnya'].map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                  </select>
+                </div>
+
+                {category === 'Lainnya' && (
+                  <div>
+                    <label
+                      htmlFor="kas-custom-cat"
+                      className="block text-xs font-bold text-[#1C1917] mb-1"
+                    >
+                      Kategori Lainnya *
+                    </label>
+                    <input
+                      id="kas-custom-cat"
+                      required
+                      value={customCategory}
+                      onChange={(e) => setCustomCategory(e.target.value)}
+                      placeholder="Tulis nama kategori..."
+                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#B7D6C3] text-sm text-[#1C1917] placeholder:text-[#57534E]"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label htmlFor="kas-amount" className="block text-xs font-bold text-[#1C1917] mb-1">
+                    Nominal *
+                  </label>
+                  <div className="flex items-center rounded-xl bg-white border border-[#B7D6C3] focus-within:ring-2 focus-within:ring-[#15803D] overflow-hidden">
+                    <span className="px-3 text-xs font-bold text-[#57534E] bg-[#F6F4EF] self-stretch flex items-center border-r border-[#B7D6C3]">
+                      Rp
+                    </span>
+                    <input
+                      ref={amountInputRef}
+                      id="kas-amount"
+                      required
+                      type="text"
+                      inputMode="numeric"
+                      value={amount}
+                      onChange={(e) => setAmount(formatThousandID(e.target.value))}
+                      placeholder="Contoh: 50.000"
+                      className="w-full min-h-[44px] px-3 py-2 bg-transparent text-sm text-[#1C1917] placeholder:text-[#57534E] focus:ring-0 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="kas-desc" className="block text-xs font-bold text-[#1C1917] mb-1">
+                    Keterangan
+                  </label>
+                  <input
+                    id="kas-desc"
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Contoh: Token listrik apotek"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#B7D6C3] text-sm text-[#1C1917] placeholder:text-[#57534E]"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full min-h-[46px] py-3 rounded-xl bg-[#142E27] hover:bg-[#1C3D34] text-white font-bold transition"
+                >
+                  Simpan Catatan Kas
+                </button>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
@@ -1632,9 +1748,14 @@ export const PbfScreen: React.FC = () => {
 // ============================================================================
 // 7. PENGINGAT STOK, KADALUARSA & JATUH TEMPO PBF (Matches PengingatScreen.kt)
 // ============================================================================
-export const PengingatScreen: React.FC = () => {
+export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> = ({
+  onNavigate,
+}) => {
   const { medicines, purchases, markPurchasePaid } = useStore();
   const { notify } = useFeedback();
+  const [activeCategoryTab, setActiveCategoryTab] = useState<'low' | 'exp' | 'pbf'>('low');
+  const [lowFilter, setLowFilter] = useState<'all' | 'zero' | 'thin'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
 
   const lowStock = useMemo(
     () =>
@@ -1643,6 +1764,22 @@ export const PengingatScreen: React.FC = () => {
         .sort((a, b) => a.stock - b.stock),
     [medicines]
   );
+
+  const zeroStockCount = useMemo(
+    () => lowStock.filter((m) => m.stock <= 0).length,
+    [lowStock]
+  );
+  const thinStockCount = lowStock.length - zeroStockCount;
+
+  const filteredLow = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return lowStock.filter((m) => {
+      if (lowFilter === 'zero' && m.stock > 0) return false;
+      if (lowFilter === 'thin' && m.stock <= 0) return false;
+      if (q && !`${m.name} ${m.category}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [lowStock, lowFilter, searchQuery]);
 
   const expiring = useMemo(
     () =>
@@ -1667,183 +1804,346 @@ export const PengingatScreen: React.FC = () => {
     [purchases]
   );
 
-  const lowRef = useRef<HTMLDivElement>(null);
-  const expRef = useRef<HTMLDivElement>(null);
-  const pbfRef = useRef<HTMLDivElement>(null);
-  const lowPager = useProgressiveList(lowStock, { initial: 40, step: 40, scrollContainerRef: lowRef });
-  const expPager = useProgressiveList(expiring, { initial: 40, step: 40, scrollContainerRef: expRef });
-  const pbfPager = useProgressiveList(creditPbf, { initial: 40, step: 40, scrollContainerRef: pbfRef });
+  const lowPager = useProgressiveList(filteredLow, {
+    initial: 50,
+    step: 50,
+    resetKey: `${activeCategoryTab}|${lowFilter}|${searchQuery}`,
+  });
+  const expPager = useProgressiveList(expiring, {
+    initial: 50,
+    step: 50,
+    resetKey: activeCategoryTab,
+  });
+  const pbfPager = useProgressiveList(creditPbf, {
+    initial: 50,
+    step: 50,
+    resetKey: activeCategoryTab,
+  });
+
+  const categoryTabs = [
+    {
+      id: 'low' as const,
+      title: 'Stok Rendah / Habis',
+      count: lowStock.length,
+      badgeCls: 'bg-[#BA1A1A] text-white',
+      heading: 'Daftar Stok Rendah & Habis',
+    },
+    {
+      id: 'exp' as const,
+      title: 'Kadaluarsa <= 30 Hari',
+      count: expiring.length,
+      badgeCls: 'bg-[#92400E] text-white',
+      heading: 'Obat Mendekati Kadaluarsa',
+    },
+    {
+      id: 'pbf' as const,
+      title: 'Faktur Kredit PBF',
+      count: creditPbf.length,
+      badgeCls: 'bg-[#15803D] text-white',
+      heading: 'Tagihan Kredit PBF',
+    },
+  ];
+
+  const activeMeta = categoryTabs.find((t) => t.id === activeCategoryTab) || categoryTabs[0];
+
+  const renderEmptyNotice = (
+    title: string,
+    reason: string,
+    actionLabel?: string,
+    onAction?: () => void
+  ) => (
+    <div className="py-10 px-4 text-center space-y-2.5">
+      <p className="text-sm font-bold text-[#1C1917]">{title}</p>
+      <p className="text-xs text-[#57534E] max-w-md mx-auto">{reason}</p>
+      {actionLabel && onAction && (
+        <div className="pt-1 flex justify-center">
+          <button
+            type="button"
+            onClick={onAction}
+            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FAF8F4] hover:bg-[#DCEBE2] border border-[#B7D6C3] text-xs font-bold text-[#166534] transition"
+          >
+            {actionLabel}
+          </button>
+        </div>
+      )}
+    </div>
+  );
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <PageHeader
         title="Pengingat & Peringatan"
-        subtitle="Pantau obat stok menipis, kadaluarsa <=30 hari, dan tagihan kredit PBF"
+        subtitle="Pantau obat stok menipis, kadaluarsa <= 30 hari, dan tagihan kredit PBF"
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Stok Menipis */}
-        <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-5 space-y-3 shadow-xs">
-          <h3 className="font-extrabold text-base text-[#1C1917] flex items-center justify-between">
-            <span>Stok Rendah / Habis</span>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#BA1A1A] text-white text-xs">
-              {lowStock.length}
-            </span>
-          </h3>
-          {lowStock.length === 0 ? (
-            <p className="text-xs text-[#57534E] py-6 text-center">
-              Semua stok obat aman (&ge;10).
-            </p>
-          ) : (
-            <div ref={lowRef} className="space-y-2 max-h-96 overflow-y-auto overscroll-contain pr-1">
-              {lowPager.visibleItems.map((m) => (
-                <div
-                  key={m.id}
-                  className="cv-card p-3 rounded-2xl bg-[#DCEBE2] border border-[#B7D6C3] flex items-center justify-between gap-2"
+      {/* Category Summary Tabs */}
+      <div
+        className="grid grid-cols-1 sm:grid-cols-3 gap-3"
+        role="tablist"
+        aria-label="Kategori peringatan"
+      >
+        {categoryTabs.map((t) => {
+          const isActive = activeCategoryTab === t.id;
+          return (
+            <button
+              key={t.id}
+              id={`pengingat-tab-${t.id}`}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              aria-controls="pengingat-panel"
+              onClick={() => setActiveCategoryTab(t.id)}
+              className={`min-h-[56px] rounded-2xl border p-3.5 flex items-center justify-between gap-2 text-left transition ${
+                isActive
+                  ? 'bg-[#142E27] text-white border-[#142E27] shadow-xs'
+                  : 'bg-[#FAF8F4] text-[#1C1917] border-[#B7D6C3] hover:bg-[#E8F2EC]'
+              }`}
+            >
+              <div className="min-w-0">
+                <p className="text-xs font-extrabold truncate">{t.title}</p>
+                <p
+                  className={`text-[11px] mt-0.5 ${
+                    isActive ? 'text-[#B7D6C3]' : 'text-[#57534E]'
+                  }`}
                 >
-                  <div>
-                    <p className="font-bold text-sm text-[#1C1917]">{m.name}</p>
-                    <p className="text-xs text-[#57534E]">{m.category}</p>
-                  </div>
-                  <StockPill stock={m.stock} />
-                </div>
-              ))}
-              <ListPaginationFooter
-                shown={lowPager.shownCount}
-                total={lowPager.total}
-                remaining={lowPager.remaining}
-                step={lowPager.step}
-                itemLabel="obat"
-                onLoadMore={lowPager.loadMore}
-                sentinelRef={lowPager.sentinelRef}
-                className="px-1 py-2"
+                  {isActive ? 'Sedang ditampilkan' : 'Klik untuk lihat'}
+                </p>
+              </div>
+              <span
+                className={`inline-flex items-center justify-center shrink-0 min-w-[34px] px-2.5 py-1 rounded-full text-xs font-bold leading-none tabular-nums ${t.badgeCls}`}
+              >
+                {t.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Full-Width Focused Panel */}
+      <div
+        id="pengingat-panel"
+        role="tabpanel"
+        aria-labelledby={`pengingat-tab-${activeCategoryTab}`}
+        className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] shadow-xs overflow-hidden"
+      >
+        <div className="p-3.5 sm:p-4 border-b border-[#B7D6C3] flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-extrabold text-base text-[#1C1917]">{activeMeta.heading}</h2>
+
+          {activeCategoryTab === 'low' && (
+            <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+              <div
+                className="flex flex-wrap gap-2 min-w-0"
+                role="group"
+                aria-label="Filter level stok peringatan"
+              >
+                {(
+                  [
+                    ['all', `Semua (${lowStock.length})`],
+                    ['zero', `Stok 0 · Habis (${zeroStockCount})`],
+                    ['thin', `Menipis 1-9 (${thinStockCount})`],
+                  ] as const
+                ).map(([k, lbl]) => {
+                  const isActive = lowFilter === k;
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => setLowFilter(k)}
+                      className={filterPillClass(isActive)}
+                    >
+                      {lbl}
+                    </button>
+                  );
+                })}
+              </div>
+              <label htmlFor="pengingat-low-search" className="sr-only">
+                Cari nama atau kategori obat
+              </label>
+              <input
+                id="pengingat-low-search"
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari nama / kategori obat..."
+                className="min-h-[44px] w-full sm:w-56 px-3.5 py-2 rounded-xl bg-[#FAF8F4] border border-[#B7D6C3] text-sm sm:text-xs text-[#1C1917] placeholder:text-[#57534E]"
               />
             </div>
           )}
         </div>
 
-        {/* Kadaluarsa */}
-        <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-5 space-y-3 shadow-xs">
-          <h3 className="font-extrabold text-base text-[#1C1917] flex items-center justify-between">
-            <span>Kadaluarsa &le; 30 Hari</span>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#92400E] text-white text-xs">
-              {expiring.length}
-            </span>
-          </h3>
-          {expiring.length === 0 ? (
-            <p className="text-xs text-[#57534E] py-6 text-center">
-              Tidak ada obat yang mendekati kadaluarsa.
-            </p>
-          ) : (
-            <div ref={expRef} className="space-y-2 max-h-96 overflow-y-auto overscroll-contain pr-1">
-              {expPager.visibleItems.map((m) => {
-                const d = daysUntilExpiry(m.expiryDate) ?? 0;
-                return (
+        {activeCategoryTab === 'low' && (
+          <div className="divide-y divide-[#B7D6C3]">
+            {lowStock.length === 0 ? (
+              renderEmptyNotice(
+                'Semua stok obat aman (>= 10)',
+                'Tidak ada obat dengan stok habis ataupun menipis saat ini.',
+                onNavigate ? 'Lihat Semua Stok Obat' : undefined,
+                onNavigate ? () => onNavigate('stok') : undefined
+              )
+            ) : filteredLow.length === 0 ? (
+              renderEmptyNotice(
+                'Tidak ada obat yang cocok',
+                'Ubah kata kunci pencarian atau tampilkan semua level stok.',
+                'Reset Filter',
+                () => {
+                  setLowFilter('all');
+                  setSearchQuery('');
+                }
+              )
+            ) : (
+              <>
+                {lowPager.visibleItems.map((m) => (
                   <div
                     key={m.id}
-                    className="cv-card p-3 rounded-2xl bg-[#DCEBE2] border border-[#B7D6C3] flex items-center justify-between gap-2"
+                    className="cv-card p-3.5 sm:px-4 flex items-center justify-between gap-3 hover:bg-[#DCEBE2]/70 transition"
                   >
-                    <div>
-                      <p className="font-bold text-sm text-[#1C1917]">{m.name}</p>
-                      <p className="text-xs text-[#57534E]">
-                        Exp: {formatDateID(m.expiryDate)}
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold text-sm text-[#1C1917] leading-snug break-words">
+                        {m.name}
                       </p>
+                      <p className="text-xs text-[#57534E] mt-0.5">{m.category}</p>
                     </div>
-                    <span
-                      className={`px-2.5 py-1 rounded-full text-xs font-bold text-white shrink-0 ${
-                        d <= 0 ? 'bg-[#BA1A1A]' : 'bg-[#92400E]'
-                      }`}
-                    >
-                      {d <= 0 ? 'Sudah Exp' : `${d} hari lagi`}
-                    </span>
+                    <StockPill stock={m.stock} />
                   </div>
-                );
-              })}
-              <ListPaginationFooter
-                shown={expPager.shownCount}
-                total={expPager.total}
-                remaining={expPager.remaining}
-                step={expPager.step}
-                itemLabel="obat"
-                onLoadMore={expPager.loadMore}
-                sentinelRef={expPager.sentinelRef}
-                className="px-1 py-2"
-              />
-            </div>
-          )}
-        </div>
+                ))}
+                <ListPaginationFooter
+                  shown={lowPager.shownCount}
+                  total={lowPager.total}
+                  remaining={lowPager.remaining}
+                  step={lowPager.step}
+                  itemLabel="obat"
+                  onLoadMore={lowPager.loadMore}
+                  sentinelRef={lowPager.sentinelRef}
+                  className="bg-[#DCEBE2]/45"
+                />
+              </>
+            )}
+          </div>
+        )}
 
-        {/* Tagihan Kredit PBF */}
-        <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-5 space-y-3 shadow-xs">
-          <h3 className="font-extrabold text-base text-[#1C1917] flex items-center justify-between">
-            <span>Faktur Kredit PBF</span>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#15803D] text-white text-xs">
-              {creditPbf.length}
-            </span>
-          </h3>
-          {creditPbf.length === 0 ? (
-            <p className="text-xs text-[#57534E] py-6 text-center">
-              Tidak ada hutang faktur PBF yang belum lunas.
-            </p>
-          ) : (
-            <div ref={pbfRef} className="space-y-2 max-h-96 overflow-y-auto overscroll-contain pr-1">
-              {pbfPager.visibleItems.map((p) => {
-                const left = dueDaysLeft(p.dueDate);
-                return (
-                  <div
-                    key={p.id}
-                    className="cv-card p-3 rounded-2xl bg-[#DCEBE2] border border-[#B7D6C3] space-y-2"
-                  >
-                    <div className="flex justify-between items-start gap-2">
-                      <div>
-                        <p className="font-bold text-sm text-[#1C1917]">{p.pbfName}</p>
-                        <p className="text-xs text-[#57534E]">
-                          Tempo: {p.dueDate ? formatDateID(p.dueDate) : 'Belum diatur'}
+        {activeCategoryTab === 'exp' && (
+          <div className="divide-y divide-[#B7D6C3]">
+            {expiring.length === 0 ? (
+              renderEmptyNotice(
+                'Belum ada obat mendekati kadaluarsa (<= 30 hari)',
+                'Semua obat dengan tanggal kadaluarsa tercatat masih aman di atas 30 hari.',
+                onNavigate ? 'Cek Tanggal Exp di Stok Obat' : undefined,
+                onNavigate ? () => onNavigate('stok') : undefined
+              )
+            ) : (
+              <>
+                {expPager.visibleItems.map((m) => {
+                  const d = daysUntilExpiry(m.expiryDate) ?? 0;
+                  return (
+                    <div
+                      key={m.id}
+                      className="cv-card p-3.5 sm:px-4 flex items-center justify-between gap-3 hover:bg-[#DCEBE2]/70 transition"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="font-bold text-sm text-[#1C1917] leading-snug break-words">
+                          {m.name}
+                        </p>
+                        <p className="text-xs text-[#57534E] mt-0.5">
+                          Exp: {formatDateID(m.expiryDate)}
                         </p>
                       </div>
-                      <p className="font-extrabold text-sm text-[#92400E]">
-                        {formatIDR(p.total)}
-                      </p>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-[#1C1917]">
-                        {left === null
-                          ? ''
-                          : left < 0
-                          ? `Lewat ${Math.abs(left)} hari!`
-                          : `${left} hari lagi`}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          try {
-                            markPurchasePaid(p.id);
-                            notify(`Faktur ${p.pbfName} ditandai lunas`, 'success');
-                          } catch (err: any) {
-                            notify(err.message, 'error');
-                          }
-                        }}
-                        className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold transition"
+                      <span
+                        className={`inline-flex items-center justify-center shrink-0 whitespace-nowrap min-w-[96px] px-2.5 py-1 rounded-full text-xs font-bold leading-none tabular-nums text-white ${
+                          d <= 0 ? 'bg-[#BA1A1A]' : 'bg-[#92400E]'
+                        }`}
                       >
-                        Lunasi
-                      </button>
+                        {d <= 0 ? 'Sudah Exp' : `${d} hari lagi`}
+                      </span>
                     </div>
-                  </div>
-                );
-              })}
-              <ListPaginationFooter
-                shown={pbfPager.shownCount}
-                total={pbfPager.total}
-                remaining={pbfPager.remaining}
-                step={pbfPager.step}
-                itemLabel="faktur"
-                onLoadMore={pbfPager.loadMore}
-                sentinelRef={pbfPager.sentinelRef}
-                className="px-1 py-2"
-              />
-            </div>
-          )}
-        </div>
+                  );
+                })}
+                <ListPaginationFooter
+                  shown={expPager.shownCount}
+                  total={expPager.total}
+                  remaining={expPager.remaining}
+                  step={expPager.step}
+                  itemLabel="obat"
+                  onLoadMore={expPager.loadMore}
+                  sentinelRef={expPager.sentinelRef}
+                  className="bg-[#DCEBE2]/45"
+                />
+              </>
+            )}
+          </div>
+        )}
+
+        {activeCategoryTab === 'pbf' && (
+          <div className="divide-y divide-[#B7D6C3]">
+            {creditPbf.length === 0 ? (
+              renderEmptyNotice(
+                'Tidak ada hutang faktur PBF belum lunas',
+                'Semua faktur kredit supplier sudah dilunasi atau dibayar tunai.',
+                onNavigate ? 'Buka Faktur PBF' : undefined,
+                onNavigate ? () => onNavigate('pbf') : undefined
+              )
+            ) : (
+              <>
+                {pbfPager.visibleItems.map((p) => {
+                  const left = dueDaysLeft(p.dueDate);
+                  return (
+                    <div
+                      key={p.id}
+                      className="cv-card p-3.5 sm:px-4 flex flex-wrap items-center justify-between gap-3 hover:bg-[#DCEBE2]/70 transition"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="font-bold text-sm text-[#1C1917] leading-snug break-words">
+                          {p.pbfName}
+                        </p>
+                        <p className="text-xs text-[#57534E] mt-0.5">
+                          Tempo: {p.dueDate ? formatDateID(p.dueDate) : 'Belum diatur'}
+                          {left !== null && (
+                            <strong
+                              className={`ml-1.5 ${
+                                left < 0 ? 'text-[#991B1B]' : 'text-[#1C1917]'
+                              }`}
+                            >
+                              · {left < 0 ? `Lewat ${Math.abs(left)} hari!` : `${left} hari lagi`}
+                            </strong>
+                          )}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-extrabold text-sm text-[#92400E] tabular-nums">
+                          {formatIDR(p.total)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            try {
+                              markPurchasePaid(p.id);
+                              notify(`Faktur ${p.pbfName} ditandai lunas`, 'success');
+                            } catch (err: any) {
+                              notify(err.message, 'error');
+                            }
+                          }}
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold transition"
+                        >
+                          Lunasi
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+                <ListPaginationFooter
+                  shown={pbfPager.shownCount}
+                  total={pbfPager.total}
+                  remaining={pbfPager.remaining}
+                  step={pbfPager.step}
+                  itemLabel="faktur"
+                  onLoadMore={pbfPager.loadMore}
+                  sentinelRef={pbfPager.sentinelRef}
+                  className="bg-[#DCEBE2]/45"
+                />
+              </>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

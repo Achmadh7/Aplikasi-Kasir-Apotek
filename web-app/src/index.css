@@ -126,7 +126,8 @@
     display: none !important;
   }
   #receipt-print-portal,
-  #receipt-print-portal > div {
+  #receipt-print-portal > div,
+  #receipt-print-portal > div > div {
     position: static !important;
     inset: auto !important;
     display: block !important;
@@ -139,6 +140,9 @@
     margin: 0 !important;
     background: transparent !important;
     box-shadow: none !important;
+    border: none !important;
+    clip-path: none !important;
+    transform: none !important;
   }
   #printable-receipt {
     position: static !important;
@@ -235,13 +239,154 @@
   }
 }
 
+.receipt-backdrop {
+  animation: receiptBackdropIn 180ms ease-out both;
+}
+
+@keyframes receiptBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.receipt-unroll {
+  animation: receiptUnroll 360ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  will-change: transform, opacity, clip-path;
+}
+
+@keyframes receiptUnroll {
+  from {
+    opacity: 0;
+    transform: translateY(-20px) scale(0.97);
+    clip-path: inset(0 0 38% 0 round 20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    clip-path: inset(0 0 0% 0 round 20px);
+  }
+}
+
+.receipt-modal-in {
+  animation: receiptModalIn 220ms cubic-bezier(0.23, 1, 0.32, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes receiptModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.receipt-banner-in {
+  animation: receiptBannerIn 240ms cubic-bezier(0.23, 1, 0.32, 1) 70ms both;
+}
+
+@keyframes receiptBannerIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.receipt-check-pop {
+  animation: receiptCheckPop 220ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+@keyframes receiptCheckPop {
+  from {
+    opacity: 0;
+    transform: scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.receipt-check-stroke {
+  stroke-dasharray: 32;
+  stroke-dashoffset: 32;
+  animation: receiptCheckDraw 280ms cubic-bezier(0.23, 1, 0.32, 1) 80ms forwards;
+}
+
+@keyframes receiptCheckDraw {
+  from {
+    stroke-dashoffset: 32;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.pin-shake {
+  animation: pinShake 260ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@keyframes pinShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px);
+  }
+  45% {
+    transform: translateX(5px);
+  }
+  70% {
+    transform: translateX(-3px);
+  }
+  88% {
+    transform: translateX(2px);
+  }
+}
+
+.pin-dot-pop {
+  animation: pinDotPop 150ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+@keyframes pinDotPop {
+  from {
+    transform: scale(0.75);
+    opacity: 0.5;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .anim-opsi7,
   .hdr-slideup,
   .pill-pop,
   .skeleton-shimmer,
-  .skeleton-shimmer-dark {
+  .skeleton-shimmer-dark,
+  .receipt-backdrop,
+  .receipt-unroll,
+  .receipt-modal-in,
+  .receipt-banner-in,
+  .receipt-check-pop,
+  .receipt-check-stroke,
+  .pin-shake,
+  .pin-dot-pop {
     animation: none !important;
+  }
+  .receipt-check-stroke {
+    stroke-dashoffset: 0 !important;
   }
 }
 

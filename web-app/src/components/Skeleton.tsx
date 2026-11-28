@@ -19,13 +19,15 @@ export const PageSkeleton: React.FC<{ tab?: string }> = ({ tab = 'beranda' }) =>
       aria-label="Memuat halaman..."
     >
       {/* Header row */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="space-y-2">
-          <Bone className="h-6 w-44" />
-          <Bone className="h-3.5 w-64" />
+      {tab !== 'beranda' && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-2">
+            <Bone className="h-6 w-44" />
+            <Bone className="h-3.5 w-64" />
+          </div>
+          <Bone className="h-10 w-32 rounded-full" />
         </div>
-        <Bone className="h-10 w-32 rounded-full" />
-      </div>
+      )}
 
       {isPos ? (
         <div className={`${CARD} p-4 space-y-4`}>
@@ -113,13 +115,13 @@ export const PageSkeleton: React.FC<{ tab?: string }> = ({ tab = 'beranda' }) =>
 
 export const AppBootSkeleton: React.FC = () => (
   <div
-    className="min-h-[100dvh] flex flex-col md:flex-row md:p-3 md:gap-3"
+    className="min-h-[100dvh] flex flex-col xl:flex-row xl:p-3 xl:gap-3"
     role="status"
     aria-busy="true"
     aria-label="Memuat aplikasi..."
   >
-    {/* Mobile Top Bar Skeleton */}
-    <header className="md:hidden sticky top-0 z-30 bg-[#142E27] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] flex items-center justify-between border-b border-[#244C41]">
+    {/* Mobile & Tablet Top Bar Skeleton */}
+    <header className="xl:hidden sticky top-0 z-30 bg-[#142E27] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] flex items-center justify-between border-b border-[#244C41]">
       <div className="flex items-center gap-2.5">
         <div className="skeleton-shimmer-dark h-8 w-16 rounded-full" />
         <div className="skeleton-shimmer-dark h-8 w-8 rounded-full" />
@@ -132,7 +134,7 @@ export const AppBootSkeleton: React.FC = () => (
     </header>
 
     {/* Desktop Floating Bun Sidebar Skeleton */}
-    <aside className="hidden md:flex md:sticky md:top-3 md:h-[calc(100dvh-1.5rem)] md:w-64 rounded-[26px] bg-[#142E27] border border-[#244C41] p-4 flex-col shrink-0 shadow-[0_14px_30px_rgba(20,46,39,0.22)]">
+    <aside className="hidden xl:flex xl:sticky xl:top-3 xl:h-[calc(100dvh-1.5rem)] xl:w-64 rounded-[26px] bg-[#142E27] border border-[#244C41] p-4 flex-col shrink-0 shadow-[0_14px_30px_rgba(20,46,39,0.22)]">
       <div className="flex items-center gap-3 pb-4 mb-4 border-b border-[#244C41]">
         <div className="skeleton-shimmer-dark w-10 h-10 rounded-full shrink-0" />
         <div className="space-y-1.5 flex-1">
@@ -148,8 +150,8 @@ export const AppBootSkeleton: React.FC = () => (
     </aside>
 
     {/* Main Content Skeleton */}
-    <main className="flex-1 min-w-0 p-3.5 sm:p-6 md:py-3 md:px-4 max-w-7xl w-full mx-auto">
-      <div className="hidden md:flex items-center justify-end mb-3">
+    <main className="flex-1 min-w-0 p-3.5 sm:p-6 xl:py-3 xl:px-4 max-w-7xl w-full mx-auto">
+      <div className="hidden xl:flex items-center justify-end mb-3">
         <Bone className="h-9 w-36 rounded-full" />
       </div>
       <PageSkeleton tab="beranda" />

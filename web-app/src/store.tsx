@@ -18,9 +18,12 @@ import {
   LocalDB,
   PushedWatermarks,
   applyCloudResetEpoch,
+  buildUpdatedMedicineFromImport,
   computeDeltaSinceMs,
+  computeRealtimeMedicineSinceMs,
   mergeMedicineDeltaRows,
   mergeSyncIntoState,
+  nextMonotonicTimestamp,
 } from './syncMerge';
 import { parseAndValidateBackupJson } from './backup';
 import {
@@ -36,6 +39,7 @@ import {
   fetchCloudSyncMeta,
   pushBatchDocs,
   tombstoneCloudDocs,
+  hasLegacyWebMigrationMarker,
   migrateLegacyUserWebData,
   resetAllCloudData,
   DEFAULT_AUTHORITY_EMAILS,
@@ -52,6 +56,8 @@ import { idbDel, idbGet, idbSet } from './idb';
 export type SyncStatus = 'NONAKTIF' | 'BELUM_MASUK' | 'PROSES' | 'BERHASIL' | 'GAGAL';
 
 const STORAGE_KEY = 'apotek_lestari_web_db_v1';
+const storageKeyForUid = (uid?: string | null) =>
+  uid ? `${STORAGE_KEY}_u_${uid}` : STORAGE_KEY;
 
 const emptyDB = (): LocalDB => ({
   medicines: [],
@@ -65,6 +71,7 @@ const emptyDB = (): LocalDB => ({
   lastSyncAt: 0,
   pendingCloudReplaceAt: 0,
   lastResetSeenAt: 0,
+  lastUserResetSeenAt: 0,
 });
 
 function normalizeDB(parsed: any): LocalDB {
@@ -81,17 +88,8 @@ function normalizeDB(parsed: any): LocalDB {
     lastSyncAt: Number(parsed.lastSyncAt) || 0,
     pendingCloudReplaceAt: Number(parsed.pendingCloudReplaceAt) || 0,
     lastResetSeenAt: Number(parsed.lastResetSeenAt) || 0,
+    lastUserResetSeenAt: Number(parsed.lastUserResetSeenAt) || 0,
   };
-}
-
-function loadLocalDB(): LocalDB {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return emptyDB();
-    return normalizeDB(JSON.parse(raw));
-  } catch {
-    return emptyDB();
-  }
 }
 
 interface StoreContextType {
@@ -198,7 +196,7 @@ interface StoreContextType {
 const StoreContext = createContext<StoreContextType | null>(null);
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [dbState, setDbState] = useState<LocalDB>(() => loadLocalDB());
+  const [dbState, setDbState] = useState<LocalDB>(() => emptyDB());
   const [idbReady, setIdbReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -220,6 +218,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   dbRef.current = dbState;
   const syncingRef = useRef(false);
   const pendingSyncRef = useRef(false);
+  const resyncStreakRef = useRef(0);
   const autoSyncTimerRef = useRef<number | null>(null);
   const resyncTimerRef = useRef<number | null>(null);
   const idbSaveTimerRef = useRef<number | null>(null);
@@ -228,6 +227,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const autoSyncRef = useRef(autoSync);
   autoSyncRef.current = autoSync;
   const initialSyncedUidRef = useRef<string | null>(null);
+  const activeCacheUidRef = useRef<string | null>(null);
   const syncNowRef = useRef<
     (silent?: boolean, overrideUser?: User | null, forceFull?: boolean) => Promise<void>
   >(async () => {});
@@ -246,34 +246,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   useEffect(() => {
-    let active = true;
-    (async () => {
-      try {
-        const saved = await idbGet<LocalDB>(STORAGE_KEY);
-        if (saved && active) {
-          const normalized = normalizeDB(saved);
-          dbRef.current = normalized;
-          setDbState(normalized);
-        } else if (localStorage.getItem(STORAGE_KEY)) {
-          // One-time migration from localStorage to IndexedDB
-          await idbSet(STORAGE_KEY, dbRef.current);
-          localStorage.removeItem(STORAGE_KEY);
-        }
-      } catch (e) {
-        console.error('Failed loading IndexedDB', e);
-      } finally {
-        if (active) setIdbReady(true);
-      }
-    })();
     return () => {
-      active = false;
       if (autoSyncTimerRef.current) window.clearTimeout(autoSyncTimerRef.current);
       if (resyncTimerRef.current) window.clearTimeout(resyncTimerRef.current);
     };
   }, []);
 
-  const wipeLocalSessionData = async () => {
+  const clearSyncTimersAndMemory = (deletePersistentCache: boolean) => {
     dirtyIdbRef.current = false;
+    resyncStreakRef.current = 0;
     if (idbSaveTimerRef.current) {
       window.clearTimeout(idbSaveTimerRef.current);
       idbSaveTimerRef.current = null;
@@ -290,22 +271,43 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     dbRef.current = clean;
     setDbState(clean);
     clearAuthorityCache();
+    if (!deletePersistentCache) return;
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch {
       // ignore storage errors
     }
+  };
+
+  const wipeLocalSessionData = async (uid?: string | null) => {
+    const targetUid = uid ?? activeCacheUidRef.current;
+    activeCacheUidRef.current = null;
+    setIdbReady(false);
+    clearSyncTimersAndMemory(true);
+    if (targetUid) await idbDel(storageKeyForUid(targetUid)).catch(() => {});
     await idbDel(STORAGE_KEY).catch(() => {});
+  };
+
+  const clearInMemorySessionKeepCache = async () => {
+    const flushUid = activeCacheUidRef.current || auth.currentUser?.uid || user?.uid;
+    activeCacheUidRef.current = null;
+    setUser(null);
+    setIdbReady(false);
+    if (dirtyIdbRef.current && flushUid) {
+      await idbSet(storageKeyForUid(flushUid), dbRef.current).catch(() => {});
+    }
+    clearSyncTimersAndMemory(false);
   };
 
   useEffect(() => {
     if (!idbReady || !user) return;
     dirtyIdbRef.current = true;
+    const uid = user.uid;
     if (idbSaveTimerRef.current) window.clearTimeout(idbSaveTimerRef.current);
     idbSaveTimerRef.current = window.setTimeout(() => {
       idbSaveTimerRef.current = null;
       dirtyIdbRef.current = false;
-      idbSet(STORAGE_KEY, dbRef.current).catch((e) => {
+      idbSet(storageKeyForUid(uid), dbRef.current).catch((e) => {
         console.error('Failed saving IndexedDB', e);
       });
     }, 200);
@@ -313,13 +315,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   useEffect(() => {
     const flushIdb = () => {
-      if (!dirtyIdbRef.current || !auth.currentUser) return;
+      const uid = activeCacheUidRef.current || auth.currentUser?.uid;
+      if (!dirtyIdbRef.current || !uid) return;
       dirtyIdbRef.current = false;
       if (idbSaveTimerRef.current) {
         window.clearTimeout(idbSaveTimerRef.current);
         idbSaveTimerRef.current = null;
       }
-      void idbSet(STORAGE_KEY, dbRef.current).catch(() => {});
+      void idbSet(storageKeyForUid(uid), dbRef.current).catch(() => {});
     };
     window.addEventListener('pagehide', flushIdb);
     window.addEventListener('beforeunload', flushIdb);
@@ -338,14 +341,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setUser(null);
         setAuthLoading(false);
         setSyncStatus('BELUM_MASUK');
-        await wipeLocalSessionData();
+        await clearInMemorySessionKeepCache();
         return;
       }
       setAuthLoading(true);
+      setIdbReady(false);
       const cfg = await fetchAuthorityConfig(true);
       if (!active) return;
       if (!isEmailAuthorized(u.email, cfg.emails)) {
-        await wipeLocalSessionData();
+        await wipeLocalSessionData(u.uid);
         await logoutFirebase().catch(() => {});
         if (!active) return;
         setUser(null);
@@ -356,10 +360,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         );
         return;
       }
+      const saved = await idbGet<LocalDB>(storageKeyForUid(u.uid)).catch(() => undefined);
+      if (!active) return;
+      const nextDb = saved ? normalizeDB(saved) : emptyDB();
+      dbRef.current = nextDb;
+      setDbState(nextDb);
+      activeCacheUidRef.current = u.uid;
       setAuthError(null);
       setAuthorityEmails(cfg.emails);
       setOwnerEmails(cfg.ownerEmails);
       setUser(u);
+      setIdbReady(true);
       setAuthLoading(false);
     });
     return () => {
@@ -383,7 +394,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Realtime delta listener on web_obat so concurrent cashiers see stock changes in <1s
   useEffect(() => {
     if (!user || !idbReady || !autoSync) return;
-    const sinceMs = Date.now() - 5_000;
+    const sinceMs = computeRealtimeMedicineSinceMs(Date.now(), dbRef.current.lastSyncAt);
     const unsub = subscribeMedicineDelta(
       sinceMs,
       (docs) => {
@@ -408,7 +419,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setAuthError(
           `Akses dicabut: email ${user.email || '(tanpa email)'} telah dihapus dari kolom Authority.`
         );
-        void wipeLocalSessionData().finally(() => {
+        void wipeLocalSessionData(user.uid).finally(() => {
           void logoutFirebase().catch(() => {});
         });
       }
@@ -508,10 +519,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const rawSnap = dbRef.current;
       let pushed = 0;
 
-      // Read sync reset meta first so incremental delta pull safely falls back to full scan if needed
-      const cloudMeta = await fetchCloudSyncMeta();
-      const remoteResetAt = cloudMeta.resetAt || 0;
-      const snap = applyCloudResetEpoch(rawSnap, remoteResetAt);
+      // Read both shared stock reset meta and per-account transaction reset meta
+      const { sharedResetAt, userResetAt } = await fetchCloudSyncMeta(uid);
+      const snapMed = applyCloudResetEpoch(rawSnap, sharedResetAt, 'medicines');
+      const snap = applyCloudResetEpoch(snapMed, userResetAt, 'account');
 
       const legacyFlagKey = `apotek_lestari_migrated_shared_${uid}`;
       let alreadyMigrated = false;
@@ -520,13 +531,31 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } catch {
         alreadyMigrated = false;
       }
+      if (!alreadyMigrated) {
+        alreadyMigrated = await hasLegacyWebMigrationMarker(uid);
+        if (alreadyMigrated) {
+          try {
+            localStorage.setItem(legacyFlagKey, '1');
+          } catch {
+            // ignore storage errors
+          }
+        }
+      }
 
-      const sinceMs = computeDeltaSinceMs({
+      const sharedSinceMs = computeDeltaSinceMs({
         lastSyncAt: snap.lastSyncAt,
         alreadyMigrated,
         pendingCloudReplaceAt: snap.pendingCloudReplaceAt || 0,
-        remoteResetAt,
+        remoteResetAt: sharedResetAt,
         lastResetSeenAt: rawSnap.lastResetSeenAt || 0,
+        forceFull,
+      });
+      const accountSinceMs = computeDeltaSinceMs({
+        lastSyncAt: snap.lastSyncAt,
+        alreadyMigrated: true,
+        pendingCloudReplaceAt: snap.pendingCloudReplaceAt || 0,
+        remoteResetAt: userResetAt,
+        lastResetSeenAt: rawSnap.lastUserResetSeenAt || 0,
         forceFull,
       });
 
@@ -539,26 +568,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         remItemJual,
         remItemPbf,
       ] = await Promise.all([
-        fetchCollectionDocs('obat', sinceMs),
-        fetchCollectionDocs('penjualan', sinceMs),
-        fetchCollectionDocs('pbf', sinceMs),
-        fetchCollectionDocs('kas', sinceMs),
-        fetchCollectionDocs('pemasok', sinceMs),
-        fetchCollectionDocs('penjualan_item', sinceMs),
-        fetchCollectionDocs('pbf_item', sinceMs),
+        fetchCollectionDocs('obat', sharedSinceMs, uid),
+        fetchCollectionDocs('penjualan', accountSinceMs, uid),
+        fetchCollectionDocs('pbf', accountSinceMs, uid),
+        fetchCollectionDocs('kas', accountSinceMs, uid),
+        fetchCollectionDocs('pemasok', accountSinceMs, uid),
+        fetchCollectionDocs('penjualan_item', accountSinceMs, uid),
+        fetchCollectionDocs('pbf_item', accountSinceMs, uid),
       ]);
 
-      // One-time migration of legacy per-account users/{uid}/web_* data into shared apotek/main/web_*
+      // One-time migration of legacy `users/{uid}/web_obat` into shared `apotek/main/web_obat`
       if (!alreadyMigrated) {
-        const migratedCount = await migrateLegacyUserWebData(uid, {
-          obat: remObat,
-          penjualan: remJual,
-          pbf: remPbf,
-          kas: remKas,
-          pemasok: remPemasok,
-          penjualan_item: remItemJual,
-          pbf_item: remItemPbf,
-        });
+        const migratedCount = await migrateLegacyUserWebData(uid, remObat);
         pushed += migratedCount;
         try {
           localStorage.setItem(legacyFlagKey, '1');
@@ -594,15 +615,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const toPush: Array<{ remoteId: string; data: Record<string, any> }> = [];
         const marked: Array<[string, number]> = [];
         for (const e of rows) {
-          if (!e.kotor || !e.remoteId) continue;
-          if (!canPush(e)) continue;
+          if (!e.kotor) continue;
+          if (!e.remoteId || !canPush(e)) {
+            // Unpushable rows (e.g. closed-month backup items) clear `kotor` locally without uploading
+            if (e.remoteId) marked.push([e.remoteId, e.updatedAt]);
+            continue;
+          }
           if ((remoteUpdated.get(e.remoteId) || 0) <= e.updatedAt) {
             toPush.push({ remoteId: e.remoteId, data: toMap(e) });
           }
           marked.push([e.remoteId, e.updatedAt]);
         }
         if (toPush.length > 0) {
-          await pushBatchDocs(colName, toPush);
+          await pushBatchDocs(colName, toPush, uid);
           pushed += toPush.length;
         }
         for (const [rid, uAt] of marked) {
@@ -659,7 +684,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             (d) => !keepSet.has(d.id) && d.data?.terhapus !== true && (Number(d.data?.updatedAt) || 0) <= replaceAt
           );
           if (staleDocs.length > 0) {
-            await tombstoneCloudDocs(colName, staleDocs, replaceAt);
+            await tombstoneCloudDocs(colName, staleDocs, replaceAt, uid);
             pushed += staleDocs.length;
             for (const d of staleDocs) {
               d.data = { ...d.data, terhapus: true, updatedAt: replaceAt };
@@ -679,7 +704,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         pbf_item: remItemPbf,
       };
       const nowMs = Date.now();
-      const mergeOpts = { replaceHandledAt: replaceAt, remoteResetAt };
+      const mergeOpts = { replaceHandledAt: replaceAt, sharedResetAt, userResetAt };
+      if (activeCacheUidRef.current !== uid) return;
       const preview = mergeSyncIntoState(
         dbRef.current,
         remoteBundle,
@@ -691,7 +717,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setDbState((prev) =>
         mergeSyncIntoState(prev, remoteBundle, pushedWatermarks, FirestoreMapper, nowMs, mergeOpts).nextDb
       );
-      if (preview.stillDirty) pendingSyncRef.current = true;
+      // Persist synced state & lastSyncAt immediately so fast refreshes never lose the delta cursor
+      await idbSet(storageKeyForUid(uid), preview.nextDb).catch(() => {});
+      if (preview.stillDirty) {
+        if (pushed > 0 || resyncStreakRef.current < 2) {
+          resyncStreakRef.current = pushed > 0 ? 0 : resyncStreakRef.current + 1;
+          pendingSyncRef.current = true;
+        }
+      } else {
+        resyncStreakRef.current = 0;
+      }
       setSyncStatus('BERHASIL');
       if (!silent) {
         setSyncMessage(`Tersinkron (↑${pushed} ↓${preview.pulled})`);
@@ -715,7 +750,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   syncNowRef.current = syncNow;
 
   useEffect(() => {
-    const VISIBILITY_COOLDOWN_MS = 45_000;
+    const VISIBILITY_COOLDOWN_MS = 300_000;
     const onOnline = () => {
       if (!autoSyncRef.current || !auth.currentUser) return;
       void syncNowRef.current(true, auth.currentUser);
@@ -775,7 +810,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                   name: med.name.trim(),
                   medicineType: (med.medicineType || '').trim(),
                   barcode: bc,
-                  updatedAt: now,
+                  updatedAt: nextMonotonicTimestamp(now, m.updatedAt, prev.lastSyncAt),
                   kotor: true,
                 }
               : m
@@ -786,7 +821,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const newMed: Medicine = {
           id: nextId,
           remoteId: genRemoteId('obat'),
-          updatedAt: now,
+          updatedAt: nextMonotonicTimestamp(now, 0, prev.lastSyncAt),
           terhapus: false,
           kotor: true,
           name: med.name.trim(),
@@ -812,7 +847,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setDbState((prev) => ({
       ...prev,
       medicines: prev.medicines.map((m) =>
-        m.id === id ? { ...m, terhapus: true, updatedAt: now, kotor: true } : m
+        m.id === id
+          ? {
+              ...m,
+              terhapus: true,
+              updatedAt: nextMonotonicTimestamp(now, m.updatedAt, prev.lastSyncAt),
+              kotor: true,
+            }
+          : m
       ),
     }));
     queueAutoSync();
@@ -823,6 +865,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     let updated = 0;
     let skipped = 0;
     const now = Date.now();
+    const lastSyncAt = dbRef.current.lastSyncAt || 0;
     const curMeds = [...dbRef.current.medicines];
     let nextId = curMeds.reduce((m, x) => Math.max(m, x.id), 0) + 1;
     const byBarcode = new Map<string, number>();
@@ -851,32 +894,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       if (existingIdx >= 0) {
         const existing = curMeds[existingIdx];
-        curMeds[existingIdx] = {
-          ...existing,
-          name: item.name.trim(),
-          category: item.category || existing.category,
-          medicineType: item.medicineType?.trim() || existing.medicineType || '',
-          unit: item.unit || existing.unit,
-          sellPrice: item.sellPrice > 0 ? item.sellPrice : existing.sellPrice,
-          buyPrice: item.buyPrice > 0 ? item.buyPrice : existing.buyPrice,
-          wholesalePrice:
-            item.wholesalePrice > 0 ? item.wholesalePrice : existing.wholesalePrice,
-          stock: item.stock,
-          expiryDate: item.expiryDate || existing.expiryDate,
-          barcode: bc || existing.barcode,
-          terhapus: false,
-          updatedAt: now,
-          kotor: true,
-        };
+        const nextMed = buildUpdatedMedicineFromImport(existing, item, bc, now, lastSyncAt);
+        if (!nextMed) {
+          skipped++;
+          continue;
+        }
+        curMeds[existingIdx] = nextMed;
         if (bc) byBarcode.set(bc.toLowerCase(), existingIdx);
-        byKey.set(keyOf(curMeds[existingIdx].name, curMeds[existingIdx].category, curMeds[existingIdx].unit), existingIdx);
+        byKey.set(keyOf(nextMed.name, nextMed.category, nextMed.unit), existingIdx);
         updated++;
       } else {
         const newIdx = curMeds.length;
         curMeds.push({
           id: nextId++,
           remoteId: genRemoteId('obat'),
-          updatedAt: now,
+          updatedAt: nextMonotonicTimestamp(now, 0, lastSyncAt),
           terhapus: false,
           kotor: true,
           name: item.name.trim(),
@@ -897,8 +929,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     }
 
-    setDbState((prev) => ({ ...prev, medicines: curMeds }));
-    queueAutoSync();
+    if (inserted > 0 || updated > 0) {
+      setDbState((prev) => ({ ...prev, medicines: curMeds }));
+      queueAutoSync();
+    }
     return { inserted, updated, skipped };
   };
 
@@ -906,7 +940,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const createSale: StoreContextType['createSale'] = async (cart, paymentMethod, amountPaid) => {
     if (cart.length === 0) throw new Error('Keranjang kosong');
     const cur = dbRef.current;
-    const nowMs = Date.now();
+    const rawNowMs = Date.now();
     const createdAt = nowIso();
     const bKey = bulanKeyDariIso(createdAt);
     if (bKey && cur.closedMonths.includes(bKey)) {
@@ -922,12 +956,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const medMap = new Map(cur.medicines.filter((m) => !m.terhapus).map((m) => [m.id, m]));
     const deductions: Array<{ medicine: Medicine; qty: number }> = [];
+    let maxMedUpdatedAt = 0;
     for (const [mId, totalQty] of qtyByMed.entries()) {
       const m = medMap.get(mId);
       if (!m) throw new Error('Obat tidak ditemukan');
       if (m.stock < totalQty) throw new Error(`Stok ${m.name} tidak cukup (sisa ${m.stock})`);
+      if ((m.updatedAt || 0) > maxMedUpdatedAt) maxMedUpdatedAt = m.updatedAt || 0;
       deductions.push({ medicine: m, qty: totalQty });
     }
+    const nowMs = nextMonotonicTimestamp(rawNowMs, maxMedUpdatedAt, cur.lastSyncAt);
 
     let total = 0;
     const saleId = cur.sales.reduce((max, x) => Math.max(max, x.id), 0) + 1;
@@ -1001,6 +1038,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (auth.currentUser && isOnline) {
       try {
         const serverStocks = await commitAtomicSaleToCloud({
+          uid: auth.currentUser.uid,
           deductions,
           sale: newSale,
           items: newItems,
@@ -1052,7 +1090,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       medicines: prev.medicines.map((m) => {
         const deduct = qtyByMed.get(m.id);
         return deduct
-          ? { ...m, stock: m.stock - deduct, updatedAt: nowMs, kotor: true }
+          ? {
+              ...m,
+              stock: m.stock - deduct,
+              updatedAt: nextMonotonicTimestamp(nowMs, m.updatedAt, prev.lastSyncAt),
+              kotor: true,
+            }
           : m;
       }),
       sales: [newSale, ...prev.sales],
@@ -1078,13 +1121,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (bKey && bulanTerkunci(bKey)) {
       throw new Error(`Bulan ${bKey} sudah ditutup, entri kas tidak bisa ditambah`);
     }
-    const now = Date.now();
+    const now = nextMonotonicTimestamp(Date.now(), 0, dbRef.current.lastSyncAt);
     setDbState((prev) => {
       const nextId = prev.cashEntries.reduce((m, x) => Math.max(m, x.id), 0) + 1;
       const entry: CashEntry = {
         id: nextId,
         remoteId: genRemoteId('kas'),
-        updatedAt: now,
+        updatedAt: nextMonotonicTimestamp(now, 0, prev.lastSyncAt),
         terhapus: false,
         kotor: true,
         type,
@@ -1111,7 +1154,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setDbState((prev) => ({
       ...prev,
       cashEntries: prev.cashEntries.map((c) =>
-        c.id === id ? { ...c, terhapus: true, updatedAt: now, kotor: true } : c
+        c.id === id
+          ? {
+              ...c,
+              terhapus: true,
+              updatedAt: nextMonotonicTimestamp(now, c.updatedAt, prev.lastSyncAt),
+              kotor: true,
+            }
+          : c
       ),
     }));
     queueAutoSync();
@@ -1126,8 +1176,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (bKey && bulanTerkunci(bKey)) {
       throw new Error(`Bulan ${bKey} sudah ditutup, faktur PBF tidak bisa ditambah`);
     }
-    const now = Date.now();
     const cur = dbRef.current;
+    const now = nextMonotonicTimestamp(Date.now(), 0, cur.lastSyncAt);
     const validSupplier = cur.suppliers.some(
       (s) => !s.terhapus && s.name.trim().toLowerCase() === pbfClean.toLowerCase()
     );
@@ -1211,7 +1261,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       throw new Error('Nama PBF belum terdaftar. Tambahkan supplier terlebih dahulu di menu Supplier.');
     }
 
-    const now = Math.max(Date.now(), existing.updatedAt + 1);
+    const now = nextMonotonicTimestamp(Date.now(), existing.updatedAt, cur.lastSyncAt);
     let nextItemId = cur.purchaseItems.reduce((m, x) => Math.max(m, x.id), 0) + 1;
     const newItems: PurchaseItem[] = args.items.map((it) => {
       if (!it.medicineName.trim() || it.qty <= 0 || it.buyPrice <= 0) {
@@ -1275,7 +1325,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setDbState((prev) => ({
       ...prev,
       purchases: prev.purchases.map((x) =>
-        x.id === id ? { ...x, paymentType: 'CASH', updatedAt: now, kotor: true } : x
+        x.id === id
+          ? {
+              ...x,
+              paymentType: 'CASH',
+              updatedAt: nextMonotonicTimestamp(now, x.updatedAt, prev.lastSyncAt),
+              kotor: true,
+            }
+          : x
       ),
     }));
     queueAutoSync();
@@ -1292,7 +1349,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setDbState((prev) => ({
       ...prev,
       purchases: prev.purchases.map((x) =>
-        x.id === id ? { ...x, dueDate: dueDate.trim(), updatedAt: now, kotor: true } : x
+        x.id === id
+          ? {
+              ...x,
+              dueDate: dueDate.trim(),
+              updatedAt: nextMonotonicTimestamp(now, x.updatedAt, prev.lastSyncAt),
+              kotor: true,
+            }
+          : x
       ),
     }));
     queueAutoSync();
@@ -1309,10 +1373,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setDbState((prev) => ({
       ...prev,
       purchases: prev.purchases.map((x) =>
-        x.id === id ? { ...x, terhapus: true, updatedAt: now, kotor: true } : x
+        x.id === id
+          ? {
+              ...x,
+              terhapus: true,
+              updatedAt: nextMonotonicTimestamp(now, x.updatedAt, prev.lastSyncAt),
+              kotor: true,
+            }
+          : x
       ),
       purchaseItems: prev.purchaseItems.map((it) =>
-        it.purchaseId === id ? { ...it, terhapus: true, updatedAt: now, kotor: true } : it
+        it.purchaseId === id
+          ? {
+              ...it,
+              terhapus: true,
+              updatedAt: nextMonotonicTimestamp(now, it.updatedAt, prev.lastSyncAt),
+              kotor: true,
+            }
+          : it
       ),
     }));
     queueAutoSync();
@@ -1333,7 +1411,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           ...prev,
           suppliers: prev.suppliers.map((s) =>
             s.id === editId
-              ? { ...s, name: clean, contact: contact.trim(), updatedAt: now, kotor: true }
+              ? {
+                  ...s,
+                  name: clean,
+                  contact: contact.trim(),
+                  updatedAt: nextMonotonicTimestamp(now, s.updatedAt, prev.lastSyncAt),
+                  kotor: true,
+                }
               : s
           ),
         };
@@ -1346,7 +1430,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           {
             id: nextId,
             remoteId: genRemoteId('pemasok'),
-            updatedAt: now,
+            updatedAt: nextMonotonicTimestamp(now, 0, prev.lastSyncAt),
             terhapus: false,
             kotor: true,
             name: clean,
@@ -1364,7 +1448,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setDbState((prev) => ({
       ...prev,
       suppliers: prev.suppliers.map((s) =>
-        s.id === id ? { ...s, terhapus: true, updatedAt: now, kotor: true } : s
+        s.id === id
+          ? {
+              ...s,
+              terhapus: true,
+              updatedAt: nextMonotonicTimestamp(now, s.updatedAt, prev.lastSyncAt),
+              kotor: true,
+            }
+          : s
       ),
     }));
     queueAutoSync();
@@ -1411,9 +1502,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (user && currentRole !== 'owner') {
       throw new Error('Hanya akun Owner yang dapat memulihkan (restore) data backup.');
     }
-    const nowMs = Date.now();
-    const parsed = parseAndValidateBackupJson(jsonStr, genRemoteId, nowMs);
     const cur = dbRef.current;
+    const nowMs = nextMonotonicTimestamp(Date.now(), cur.lastResetSeenAt || 0, cur.lastSyncAt || 0);
+    const parsed = parseAndValidateBackupJson(jsonStr, genRemoteId, nowMs);
 
     const withOrphanTombstones = <
       T extends { remoteId: string; updatedAt: number; terhapus: boolean; kotor?: boolean }
@@ -1446,6 +1537,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       lastSyncAt: cur.lastSyncAt,
       pendingCloudReplaceAt: nowMs,
       lastResetSeenAt: cur.lastResetSeenAt || 0,
+      lastUserResetSeenAt: cur.lastUserResetSeenAt || 0,
     });
 
     queueAutoSync();
@@ -1453,21 +1545,27 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const logoutAndClear = async () => {
-    await wipeLocalSessionData();
+    await clearInMemorySessionKeepCache();
     await logoutFirebase();
   };
 
   const resetAllData = async () => {
-    const resetAt = Date.now();
+    const cur = dbRef.current;
+    const resetAt = nextMonotonicTimestamp(
+      Date.now(),
+      Math.max(cur.lastResetSeenAt || 0, cur.lastUserResetSeenAt || 0),
+      cur.lastSyncAt || 0
+    );
     if (user) {
       if (currentRole !== 'owner') {
         throw new Error('Hanya akun Owner yang dapat mereset seluruh data cloud.');
       }
-      await resetAllCloudData(resetAt);
+      await resetAllCloudData(resetAt, user.uid);
     }
     setDbState({
       ...emptyDB(),
       lastResetSeenAt: resetAt,
+      lastUserResetSeenAt: resetAt,
     });
   };
 

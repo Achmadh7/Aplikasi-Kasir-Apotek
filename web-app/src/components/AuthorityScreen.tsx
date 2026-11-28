@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ShieldCheck, Plus, Trash2, Lock, KeyRound } from 'lucide-react';
+import { ShieldCheck, Plus, Trash2, Lock, KeyRound, Eye, EyeOff } from 'lucide-react';
 import { useStore } from '../store';
 import { useFeedback } from './Feedback';
 import {
@@ -63,6 +63,10 @@ export const AuthorityScreen: React.FC = () => {
 
   const [pinInput, setPinInput] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
+  const [showPin, setShowPin] = useState(false);
+  const [inlinePinError, setInlinePinError] = useState<string | null>(null);
+  const [shaking, setShaking] = useState(false);
+  const [focusedField, setFocusedField] = useState<'pin' | 'confirm' | null>(null);
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [lockedUntil, setLockedUntil] = useState(() => readPersistedLockUntil());
   const [cooldownSec, setCooldownSec] = useState(() => {
@@ -132,17 +136,25 @@ export const AuthorityScreen: React.FC = () => {
     return () => window.clearInterval(id);
   }, [lockedUntil]);
 
+  const triggerPinFeedback = (msg: string) => {
+    setInlinePinError(msg);
+    setShaking(false);
+    window.requestAnimationFrame(() => setShaking(true));
+    notify(msg, 'error');
+  };
+
   const handleSetupPin = async (e: React.FormEvent) => {
     e.preventDefault();
     const isResetting = Boolean(pinConfig && showResetPin && isOwner);
     if (pinInput.length < 4) {
-      notify('PIN minimal 4 digit angka', 'error');
+      triggerPinFeedback('PIN minimal 4 digit angka.');
       return;
     }
     if (pinInput !== confirmPin) {
-      notify('Konfirmasi PIN tidak cocok', 'error');
+      triggerPinFeedback('Konfirmasi PIN tidak cocok.');
       return;
     }
+    setInlinePinError(null);
     setVerifying(true);
     try {
       if (isResetting) {
@@ -152,6 +164,7 @@ export const AuthorityScreen: React.FC = () => {
       setPinConfig(saved);
       setPinInput('');
       setConfirmPin('');
+      setShowPin(false);
       setFailedAttempts(0);
       setLockedUntil(0);
       writePersistedLockUntil(0);
@@ -160,7 +173,7 @@ export const AuthorityScreen: React.FC = () => {
       setUnlocked(true);
       notify(isResetting ? 'PIN Authority berhasil direset' : 'PIN Authority berhasil dibuat', 'success');
     } catch (err: any) {
-      notify(err?.message || 'Gagal menyimpan PIN', 'error');
+      triggerPinFeedback(err?.message || 'Gagal menyimpan PIN.');
     } finally {
       setVerifying(false);
     }
@@ -170,14 +183,17 @@ export const AuthorityScreen: React.FC = () => {
     e.preventDefault();
     if (!pinConfig || cooldownSec > 0) return;
     if (pinInput.length < 4) {
-      notify('Masukkan PIN 4 sampai 6 digit', 'error');
+      triggerPinFeedback('Masukkan PIN 4 sampai 6 digit angka.');
       return;
     }
+    setInlinePinError(null);
     setVerifying(true);
     try {
       const ok = await verifyAuthorityPin(pinInput, pinConfig);
       if (ok) {
         setPinInput('');
+        setShowPin(false);
+        setInlinePinError(null);
         setFailedAttempts(0);
         setUnlocked(true);
         notify('Menu Authority terbuka selama 5 menit', 'success');
@@ -189,14 +205,14 @@ export const AuthorityScreen: React.FC = () => {
           setLockedUntil(until);
           writePersistedLockUntil(until);
           setFailedAttempts(nextFails);
-          notify('Terlalu banyak percobaan salah. Tunggu 30 detik.', 'error');
+          triggerPinFeedback('Terlalu banyak percobaan salah. Tunggu 30 detik.');
         } else {
           setFailedAttempts(nextFails);
-          notify(`PIN salah (${nextFails}/${MAX_FAILED_ATTEMPTS})`, 'error');
+          triggerPinFeedback(`PIN salah (${nextFails}/${MAX_FAILED_ATTEMPTS}).`);
         }
       }
     } catch (err: any) {
-      notify(err?.message || 'Verifikasi PIN gagal', 'error');
+      triggerPinFeedback(err?.message || 'Verifikasi PIN gagal.');
     } finally {
       setVerifying(false);
     }
@@ -289,100 +305,215 @@ export const AuthorityScreen: React.FC = () => {
     const isResetting = !isSetup && showResetPin && isOwner;
     const isSettingPin = isSetup || isResetting;
     const blocked = !isSettingPin && cooldownSec > 0;
+
+    const renderPinSlots = (
+      id: string,
+      value: string,
+      onChangeVal: (next: string) => void,
+      fieldKey: 'pin' | 'confirm',
+      ariaLabel: string,
+      disabled: boolean,
+      autoFocusField = false
+    ) => {
+      const isFocused = focusedField === fieldKey;
+      const activeIdx = Math.min(value.length, 5);
+      return (
+        <div
+          className={`relative rounded-xl focus-within:ring-2 focus-within:ring-[#15803D] focus-within:ring-offset-2 focus-within:ring-offset-[#FAF8F4] transition-shadow ${
+            isFocused ? 'ring-2 ring-[#15803D]/25' : ''
+          }`}
+        >
+          <div className="grid grid-cols-6 gap-2 pointer-events-none" aria-hidden="true">
+            {Array.from({ length: 6 }, (_, i) => {
+              const filled = i < value.length;
+              const optional = i >= 4;
+              const isCurrent = isFocused && !disabled && i === activeIdx;
+              return (
+                <div
+                  key={i}
+                  className={`h-11 rounded-xl border flex items-center justify-center text-base font-extrabold tabular-nums transition-colors duration-150 ${
+                    filled
+                      ? 'bg-[#DCFCE7] border-[#15803D] text-[#142E27]'
+                      : isCurrent
+                        ? 'bg-white border-[#15803D] text-[#1C1917]'
+                        : optional
+                          ? 'bg-[#F6F4EF] border-dashed border-[#B7D6C3] text-[#57534E]'
+                          : 'bg-white border-[#B7D6C3] text-[#57534E]'
+                  } ${disabled ? 'opacity-60' : ''}`}
+                >
+                  {filled ? (
+                    showPin ? (
+                      <span>{value[i]}</span>
+                    ) : (
+                      <span className="w-2.5 h-2.5 rounded-full bg-[#142E27]" />
+                    )
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+          <input
+            id={id}
+            type={showPin ? 'text' : 'password'}
+            inputMode="numeric"
+            autoComplete="off"
+            autoFocus={autoFocusField}
+            maxLength={6}
+            value={value}
+            onFocus={() => setFocusedField(fieldKey)}
+            onBlur={() => setFocusedField((cur) => (cur === fieldKey ? null : cur))}
+            onChange={(e) => {
+              setInlinePinError(null);
+              onChangeVal(cleanDigits(e.target.value));
+            }}
+            aria-label={ariaLabel}
+            disabled={disabled}
+            className="absolute inset-0 w-full h-full opacity-0 cursor-text focus:outline-none disabled:cursor-not-allowed"
+          />
+        </div>
+      );
+    };
+
     return (
-      <div className="max-w-sm mx-auto mt-6">
+      <div className="max-w-md mx-auto mt-2 sm:mt-6">
+        {/* Unified Single Vault Card (Opsi 2: Forest Header + Cream Body) */}
         <form
           onSubmit={isSettingPin ? handleSetupPin : handleUnlock}
-          className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-6 shadow-xs text-center space-y-4"
+          onAnimationEnd={() => setShaking(false)}
+          className={`${
+            shaking ? 'pin-shake' : ''
+          } rounded-2xl border border-[#B7D6C3] bg-[#FAF8F4] overflow-hidden shadow-sm`}
         >
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-[#DCFCE7] text-[#166534] flex items-center justify-center">
-            <Lock className="w-6 h-6" aria-hidden="true" />
-          </div>
-          <div className="space-y-1">
-            <h2 className="text-lg font-extrabold text-[#1C1917]">
-              {isSetup
-                ? 'Buat PIN Authority'
-                : isResetting
-                  ? 'Reset PIN (Owner)'
-                  : 'Authority Terkunci'}
-            </h2>
-            <p className="text-xs text-[#57534E]">
-              {isSetup
-                ? 'Atur PIN 4 sampai 6 digit untuk mengunci akses menu Authority.'
-                : isResetting
-                  ? 'Masukkan PIN baru 4 sampai 6 digit. Anda akan diminta verifikasi ulang akun Google Owner.'
-                  : 'Masukkan PIN Authority untuk melihat dan mengubah daftar email.'}
-            </p>
+          <div className="bg-[#142E27] text-white px-5 py-4 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-white/10 text-[#86EFAC] flex items-center justify-center shrink-0">
+                <Lock className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-base font-extrabold leading-tight truncate">
+                  {isSetup
+                    ? 'Buat PIN Authority'
+                    : isResetting
+                      ? 'Ubah PIN Authority'
+                      : 'Authority Terkunci'}
+                </h1>
+                <p className="text-xs text-[#B7D6C3] mt-0.5 leading-snug">
+                  {isSetup
+                    ? 'Atur PIN 4 sampai 6 digit angka.'
+                    : isResetting
+                      ? 'Masukkan PIN baru 4 sampai 6 digit lalu verifikasi Google.'
+                      : 'Masukkan PIN 4 sampai 6 digit untuk mengelola akses email.'}
+                </p>
+              </div>
+            </div>
+            <span
+              className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ${
+                blocked
+                  ? 'bg-[#FEE2E2] text-[#991B1B]'
+                  : 'bg-white/10 text-[#DCFCE7]'
+              }`}
+            >
+              {blocked ? `Tunggu ${cooldownSec}d` : isSettingPin ? 'Atur PIN' : 'Sesi 5 mnt'}
+            </span>
           </div>
 
-          <div className="space-y-2.5 text-left">
-            <label htmlFor="auth-pin-input" className="sr-only">
-              {isSettingPin ? 'PIN baru 4 sampai 6 digit' : 'PIN Authority'}
-            </label>
-            <input
-              id="auth-pin-input"
-              type="password"
-              inputMode="numeric"
-              autoComplete="off"
-              autoFocus
-              maxLength={6}
-              value={pinInput}
-              onChange={(e) => setPinInput(cleanDigits(e.target.value))}
-              placeholder={isSettingPin ? 'PIN baru (4-6 digit)' : 'Masukkan PIN'}
+          <div className="p-5 sm:p-6 space-y-4">
+            <div className="space-y-3 text-left">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="auth-pin-input" className="text-xs font-bold text-[#1C1917]">
+                    {isSettingPin ? 'PIN Baru (4-6 digit)' : 'PIN Authority (4-6 digit)'}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowPin((v) => !v)}
+                    className="min-h-[44px] px-2.5 -mr-2 inline-flex items-center gap-1.5 rounded-xl text-xs font-semibold text-[#166534] hover:bg-[#E8F2EC] transition"
+                  >
+                    {showPin ? (
+                      <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
+                    ) : (
+                      <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                    )}
+                    <span>{showPin ? 'Sembunyikan' : 'Tampilkan'}</span>
+                  </button>
+                </div>
+                {renderPinSlots(
+                  'auth-pin-input',
+                  pinInput,
+                  setPinInput,
+                  'pin',
+                  isSettingPin ? 'PIN baru 4 sampai 6 digit' : 'PIN Authority 4 sampai 6 digit',
+                  verifying || blocked,
+                  true
+                )}
+              </div>
+
+              {isSettingPin && (
+                <div className="space-y-1.5">
+                  <label htmlFor="auth-pin-confirm" className="block text-xs font-bold text-[#1C1917]">
+                    Ulangi PIN Baru
+                  </label>
+                  {renderPinSlots(
+                    'auth-pin-confirm',
+                    confirmPin,
+                    setConfirmPin,
+                    'confirm',
+                    'Ulangi PIN baru 4 sampai 6 digit',
+                    verifying,
+                    false
+                  )}
+                </div>
+              )}
+            </div>
+
+            {(inlinePinError || blocked) && (
+              <div
+                role="alert"
+                aria-live="assertive"
+                className="rounded-xl bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-2.5 text-xs font-semibold text-[#991B1B]"
+              >
+                {blocked
+                  ? `Terlalu banyak percobaan salah. Tunggu ${cooldownSec} detik sebelum mencoba lagi.`
+                  : inlinePinError}
+              </div>
+            )}
+
+            <button
+              type="submit"
               disabled={verifying || blocked}
-              className="w-full px-3.5 py-2.5 rounded-xl border border-[#B7D6C3] bg-[#FAF8F4] text-center text-lg font-bold tracking-[0.35em] text-[#1C1917] placeholder:text-[#57534E] placeholder:tracking-normal focus:ring-2 focus:ring-[#15803D] disabled:opacity-60"
-            />
-            {isSettingPin && (
-              <>
-                <label htmlFor="auth-pin-confirm" className="sr-only">
-                  Ulangi PIN baru
-                </label>
-                <input
-                  id="auth-pin-confirm"
-                  type="password"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  maxLength={6}
-                  value={confirmPin}
-                  onChange={(e) => setConfirmPin(cleanDigits(e.target.value))}
-                  placeholder="Ulangi PIN"
-                  disabled={verifying}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#B7D6C3] bg-[#FAF8F4] text-center text-lg font-bold tracking-[0.35em] text-[#1C1917] placeholder:text-[#57534E] placeholder:tracking-normal focus:ring-2 focus:ring-[#15803D] disabled:opacity-60"
-                />
-              </>
+              className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF8F4] text-white text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-60 transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]"
+            >
+              <KeyRound className="w-4 h-4" aria-hidden="true" />
+              <span>
+                {blocked
+                  ? `Tunggu ${cooldownSec} detik...`
+                  : verifying
+                    ? 'Memproses...'
+                    : isResetting
+                      ? 'Reset & Buka'
+                      : isSetup
+                        ? 'Simpan & Buka'
+                        : 'Buka Kunci'}
+              </span>
+            </button>
+
+            {!isSetup && isOwner && (
+              <div className="pt-1 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowResetPin((v) => !v);
+                    setPinInput('');
+                    setConfirmPin('');
+                    setInlinePinError(null);
+                  }}
+                  className="min-h-[44px] px-4 rounded-xl text-xs font-bold text-[#166534] hover:bg-[#E8F2EC] transition"
+                >
+                  {isResetting ? 'Kembali ke Buka Kunci' : 'Ubah / Lupa PIN?'}
+                </button>
+              </div>
             )}
           </div>
-
-          <button
-            type="submit"
-            disabled={verifying || blocked}
-            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-60 transition"
-          >
-            <KeyRound className="w-4 h-4" aria-hidden="true" />
-            {blocked
-              ? `Tunggu ${cooldownSec} detik...`
-              : verifying
-                ? 'Memproses...'
-                : isResetting
-                  ? 'Reset & Buka'
-                  : isSetup
-                    ? 'Simpan & Buka'
-                    : 'Buka Kunci'}
-          </button>
-
-          {!isSetup && isOwner && (
-            <button
-              type="button"
-              onClick={() => {
-                setShowResetPin((v) => !v);
-                setPinInput('');
-                setConfirmPin('');
-              }}
-              className="min-h-[44px] px-3 text-xs font-semibold text-[#166534] hover:underline"
-            >
-              {isResetting ? 'Batal' : 'Lupa PIN? Reset sebagai Owner'}
-            </button>
-          )}
         </form>
       </div>
     );

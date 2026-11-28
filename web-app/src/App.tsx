@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { StoreProvider, useStore } from './store';
 import { loginWithGoogle } from './firebase';
-import { daysUntilExpiry } from './types';
+import { daysUntilExpiry, formatAuthError, AuthErrorInfo } from './types';
 import { FeedbackProvider, useFeedback } from './components/Feedback';
 import { AppBootSkeleton, PageSkeleton } from './components/Skeleton';
 
@@ -75,7 +75,7 @@ const MainLayout: React.FC = () => {
   const [activeTab, setActiveTab] = useState('beranda');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<AuthErrorInfo | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
   const prevSyncStatus = useRef(syncStatus);
   const authReadyRef = useRef(false);
@@ -85,7 +85,7 @@ const MainLayout: React.FC = () => {
 
   useEffect(() => {
     const html = document.documentElement;
-    if (mobileMenuOpen) {
+    if (mobileMenuOpen && window.innerWidth < 1280) {
       html.style.overflow = 'hidden';
     } else {
       html.style.overflow = '';
@@ -127,7 +127,7 @@ const MainLayout: React.FC = () => {
   };
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (window.innerWidth >= 768 || e.touches.length !== 1) return;
+    if (window.innerWidth >= 1280 || e.touches.length !== 1) return;
     const t = e.touches[0];
     swipeTouchRef.current = {
       x: t.clientX,
@@ -139,7 +139,7 @@ const MainLayout: React.FC = () => {
   const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
     const start = swipeTouchRef.current;
     swipeTouchRef.current = null;
-    if (!start || window.innerWidth >= 768 || e.changedTouches.length !== 1) return;
+    if (!start || window.innerWidth >= 1280 || e.changedTouches.length !== 1) return;
     const t = e.changedTouches[0];
     const dx = t.clientX - start.x;
     const dy = t.clientY - start.y;
@@ -254,10 +254,10 @@ const MainLayout: React.FC = () => {
     setLoggingIn(true);
     try {
       await loginWithGoogle();
-    } catch (e: any) {
-      const msg = e?.message || 'Gagal login Google';
-      setAuthError(msg);
-      notify(msg, 'error');
+    } catch (e: unknown) {
+      const info = formatAuthError(e);
+      setAuthError(info);
+      notify(info.message, info.tone);
     } finally {
       setLoggingIn(false);
     }
@@ -400,69 +400,94 @@ const MainLayout: React.FC = () => {
   }
 
   if (!user) {
-    const loginFeatures = [
-      { num: '01', text: 'Kasir cepat dengan dukungan Cash, QRIS & Transfer' },
-      { num: '02', text: 'Pantau stok menipis & tanggal kedaluwarsa otomatis' },
-      { num: '03', text: 'Riwayat penjualan & ekspor laporan Excel instan' },
+    const scopeItems = [
+      { label: 'Kasir POS', detail: 'Tunai, QRIS, Transfer, dan struk thermal 58/80mm' },
+      { label: 'Stok & ED', detail: 'Pantau stok menipis dan batas kedaluwarsa obat' },
+      { label: 'Keuangan & PBF', detail: 'Arus kas, faktur supplier, dan ekspor Excel' },
     ];
+    const activeError: AuthErrorInfo | null = storeAuthError
+      ? { title: 'Akses ditolak', message: storeAuthError, tone: 'error' }
+      : authError;
 
     return (
-      <main className="min-h-screen flex flex-col md:grid md:grid-cols-2 bg-[#F6F4EF]">
-          {/* Left Forest Showcase Panel */}
-          <div className="relative overflow-hidden bg-[#142E27] text-white px-5 pt-7 pb-8 rounded-b-3xl md:rounded-none md:px-11 md:py-10 flex flex-col justify-start md:justify-center gap-3.5 md:gap-[26px]">
-            <div className="relative z-10 flex items-center gap-3.5">
-              <div className="w-16 h-16 rounded-2xl bg-white shadow-[0_10px_24px_rgba(0,0,0,0.2)] flex items-center justify-center shrink-0 overflow-hidden">
-                <img
-                  src="/logo-128.jpg"
-                  alt="Logo Apotek Lestari"
-                  width={64}
-                  height={64}
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <div>
-                <h1 className="text-[22px] font-extrabold tracking-tight text-white leading-tight">
-                  Apotek Lestari
-                </h1>
-                <p className="text-sm font-medium text-[#86EFAC] mt-0.5">
-                  Sistem Kasir &amp; Stok Obat
-                </p>
-              </div>
+      <main className="min-h-[100dvh] flex flex-col lg:grid lg:grid-cols-12 bg-[#F6F4EF]">
+        {/* Left Forest Identity Column (42% on desktop) */}
+        <section
+          aria-label="Identitas Apotek Lestari"
+          className="lg:col-span-5 bg-[#142E27] text-white px-5 py-6 sm:px-8 lg:px-10 lg:py-12 flex flex-col justify-between gap-6 border-b lg:border-b-0 lg:border-r border-[#244C41]"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-white p-1 shrink-0 overflow-hidden">
+              <img
+                src="/logo-512.jpg"
+                alt="Logo Apotek Lestari"
+                width={56}
+                height={56}
+                fetchPriority="high"
+                className="w-full h-full object-cover rounded-lg"
+              />
             </div>
-
-            <h2 className="relative z-10 text-[22px] md:text-[32px] font-extrabold leading-[1.2] tracking-[-0.03em] text-white">
-              Kelola kasir, stok, dan laporan dalam satu layar.
-            </h2>
-
-            <div className="relative z-10 hidden md:flex md:flex-col md:gap-2.5">
-              {loginFeatures.map((item) => (
-                <div
-                  key={item.num}
-                  className="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-white/[0.06] border border-white/10 text-[13px] text-white/90"
-                >
-                  <span className="w-6 h-6 rounded-[7px] bg-[#86EFAC]/15 text-[#86EFAC] text-[11px] font-extrabold flex items-center justify-center shrink-0">
-                    {item.num}
-                  </span>
-                  <span>{item.text}</span>
-                </div>
-              ))}
+            <div className="min-w-0">
+              <p className="text-base sm:text-lg font-extrabold tracking-tight text-white leading-tight truncate">
+                Apotek Lestari
+              </p>
+              <p className="text-xs sm:text-sm font-medium text-[#86EFAC] mt-0.5">
+                Sistem Kasir &amp; Stok Obat
+              </p>
             </div>
           </div>
 
-          {/* Right Warm Paper Login Panel */}
-          <div className="flex-1 bg-[#F6F4EF] flex items-center justify-center px-4 py-6 md:p-10">
-            <div className="w-full max-w-[390px] bg-[#E8F2EC] border border-[#B7D6C3] rounded-3xl p-6 md:p-8 shadow-[0_16px_40px_rgba(20,46,39,0.06)]">
-              <h3 className="text-[22px] font-extrabold tracking-[-0.02em] text-[#1C1917] mb-1.5">
-                Masuk ke Aplikasi
-              </h3>
-              <p className="text-[13px] leading-[1.55] text-[#57534E] mb-5">
-                Gunakan akun Google terdaftar untuk membuka kasir, stok obat, dan laporan.
-              </p>
+          <div className="space-y-5 max-w-md">
+            <h1 className="text-2xl sm:text-3xl font-extrabold leading-[1.2] tracking-[-0.025em] text-white [text-wrap:balance]">
+              Kasir harian, stok obat, dan pembukuan dalam satu ruang kerja.
+            </h1>
 
-              {(storeAuthError || authError) && (
-                <div className="mb-4 rounded-xl bg-[#FEF2F2] border border-[#FECACA] px-3.5 py-3 flex items-start gap-2.5 text-[#991B1B] text-left">
+            <dl className="hidden lg:block border-t border-white/15 divide-y divide-white/10">
+              {scopeItems.map((item) => (
+                <div key={item.label} className="py-3 grid grid-cols-12 gap-3 text-[13px] leading-snug">
+                  <dt className="col-span-4 font-bold text-[#86EFAC]">{item.label}</dt>
+                  <dd className="col-span-8 text-[#D6E6DF]">{item.detail}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          <p className="hidden lg:block text-xs text-[#9BB8AC]">
+            Portal internal staf &amp; pemilik Apotek Lestari
+          </p>
+        </section>
+
+        {/* Right Warm Paper Login Focal Area (58% on desktop) */}
+        <section
+          aria-labelledby="login-heading"
+          className="flex-1 lg:col-span-7 bg-[#F6F4EF] flex items-center justify-center px-4 py-8 sm:p-10"
+        >
+          <div className="w-full max-w-[400px] bg-[#FAF8F4] border border-[#B7D6C3] rounded-2xl p-6 sm:p-8 shadow-[0_12px_32px_rgba(20,46,39,0.07)]">
+            <h2
+              id="login-heading"
+              className="text-xl sm:text-2xl font-extrabold tracking-[-0.02em] text-[#1C1917]"
+            >
+              Masuk ke Aplikasi
+            </h2>
+            <p className="text-[13.5px] leading-[1.55] text-[#57534E] mt-1.5 mb-6">
+              Gunakan akun Google yang terdaftar pada daftar Authority untuk membuka kasir dan data stok.
+            </p>
+
+            {activeError && (
+              <div
+                role="alert"
+                aria-live="assertive"
+                className={`mb-5 rounded-xl border px-3.5 py-3 flex items-start justify-between gap-2 text-left ${
+                  activeError.tone === 'warning'
+                    ? 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
+                    : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+                }`}
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
                   <svg
-                    className="w-4 h-4 shrink-0 mt-0.5 text-[#DC2626]"
+                    className={`w-4 h-4 shrink-0 mt-0.5 ${
+                      activeError.tone === 'warning' ? 'text-[#B45309]' : 'text-[#DC2626]'
+                    }`}
                     aria-hidden="true"
                     viewBox="0 0 24 24"
                     fill="none"
@@ -476,46 +501,67 @@ const MainLayout: React.FC = () => {
                     <line x1="12" y1="16" x2="12.01" y2="16" />
                   </svg>
                   <div className="flex flex-col gap-0.5 min-w-0">
-                    <span className="text-[12.5px] font-bold leading-tight text-[#991B1B]">
-                      Login gagal
+                    <span className="text-xs font-bold leading-tight">
+                      {activeError.title}
                     </span>
-                    <span className="text-xs leading-[1.45] text-[#991B1B] break-words">
-                      {storeAuthError || authError}
+                    <span className="text-xs leading-[1.5] break-words">
+                      {activeError.message}
                     </span>
                   </div>
                 </div>
-              )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthError(null);
+                    clearAuthError();
+                  }}
+                  aria-label="Tutup pesan"
+                  className="-mr-1.5 -mt-1.5 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg hover:bg-black/5 shrink-0 transition"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            )}
 
-              <button
-                type="button"
-                onClick={handleGoogleLogin}
-                disabled={loggingIn}
-                className="w-full min-h-[44px] py-3.5 px-4 rounded-[14px] bg-[#142E27] hover:bg-[#1D4036] text-white font-bold text-sm flex items-center justify-center gap-2.5 shadow-[0_8px_20px_rgba(20,46,39,0.22)] transition disabled:opacity-60 cursor-pointer"
-              >
+            <button
+              type="button"
+              onClick={handleGoogleLogin}
+              disabled={loggingIn}
+              aria-busy={loggingIn}
+              className="w-full min-h-[48px] py-3 px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF8F4] text-white font-bold text-sm flex items-center justify-center gap-2.5 transition disabled:opacity-60"
+            >
+              {loggingIn ? (
+                <span
+                  aria-hidden="true"
+                  className="w-4 h-4 rounded-full border-2 border-white/35 border-t-white animate-spin"
+                />
+              ) : (
                 <svg className="w-[18px] h-[18px] shrink-0" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z" />
                 </svg>
-                {loggingIn ? 'Membuka Google...' : 'Login dengan Google'}
-              </button>
+              )}
+              <span>{loggingIn ? 'Membuka Google...' : 'Masuk dengan Google'}</span>
+            </button>
 
-              <p className="mt-[18px] text-[11.5px] text-[#57534E] text-center leading-[1.5]">
-                Akses dibatasi untuk staf &amp; pemilik Apotek Lestari.
-              </p>
+            <div className="mt-6 pt-4 border-t border-[#E5E2DC] text-xs text-[#57534E] leading-[1.5]">
+              Akses dibatasi untuk akun <strong className="font-semibold text-[#1C1917]">Owner</strong> dan{' '}
+              <strong className="font-semibold text-[#1C1917]">Kasir</strong> terdaftar. Jika email belum terdaftar, hubungi pemilik apotek.
             </div>
           </div>
-        </main>
+        </section>
+      </main>
     );
   }
 
   return (
       <div
-        className="min-h-[100dvh] flex flex-col md:flex-row md:p-3 md:gap-3"
+        className="min-h-[100dvh] flex flex-col xl:flex-row xl:p-3 xl:gap-3"
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}
         onTouchCancel={handleTouchCancel}
       >
-        {/* Compact Sticky Mobile Top Bar */}
-        <header className="no-print md:hidden sticky top-0 z-30 bg-[#142E27] text-white px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] flex items-center justify-between border-b border-[#244C41]">
+        {/* Compact Sticky Mobile & Tablet Top Bar */}
+        <header className="no-print xl:hidden sticky top-0 z-30 bg-[#142E27] text-white px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] flex items-center justify-between border-b border-[#244C41]">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
@@ -550,22 +596,22 @@ const MainLayout: React.FC = () => {
           </div>
         </header>
 
-        {/* Mobile Bun Drawer Backdrop (mounted for smooth fade) */}
+        {/* Mobile & Tablet Bun Drawer Backdrop */}
         <div
           aria-hidden="true"
           onClick={() => setMobileMenuOpen(false)}
-          className={`no-print md:hidden fixed inset-0 z-40 bg-black/45 transition-opacity duration-200 ${
+          className={`no-print xl:hidden fixed inset-0 z-40 bg-black/45 transition-opacity duration-200 ${
             mobileMenuOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
           }`}
         />
 
-        {/* Opsi 2: Floating Rounded Bun Sidebar (Desktop) + Animated Left Bun Drawer (Mobile) */}
+        {/* Floating Rounded Sidebar (Desktop >=1280px) + Animated Left Drawer (Mobile & Tablet) */}
         <aside
           aria-label="Navigasi Utama"
-          className={`no-print fixed top-3 bottom-3 left-3 z-50 w-72 rounded-[26px] md:sticky md:top-3 md:h-[calc(100dvh-1.5rem)] md:w-64 bg-[#142E27] text-[#E7EFEA] flex flex-col justify-between p-4 shrink-0 border border-[#244C41] shadow-2xl md:shadow-[0_14px_30px_rgba(20,46,39,0.22)] transform transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-y-auto ${
+          className={`no-print fixed top-3 bottom-3 left-3 z-50 w-72 rounded-[26px] xl:sticky xl:top-3 xl:h-[calc(100dvh-1.5rem)] xl:w-64 bg-[#142E27] text-[#E7EFEA] flex flex-col justify-between p-4 shrink-0 border border-[#244C41] shadow-2xl xl:shadow-[0_14px_30px_rgba(20,46,39,0.22)] transform transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-y-auto ${
             mobileMenuOpen
               ? 'translate-x-0 opacity-100 scale-100 pointer-events-auto'
-              : '-translate-x-[115%] opacity-0 scale-95 pointer-events-none md:translate-x-0 md:opacity-100 md:scale-100 md:pointer-events-auto'
+              : '-translate-x-[115%] opacity-0 scale-95 pointer-events-none xl:translate-x-0 xl:opacity-100 xl:scale-100 xl:pointer-events-auto'
           }`}
         >
           <div>
@@ -592,7 +638,7 @@ const MainLayout: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="md:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 active:scale-95 transition"
+                  className="xl:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 active:scale-95 transition"
                   aria-label="Tutup Menu"
                 >
                   <X className="w-4 h-4" />
@@ -645,8 +691,8 @@ const MainLayout: React.FC = () => {
         </aside>
 
         {/* Main Content Area */}
-        <main className="flex-1 min-w-0 p-3.5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:py-3 md:px-4 max-w-7xl w-full mx-auto">
-          <div className="no-print hidden md:flex items-center justify-end mb-3">
+        <main className="flex-1 min-w-0 p-3.5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] xl:py-3 xl:px-4 max-w-7xl w-full mx-auto">
+          <div className="no-print hidden xl:flex items-center justify-end mb-3">
             {renderAccountPill(false)}
           </div>
           <Suspense fallback={<PageSkeleton tab={activeTab} />}>
@@ -657,7 +703,7 @@ const MainLayout: React.FC = () => {
               {activeTab === 'keuangan' && <KeuanganScreen />}
               {activeTab === 'laba' && <LabaScreen />}
               {activeTab === 'pbf' && <PbfScreen />}
-              {activeTab === 'pengingat' && <PengingatScreen />}
+              {activeTab === 'pengingat' && <PengingatScreen onNavigate={selectTab} />}
               {activeTab === 'riwayat' && <RiwayatScreen />}
               {activeTab === 'backup' && <BackupAndTutupBukuScreen />}
               {activeTab === 'authority' && <AuthorityScreen />}
