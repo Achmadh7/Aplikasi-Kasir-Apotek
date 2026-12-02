@@ -335,6 +335,22 @@ export function nextProgressiveLimit(current: number, step: number, total: numbe
   return Math.min(total, Math.max(0, current) + Math.max(1, step));
 }
 
+export function paginateSlice(
+  total: number,
+  page: number,
+  pageSize: number
+): { page: number; totalPages: number; start: number; end: number } {
+  const safeSize = Math.max(1, Math.floor(pageSize || 1));
+  if (total <= 0) {
+    return { page: 1, totalPages: 1, start: 0, end: 0 };
+  }
+  const totalPages = Math.ceil(total / safeSize);
+  const safePage = Math.min(Math.max(1, Math.floor(page || 1)), totalPages);
+  const start = (safePage - 1) * safeSize;
+  const end = Math.min(total, start + safeSize);
+  return { page: safePage, totalPages, start, end };
+}
+
 export function filterAndRankMedicines(
   medicines: readonly Medicine[],
   rawQuery: string,

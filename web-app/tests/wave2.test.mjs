@@ -40,6 +40,7 @@ import {
   isWithinInt32Range,
   mergeClosedIntoPastMonths,
   nextProgressiveLimit,
+  paginateSlice,
   parseThousandID,
 } from '../src/types.ts';
 
@@ -853,4 +854,31 @@ test('kasirDrafts sanitizes held carts against live stock, formats labels, and s
 
   mem.set(HELD_CART_STORAGE_KEY, '{not-valid-json');
   assert.deepEqual(loadHeldTransactions(fakeStorage), []);
+});
+
+test('paginateSlice clamps page bounds and slices 60-item pages accurately', () => {
+  assert.deepEqual(paginateSlice(0, 2, 60), {
+    page: 1,
+    totalPages: 1,
+    start: 0,
+    end: 0,
+  });
+  assert.deepEqual(paginateSlice(1609, 1, 60), {
+    page: 1,
+    totalPages: 27,
+    start: 0,
+    end: 60,
+  });
+  assert.deepEqual(paginateSlice(1609, 27, 60), {
+    page: 27,
+    totalPages: 27,
+    start: 1560,
+    end: 1609,
+  });
+  assert.deepEqual(paginateSlice(120, 99, 60), {
+    page: 2,
+    totalPages: 2,
+    start: 60,
+    end: 120,
+  });
 });

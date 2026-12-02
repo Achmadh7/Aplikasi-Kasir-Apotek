@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef, useDeferredValue } from 'react';
 import { useStore } from '../store';
 import { useFeedback, useEscapeLayer } from './Feedback';
-import { useIsMdUp, useProgressiveList, ListPaginationFooter } from './ProgressiveList';
+import { useIsMdUp, usePagedList, PagePaginationBar } from './ProgressiveList';
 import {
   exportRowsToXlsx,
   exportMedicineTemplateXlsx,
@@ -34,7 +34,6 @@ export const StokScreen: React.FC = () => {
   const [sortAz, setSortAz] = useState(true);
   const deferredSearch = useDeferredValue(search);
   const isMdUp = useIsMdUp();
-  const desktopScrollRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [editing, setEditing] = useState<Medicine | null>(null);
   const [showModal, setShowModal] = useState(false);
@@ -187,11 +186,9 @@ export const StokScreen: React.FC = () => {
     return filterAndRankMedicines(preFiltered, deferredSearch, { sortAz });
   }, [medicines, deferredSearch, catFilter, stockFilter, sortAz]);
 
-  const stokPager = useProgressiveList(filtered, {
-    initial: 60,
-    step: 60,
-    resetKey: `${deferredSearch.trim().toLowerCase()}|${catFilter}|${stockFilter}|${sortAz}|${isMdUp ? 'd' : 'm'}`,
-    scrollContainerRef: isMdUp ? desktopScrollRef : undefined,
+  const stokPager = usePagedList(filtered, {
+    pageSize: 60,
+    resetKey: `${deferredSearch.trim().toLowerCase()}|${catFilter}|${stockFilter}|${sortAz}`,
   });
 
   return (
@@ -409,37 +406,35 @@ export const StokScreen: React.FC = () => {
                   </div>
                 );
               })}
-              <ListPaginationFooter
-                shown={stokPager.shownCount}
+              <PagePaginationBar
+                startIndex={stokPager.startIndex}
+                endIndex={stokPager.endIndex}
                 total={stokPager.total}
-                remaining={stokPager.remaining}
-                step={stokPager.step}
+                page={stokPager.page}
+                totalPages={stokPager.totalPages}
                 itemLabel="obat"
-                onLoadMore={stokPager.loadMore}
-                sentinelRef={stokPager.sentinelRef}
+                onPrev={stokPager.prevPage}
+                onNext={stokPager.nextPage}
                 className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0]"
               />
             </>
           )}
         </div>
       ) : (
-        <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] shadow-[0_1px_2px_rgba(20,46,39,0.04)] overflow-hidden">
-          <div
-            ref={desktopScrollRef}
-            className="overflow-auto max-h-[max(260px,calc(100dvh-14.5rem))] overscroll-contain"
-          >
+        <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] shadow-[0_1px_2px_rgba(20,46,39,0.04)] overflow-x-clip">
+          <div className="overflow-x-auto xl:overflow-visible">
             <table className="w-full text-left text-sm">
-              <thead className="sticky top-0 z-10 bg-[#EEF3EF] shadow-[inset_0_-1px_0_#CBD7D0] text-xs font-semibold text-[#1C1917]">
+              <thead className="xl:sticky xl:top-0 z-10 bg-[#EEF3EF] shadow-[inset_0_-1px_0_#CBD7D0] text-xs font-semibold text-[#142E27]">
                 <tr>
-                  <th className="py-3.5 px-4">Nama Obat</th>
-                  <th className="py-3.5 px-3">Golongan / Satuan</th>
-                  <th className="py-3.5 px-3">Jenis Obat</th>
-                  <th className="py-3.5 px-3 text-right">Harga Beli</th>
-                  <th className="py-3.5 px-3 text-right">Harga Ecer</th>
-                  <th className="py-3.5 px-3 text-right">Harga Grosir</th>
-                  <th className="py-3.5 px-3">Status Stok</th>
-                  <th className="py-3.5 px-3">Kadaluarsa</th>
-                  <th className="py-3.5 px-4 text-right sticky right-0 z-20 bg-[#EEF3EF] shadow-[-1px_0_0_#CBD7D0]">
+                  <th className="py-3 px-4 whitespace-nowrap rounded-tl-2xl">Nama Obat</th>
+                  <th className="py-3 px-2.5 xl:px-3 whitespace-nowrap">Golongan / Satuan</th>
+                  <th className="py-3 px-2.5 xl:px-3 whitespace-nowrap">Jenis Obat</th>
+                  <th className="py-3 px-2.5 xl:px-3 text-right whitespace-nowrap">Harga Beli</th>
+                  <th className="py-3 px-2.5 xl:px-3 text-right whitespace-nowrap">Harga Ecer</th>
+                  <th className="py-3 px-2.5 xl:px-3 text-right whitespace-nowrap">Harga Grosir</th>
+                  <th className="py-3 px-2.5 xl:px-3 whitespace-nowrap">Status Stok</th>
+                  <th className="py-3 px-2.5 xl:px-3 whitespace-nowrap">Kadaluarsa</th>
+                  <th className="py-3 px-4 text-right whitespace-nowrap rounded-tr-2xl w-[108px]">
                     Aksi
                   </th>
                 </tr>
@@ -457,7 +452,7 @@ export const StokScreen: React.FC = () => {
                     return (
                       <tr
                         key={m.id}
-                        className="group hover:bg-[#EEF3EF]/60 transition-colors"
+                        className="group hover:bg-[#EEF3EF]/75 transition-colors"
                       >
                         <td className="py-3 px-4 font-semibold text-[#1C1917]">
                           <div>{m.name}</div>
@@ -467,25 +462,25 @@ export const StokScreen: React.FC = () => {
                             </div>
                           )}
                         </td>
-                        <td className="py-3 px-3 text-xs text-[#1C1917]">
+                        <td className="py-3 px-2.5 xl:px-3 text-xs text-[#1C1917]">
                           <span className="font-semibold">{m.category}</span> • {m.unit}
                         </td>
-                        <td className="py-3 px-3 text-xs text-[#1C1917]">
+                        <td className="py-3 px-2.5 xl:px-3 text-xs text-[#57534E]">
                           {m.medicineType || '-'}
                         </td>
-                        <td className="py-3 px-3 text-right text-[#57534E] whitespace-nowrap">
+                        <td className="py-3 px-2.5 xl:px-3 text-right text-[#57534E] whitespace-nowrap tabular-nums">
                           {m.buyPrice > 0 ? formatIDR(m.buyPrice) : '-'}
                         </td>
-                        <td className="py-3 px-3 text-right font-bold text-[#166534] whitespace-nowrap">
+                        <td className="py-3 px-2.5 xl:px-3 text-right font-bold text-[#166534] whitespace-nowrap tabular-nums">
                           {m.sellPrice > 0 ? formatIDR(m.sellPrice) : '-'}
                         </td>
-                        <td className="py-3 px-3 text-right text-[#57534E] whitespace-nowrap">
+                        <td className="py-3 px-2.5 xl:px-3 text-right text-[#57534E] whitespace-nowrap tabular-nums">
                           {m.wholesalePrice > 0 ? formatIDR(m.wholesalePrice) : '-'}
                         </td>
-                        <td className="py-3 px-3 whitespace-nowrap">
+                        <td className="py-3 px-2.5 xl:px-3 whitespace-nowrap">
                           <StockPill stock={m.stock} />
                         </td>
-                        <td className="py-3 px-3 text-xs whitespace-nowrap">
+                        <td className="py-3 px-2.5 xl:px-3 text-xs whitespace-nowrap">
                           {m.expiryDate ? (
                             <span
                               className={
@@ -503,7 +498,7 @@ export const StokScreen: React.FC = () => {
                             '-'
                           )}
                         </td>
-                        <td className="py-3 px-4 text-right sticky right-0 z-[5] bg-[#FAF8F4] group-hover:bg-[#EEF3EF] shadow-[-1px_0_0_#CBD7D0] transition-colors">
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
@@ -540,17 +535,18 @@ export const StokScreen: React.FC = () => {
                 )}
               </tbody>
             </table>
-            <ListPaginationFooter
-              shown={stokPager.shownCount}
-              total={stokPager.total}
-              remaining={stokPager.remaining}
-              step={stokPager.step}
-              itemLabel="obat"
-              onLoadMore={stokPager.loadMore}
-              sentinelRef={stokPager.sentinelRef}
-              className="sticky left-0 border-t border-[#CBD7D0] bg-[#FAF8F4]"
-            />
           </div>
+          <PagePaginationBar
+            startIndex={stokPager.startIndex}
+            endIndex={stokPager.endIndex}
+            total={stokPager.total}
+            page={stokPager.page}
+            totalPages={stokPager.totalPages}
+            itemLabel="obat"
+            onPrev={stokPager.prevPage}
+            onNext={stokPager.nextPage}
+            className="border-t border-[#CBD7D0] bg-[#FAF8F4]"
+          />
         </div>
       )}
 

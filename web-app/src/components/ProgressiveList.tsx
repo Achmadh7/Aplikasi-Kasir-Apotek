@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { nextProgressiveLimit } from '../types';
+import { nextProgressiveLimit, paginateSlice } from '../types';
 
 export function useIsMdUp(): boolean {
   const [isMd, setIsMd] = useState(() =>
@@ -140,6 +140,112 @@ export const ListPaginationFooter: React.FC<{
           Muat {nextCount} lagi (sisa {remaining.toLocaleString('id-ID')})
         </button>
       )}
+    </div>
+  );
+};
+
+function scrollWindowToTop(): void {
+  if (typeof window === 'undefined') return;
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+  window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+}
+
+/**
+ * Slices large arrays into fixed-size pages so the DOM remains bounded at
+ * pageSize rows regardless of total dataset size.
+ */
+export function usePagedList<T>(
+  items: readonly T[],
+  { pageSize = 60, resetKey = '' }: { pageSize?: number; resetKey?: string } = {}
+) {
+  const [rawPage, setRawPage] = useState(1);
+
+  useEffect(() => {
+    setRawPage(1);
+  }, [resetKey]);
+
+  const { page, totalPages, start, end } = paginateSlice(items.length, rawPage, pageSize);
+
+  const goToPage = useCallback(
+    (nextPage: number) => {
+      const clamped = Math.min(Math.max(1, nextPage), totalPages);
+      setRawPage(clamped);
+      scrollWindowToTop();
+    },
+    [totalPages]
+  );
+
+  return {
+    visibleItems: items.slice(start, end),
+    page,
+    totalPages,
+    startIndex: start,
+    endIndex: end,
+    total: items.length,
+    prevPage: () => goToPage(page - 1),
+    nextPage: () => goToPage(page + 1),
+  };
+}
+
+export const PagePaginationBar: React.FC<{
+  startIndex: number;
+  endIndex: number;
+  total: number;
+  page: number;
+  totalPages: number;
+  itemLabel?: string;
+  onPrev: () => void;
+  onNext: () => void;
+  className?: string;
+}> = ({
+  startIndex,
+  endIndex,
+  total,
+  page,
+  totalPages,
+  itemLabel = 'data',
+  onPrev,
+  onNext,
+  className = '',
+}) => {
+  if (total === 0 || totalPages <= 1) return null;
+
+  return (
+    <div
+      className={`px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#57534E] ${className}`}
+    >
+      <span className="tabular-nums">
+        Menampilkan{' '}
+        <strong className="text-[#1C1917]">
+          {(startIndex + 1).toLocaleString('id-ID')}-{endIndex.toLocaleString('id-ID')}
+        </strong>{' '}
+        dari <strong className="text-[#1C1917]">{total.toLocaleString('id-ID')}</strong>{' '}
+        {itemLabel}
+      </span>
+      <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
+        <button
+          type="button"
+          disabled={page <= 1}
+          onClick={onPrev}
+          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-xs font-semibold text-[#1C1917] disabled:opacity-40 transition-colors"
+        >
+          Sebelumnya
+        </button>
+        <span
+          aria-live="polite"
+          className="px-2 font-bold text-[#142E27] tabular-nums whitespace-nowrap"
+        >
+          Hal. {page} / {totalPages}
+        </span>
+        <button
+          type="button"
+          disabled={page >= totalPages}
+          onClick={onNext}
+          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-xs font-semibold text-[#1C1917] disabled:opacity-40 transition-colors"
+        >
+          Berikutnya
+        </button>
+      </div>
     </div>
   );
 };
