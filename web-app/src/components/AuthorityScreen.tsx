@@ -61,6 +61,7 @@ export const AuthorityScreen: React.FC = () => {
   const [loadingPin, setLoadingPin] = useState(true);
   const [pinError, setPinError] = useState(false);
   const [unlocked, setUnlocked] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [showResetPin, setShowResetPin] = useState(false);
 
@@ -84,6 +85,7 @@ export const AuthorityScreen: React.FC = () => {
   const mountedRef = useRef(true);
   const verifySeqRef = useRef(0);
   const blockingVerifyRef = useRef(false);
+  const unlockTimerRef = useRef<number | null>(null);
   const failedAttemptsRef = useRef(failedAttempts);
   failedAttemptsRef.current = failedAttempts;
 
@@ -94,6 +96,10 @@ export const AuthorityScreen: React.FC = () => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      if (unlockTimerRef.current !== null) {
+        window.clearTimeout(unlockTimerRef.current);
+        unlockTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -164,7 +170,14 @@ export const AuthorityScreen: React.FC = () => {
 
   const verifyPinAttempt = useCallback(
     async (candidate: string, failOnMismatch: boolean) => {
-      if (!pinConfig || cooldownSec > 0 || blockingVerifyRef.current) return;
+      if (
+        !pinConfig ||
+        cooldownSec > 0 ||
+        blockingVerifyRef.current ||
+        unlockTimerRef.current !== null
+      ) {
+        return;
+      }
 
       const seq = ++verifySeqRef.current;
       if (failOnMismatch) {
@@ -178,12 +191,29 @@ export const AuthorityScreen: React.FC = () => {
         if (!mountedRef.current || seq !== verifySeqRef.current) return;
 
         if (ok) {
-          setPinInput('');
-          setShowPin(false);
+          setShaking(false);
           setInlinePinError(null);
           setFailedAttempts(0);
-          setUnlocked(true);
-          notify('Menu Authority terbuka selama 5 menit', 'success');
+          const prefersReduced =
+            typeof window !== 'undefined' &&
+            window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+          if (prefersReduced) {
+            setPinInput('');
+            setShowPin(false);
+            setUnlocked(true);
+            notify('Menu Authority terbuka selama 5 menit', 'success');
+            return;
+          }
+          setUnlocking(true);
+          unlockTimerRef.current = window.setTimeout(() => {
+            unlockTimerRef.current = null;
+            if (!mountedRef.current) return;
+            setUnlocking(false);
+            setPinInput('');
+            setShowPin(false);
+            setUnlocked(true);
+            notify('Menu Authority terbuka selama 5 menit', 'success');
+          }, 170);
           return;
         }
 
@@ -218,7 +248,7 @@ export const AuthorityScreen: React.FC = () => {
 
   useEffect(() => {
     const isBlocked = cooldownSec > 0;
-    if (unlocked || !isOwner || !pinConfig || showResetPin || isBlocked) return;
+    if (unlocked || unlocking || !isOwner || !pinConfig || showResetPin || isBlocked) return;
 
     verifySeqRef.current += 1;
     const plan = getPinAutoCheckPlan(pinInput);
@@ -233,7 +263,7 @@ export const AuthorityScreen: React.FC = () => {
       void verifyPinAttempt(pinInput, plan.failOnMismatch);
     }, plan.delayMs);
     return () => window.clearTimeout(timer);
-  }, [pinInput, unlocked, isOwner, pinConfig, showResetPin, cooldownSec, verifyPinAttempt]);
+  }, [pinInput, unlocked, unlocking, isOwner, pinConfig, showResetPin, cooldownSec, verifyPinAttempt]);
 
   const handleSetupPin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -273,7 +303,7 @@ export const AuthorityScreen: React.FC = () => {
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!pinConfig || cooldownSec > 0) return;
+    if (!pinConfig || cooldownSec > 0 || unlocking || unlockTimerRef.current !== null) return;
     if (pinInput.length < 4) {
       triggerPinFeedback('Masukkan PIN 4 sampai 6 digit angka.');
       return;
@@ -390,21 +420,27 @@ export const AuthorityScreen: React.FC = () => {
               return (
                 <div
                   key={i}
-                  className={`h-12 rounded-xl border flex items-center justify-center text-base font-extrabold tabular-nums transition-colors duration-150 ${
+                  className={`h-12 rounded-xl border flex items-center justify-center text-base font-extrabold tabular-nums transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] ${
                     filled
-                      ? 'bg-[#DCFCE7] border-[#15803D] text-[#112822]'
+                      ? unlocking
+                        ? 'bg-[#15803D] border-[#15803D] text-white scale-[1.03]'
+                        : 'bg-[#DCFCE7] border-[#15803D] text-[#112822]'
                       : isCurrent
                         ? 'bg-white border-[#15803D] text-[#1A1816]'
                         : optional
                           ? 'bg-[#F4F6F3] border-dashed border-[#B7D6C3] text-[#57534E]'
                           : 'bg-white border-[#6E8779] text-[#57534E]'
-                  } ${disabled ? 'opacity-60' : ''}`}
+                  } ${disabled && !unlocking ? 'opacity-60' : ''}`}
                 >
                   {filled ? (
                     showPin ? (
                       <span className="pin-dot-pop font-mono">{value[i]}</span>
                     ) : (
-                      <span className="pin-dot-pop w-2.5 h-2.5 rounded-full bg-[#112822]" />
+                      <span
+                        className={`pin-dot-pop w-2.5 h-2.5 rounded-full transition-colors duration-150 ${
+                          unlocking ? 'bg-white' : 'bg-[#112822]'
+                        }`}
+                      />
                     )
                   ) : null}
                 </div>
@@ -438,22 +474,33 @@ export const AuthorityScreen: React.FC = () => {
         <form
           onSubmit={isSettingPin ? handleSetupPin : handleUnlock}
           onAnimationEnd={() => setShaking(false)}
+          data-unlocking={unlocking ? 'true' : undefined}
           className={`${
             shaking ? 'pin-shake' : ''
-          } rounded-2xl border border-[#CBD7D0] bg-[#FCFBF8] overflow-hidden shadow-[0_4px_16px_rgba(17,40,34,0.06)]`}
+          } pin-lock-card rounded-2xl border border-[#CBD7D0] bg-[#FCFBF8] overflow-hidden shadow-[0_4px_16px_rgba(17,40,34,0.06)]`}
         >
           <div className="bg-[#112822] text-white px-5 py-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-white/10 text-[#86EFAC] flex items-center justify-center shrink-0">
-                <Lock className="w-5 h-5" aria-hidden="true" />
+              <div
+                className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 transition-colors duration-150 ${
+                  unlocking ? 'bg-[#15803D] text-white pin-unlock-icon' : 'bg-white/10 text-[#86EFAC]'
+                }`}
+              >
+                {unlocking ? (
+                  <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+                ) : (
+                  <Lock className="w-5 h-5" aria-hidden="true" />
+                )}
               </div>
               <div className="min-w-0">
                 <h1 className="text-base font-extrabold leading-tight truncate">
-                  {isSetup
-                    ? 'Buat PIN Authority'
-                    : isResetting
-                      ? 'Ubah PIN Authority'
-                      : 'Authority Terkunci'}
+                  {unlocking
+                    ? 'PIN Diterima'
+                    : isSetup
+                      ? 'Buat PIN Authority'
+                      : isResetting
+                        ? 'Ubah PIN Authority'
+                        : 'Authority Terkunci'}
                 </h1>
                 <p className="text-xs text-[#98B9AD] mt-0.5 leading-snug">
                   {isSetup
@@ -465,13 +512,15 @@ export const AuthorityScreen: React.FC = () => {
               </div>
             </div>
             <span
-              className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${
-                blocked
-                  ? 'bg-[#FEE2E2] text-[#991B1B]'
-                  : 'bg-white/10 text-[#DCFCE7]'
+              className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 transition-colors duration-150 ${
+                unlocking
+                  ? 'bg-[#15803D] text-white'
+                  : blocked
+                    ? 'bg-[#FEE2E2] text-[#991B1B]'
+                    : 'bg-white/10 text-[#DCFCE7]'
               }`}
             >
-              {blocked ? `Tunggu ${cooldownSec}d` : isSettingPin ? 'Atur PIN' : 'Sesi 5 mnt'}
+              {unlocking ? 'Terbuka' : blocked ? `Tunggu ${cooldownSec}d` : isSettingPin ? 'Atur PIN' : 'Sesi 5 mnt'}
             </span>
           </div>
 
@@ -501,7 +550,7 @@ export const AuthorityScreen: React.FC = () => {
                   setPinInput,
                   'pin',
                   isSettingPin ? 'PIN baru 4 sampai 6 digit' : 'PIN Authority 4 sampai 6 digit',
-                  verifying || blocked,
+                  verifying || blocked || unlocking,
                   true
                 )}
               </div>
@@ -538,20 +587,26 @@ export const AuthorityScreen: React.FC = () => {
 
             <button
               type="submit"
-              disabled={verifying || blocked}
+              disabled={verifying || blocked || unlocking}
               className="btn-press w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FCFBF8] text-white text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-60"
             >
-              <KeyRound className="w-4 h-4" aria-hidden="true" />
+              {unlocking ? (
+                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <KeyRound className="w-4 h-4" aria-hidden="true" />
+              )}
               <span>
-                {blocked
-                  ? `Tunggu ${cooldownSec} detik...`
-                  : verifying
-                    ? 'Memproses...'
-                    : isResetting
-                      ? 'Reset & Buka'
-                      : isSetup
-                        ? 'Simpan & Buka'
-                        : 'Buka Kunci'}
+                {unlocking
+                  ? 'Membuka...'
+                  : blocked
+                    ? `Tunggu ${cooldownSec} detik...`
+                    : verifying
+                      ? 'Memproses...'
+                      : isResetting
+                        ? 'Reset & Buka'
+                        : isSetup
+                          ? 'Simpan & Buka'
+                          : 'Buka Kunci'}
               </span>
             </button>
 
@@ -559,13 +614,14 @@ export const AuthorityScreen: React.FC = () => {
               <div className="pt-1 flex justify-center">
                 <button
                   type="button"
+                  disabled={unlocking}
                   onClick={() => {
                     setShowResetPin((v) => !v);
                     setPinInput('');
                     setConfirmPin('');
                     setInlinePinError(null);
                   }}
-                  className="btn-press min-h-[44px] px-4 rounded-xl text-xs font-bold text-[#166534] hover:bg-[#EEF3EF]"
+                  className="btn-press min-h-[44px] px-4 rounded-xl text-xs font-bold text-[#166534] hover:bg-[#EEF3EF] disabled:opacity-50"
                 >
                   {isResetting ? 'Kembali ke Buka Kunci' : 'Ubah / Lupa PIN?'}
                 </button>
@@ -618,7 +674,7 @@ export const AuthorityScreen: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5">
+    <div key="authority-unlocked" className="anim-authority-unlock space-y-5">
       <PageHeader
         title="Authority Login"
         subtitle="Hanya email Google terdaftar di kolom Authority yang dapat masuk. Akun lain otomatis ditolak."

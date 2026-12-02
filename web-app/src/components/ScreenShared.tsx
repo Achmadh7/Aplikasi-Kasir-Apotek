@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Sale,
@@ -59,33 +59,11 @@ export function filterPillClass(isActive: boolean): string {
   }`;
 }
 
-export const ModalShell: React.FC<{
-  open: boolean;
-  onClose: () => void;
-  ariaLabelledBy?: string;
-  ariaLabel?: string;
-  maxWidthClass?: string;
-  zIndexClass?: string;
-  panelClassName?: string;
-  children: React.ReactNode;
-}> = ({
-  open,
-  onClose,
-  ariaLabelledBy,
-  ariaLabel,
-  maxWidthClass = 'max-w-lg',
-  zIndexClass = 'z-50',
-  panelClassName = '',
-  children,
-}) => {
+/** Tracks delayed unmount state so CSS exit transitions can play without delaying re-entry. */
+export function useExitPresence(open: boolean, exitMs = 150) {
   const [mounted, setMounted] = useState(open);
   const [closing, setClosing] = useState(false);
-  const lastChildrenRef = useRef<React.ReactNode>(children);
   const closeTimerRef = useRef<number | null>(null);
-
-  if (open) {
-    lastChildrenRef.current = children;
-  }
 
   useEffect(() => {
     if (closeTimerRef.current !== null) {
@@ -110,7 +88,7 @@ export const ModalShell: React.FC<{
         setClosing(false);
         setMounted(false);
       },
-      prefersReduced ? 110 : 200
+      prefersReduced ? 110 : exitMs
     );
 
     return () => {
@@ -119,7 +97,36 @@ export const ModalShell: React.FC<{
         closeTimerRef.current = null;
       }
     };
-  }, [open, mounted]);
+  }, [open, mounted, exitMs]);
+
+  return { mounted, closing };
+}
+
+export const ModalShell: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  ariaLabelledBy?: string;
+  ariaLabel?: string;
+  maxWidthClass?: string;
+  zIndexClass?: string;
+  panelClassName?: string;
+  children: React.ReactNode;
+}> = ({
+  open,
+  onClose,
+  ariaLabelledBy,
+  ariaLabel,
+  maxWidthClass = 'max-w-lg',
+  zIndexClass = 'z-50',
+  panelClassName = '',
+  children,
+}) => {
+  const { mounted, closing } = useExitPresence(open, 200);
+  const lastChildrenRef = useRef<React.ReactNode>(children);
+
+  if (open) {
+    lastChildrenRef.current = children;
+  }
 
   useEscapeLayer(open && !closing, onClose);
 
@@ -183,7 +190,7 @@ export const PageHeader: React.FC<{
 }> = ({ title, subtitle, action }) => (
   <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] shadow-[0_1px_2px_rgba(17,40,34,0.04)] p-4 mb-5 flex flex-wrap items-center justify-between gap-3">
     <div className="min-w-0">
-      <h1 className="hdr-slideup text-lg sm:text-xl font-extrabold tracking-tight text-[#112822]">
+      <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#112822]">
         {title}
       </h1>
       {subtitle && (
@@ -237,7 +244,36 @@ export const ReceiptModal: React.FC<{
     }
   };
 
-  useEscapeLayer(true, onClose);
+  const [closing, setClosing] = useState(false);
+  const closeTimerRef = useRef<number | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  const requestClose = useCallback(() => {
+    if (closeTimerRef.current !== null) return;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    setClosing(true);
+    closeTimerRef.current = window.setTimeout(
+      () => {
+        closeTimerRef.current = null;
+        onCloseRef.current();
+      },
+      prefersReduced ? 105 : 135
+    );
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEscapeLayer(!closing, requestClose);
 
   const paidHighlight =
     sale.paymentMethod === 'Tunai'
@@ -252,13 +288,17 @@ export const ReceiptModal: React.FC<{
       role="dialog"
       aria-modal="true"
       aria-label="Struk Pembayaran"
+      aria-hidden={closing || undefined}
+      data-closing={closing ? 'true' : undefined}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (!closing && e.target === e.currentTarget) requestClose();
       }}
-      className="receipt-backdrop fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
+      className={`receipt-backdrop fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 ${
+        closing ? 'pointer-events-none' : ''
+      }`}
     >
       <style>{`@media print { @page { size: ${paperWidth}mm auto; margin: 0; } }`}</style>
-      <div className="max-w-sm w-full">
+      <div className="receipt-shell max-w-sm w-full">
         {justPaid && (
           <div
             aria-hidden="true"
@@ -419,7 +459,7 @@ export const ReceiptModal: React.FC<{
                 </button>
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={requestClose}
                   className="btn-press min-h-[44px] px-4 py-2.5 rounded-xl bg-[#EEF3EF] hover:bg-[#DCE5DF] border border-[#6E8779] text-[#1A1816] font-bold text-sm"
                 >
                   Selesai

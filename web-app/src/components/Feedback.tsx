@@ -1,8 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, RefreshCw, X, XCircle } from 'lucide-react';
-import { ModalShell, useEscapeLayer } from './ScreenShared';
+import { ModalShell, useEscapeLayer, useExitPresence } from './ScreenShared';
 
-export { useEscapeLayer };
+export { useEscapeLayer, useExitPresence };
 
 export type ToastType = 'info' | 'success' | 'warning' | 'error' | 'loading';
 

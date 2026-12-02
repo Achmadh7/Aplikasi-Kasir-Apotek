@@ -2,8 +2,9 @@ import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'rea
 import { StoreProvider, useStore } from './store';
 import { loginWithGoogle } from './firebase';
 import { daysUntilExpiry, formatAuthError, AuthErrorInfo } from './types';
-import { FeedbackProvider, useFeedback, useEscapeLayer } from './components/Feedback';
+import { FeedbackProvider, useFeedback, useEscapeLayer, useExitPresence } from './components/Feedback';
 import { AppBootSkeleton, PageSkeleton } from './components/Skeleton';
+import { WelcomePortal } from './components/WelcomePortal';
 
 const BerandaScreen = lazy(() =>
   import('./components/BerandaScreen').then((m) => ({ default: m.BerandaScreen }))
@@ -50,7 +51,6 @@ import {
   ShieldCheck,
   ChevronDown,
   ArrowUp,
-  LogIn,
   LogOut,
   Menu,
   X,
@@ -265,8 +265,10 @@ const MainLayout: React.FC = () => {
     }
   };
 
+  const accountMenuPresence = useExitPresence(accountMenuOpen, 125);
+
   useEscapeLayer(mobileMenuOpen, () => setMobileMenuOpen(false));
-  useEscapeLayer(accountMenuOpen, () => setAccountMenuOpen(false));
+  useEscapeLayer(accountMenuOpen && !accountMenuPresence.closing, () => setAccountMenuOpen(false));
 
   useEffect(() => {
     if (!accountMenuOpen) return;
@@ -327,14 +329,16 @@ const MainLayout: React.FC = () => {
           {userInitials}
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 opacity-70 transition-transform duration-150 ${accountMenuOpen ? 'rotate-180' : ''}`}
+          className={`w-3.5 h-3.5 opacity-70 transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] ${accountMenuOpen ? 'rotate-180' : ''}`}
         />
       </button>
 
-      {accountMenuOpen && (
+      {accountMenuPresence.mounted && (
         <div
           role="menu"
-          className="toast-motion origin-top-right absolute right-0 mt-2 w-64 rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] shadow-[0_16px_36px_rgba(17,40,34,0.16)] p-3 z-50 text-left text-[#1A1816]"
+          data-closing={accountMenuPresence.closing ? 'true' : undefined}
+          aria-hidden={accountMenuPresence.closing || undefined}
+          className="menu-popover absolute right-0 mt-2 w-64 rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] shadow-[0_16px_36px_rgba(17,40,34,0.16)] p-3 z-50 text-left text-[#1A1816]"
         >
           <div className="px-2 py-1.5 border-b border-[#CBD7D0]">
             <p className="text-xs font-semibold text-[#57534E]">
@@ -358,12 +362,12 @@ const MainLayout: React.FC = () => {
               aria-checked={autoSync}
               aria-label="Toggle Auto-Sync"
               onClick={() => setAutoSync(!autoSync)}
-              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-150 cursor-pointer ${
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] cursor-pointer ${
                 autoSync ? 'bg-[#15803D]' : 'bg-[#CBD7D0]'
               }`}
             >
               <span
-                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-150 ${
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] ${
                   autoSync ? 'translate-x-5' : 'translate-x-0.5'
                 }`}
               />
@@ -391,154 +395,20 @@ const MainLayout: React.FC = () => {
   }
 
   if (!user) {
-    const scopeItems = [
-      { label: 'Kasir POS', detail: 'Tunai, QRIS, Transfer, dan struk thermal 58/80mm' },
-      { label: 'Stok & ED', detail: 'Pantau stok menipis dan batas kedaluwarsa obat' },
-      { label: 'Keuangan & PBF', detail: 'Arus kas, faktur supplier, dan ekspor Excel' },
-    ];
     const activeError: AuthErrorInfo | null = storeAuthError
       ? { title: 'Akses ditolak', message: storeAuthError, tone: 'error' }
       : authError;
 
     return (
-      <main className="min-h-[100dvh] flex flex-col lg:grid lg:grid-cols-12 bg-[#F5F3EE]">
-        <section
-          aria-label="Identitas Apotek Lestari"
-          className="lg:col-span-5 bg-[#112822] text-white px-5 py-6 sm:px-8 lg:px-10 lg:py-12 flex flex-col justify-between gap-6 border-b lg:border-b-0 lg:border-r border-[#1F443A]"
-        >
-          <div className="flex items-center gap-3.5">
-            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-white p-1 shrink-0 overflow-hidden">
-              <img
-                src="/logo-512.jpg"
-                alt="Logo Apotek Lestari"
-                width={56}
-                height={56}
-                fetchPriority="high"
-                className="w-full h-full object-cover rounded-lg"
-              />
-            </div>
-            <div className="min-w-0">
-              <p className="text-base sm:text-lg font-extrabold tracking-tight text-white leading-tight truncate">
-                Apotek Lestari
-              </p>
-              <p className="text-xs sm:text-sm font-medium text-[#86EFAC] mt-0.5">
-                Sistem Kasir &amp; Stok Obat
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-5 max-w-md">
-            <h1 className="text-2xl sm:text-3xl font-extrabold leading-[1.2] tracking-[-0.025em] text-white [text-wrap:balance]">
-              Kasir harian, stok obat, dan pembukuan dalam satu ruang kerja.
-            </h1>
-
-            <dl className="hidden lg:block border-t border-white/15 divide-y divide-white/10">
-              {scopeItems.map((item) => (
-                <div key={item.label} className="py-3 grid grid-cols-12 gap-3 text-[13px] leading-snug">
-                  <dt className="col-span-4 font-bold text-[#86EFAC]">{item.label}</dt>
-                  <dd className="col-span-8 text-[#D6E6DF]">{item.detail}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-
-          <p className="hidden lg:block text-xs text-[#98B9AD]">
-            Portal internal staf &amp; pemilik Apotek Lestari
-          </p>
-        </section>
-
-        <section
-          aria-labelledby="login-heading"
-          className="flex-1 lg:col-span-7 bg-[#F5F3EE] flex items-center justify-center px-4 py-8 sm:p-10"
-        >
-          <div className="w-full max-w-[400px] bg-[#FCFBF8] border border-[#CBD7D0] rounded-2xl p-6 sm:p-8 shadow-[0_12px_32px_rgba(17,40,34,0.08)]">
-            <h2
-              id="login-heading"
-              className="text-xl sm:text-2xl font-extrabold tracking-[-0.02em] text-[#112822]"
-            >
-              Masuk ke Aplikasi
-            </h2>
-            <p className="text-[13.5px] leading-[1.55] text-[#57534E] mt-1.5 mb-6">
-              Gunakan akun Google yang terdaftar pada daftar Authority untuk membuka kasir dan data stok.
-            </p>
-
-            {activeError && (
-              <div
-                role="alert"
-                aria-live="assertive"
-                className={`mb-5 rounded-xl border px-3.5 py-3 flex items-start justify-between gap-2 text-left ${
-                  activeError.tone === 'warning'
-                    ? 'bg-[#FEF3C7] border-[#FCD34D] text-[#92400E]'
-                    : 'bg-[#FEF2F2] border-[#FCA5A5] text-[#991B1B]'
-                }`}
-              >
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <svg
-                    className={`w-4 h-4 shrink-0 mt-0.5 ${
-                      activeError.tone === 'warning' ? 'text-[#B45309]' : 'text-[#BA1A1A]'
-                    }`}
-                    aria-hidden="true"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="12" y1="8" x2="12" y2="12" />
-                    <line x1="12" y1="16" x2="12.01" y2="16" />
-                  </svg>
-                  <div className="flex flex-col gap-0.5 min-w-0">
-                    <span className="text-xs font-bold leading-tight">
-                      {activeError.title}
-                    </span>
-                    <span className="text-xs leading-[1.5] break-words">
-                      {activeError.message}
-                    </span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthError(null);
-                    clearAuthError();
-                  }}
-                  aria-label="Tutup pesan"
-                  className="btn-press -mr-1.5 -mt-1.5 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg hover:bg-black/5 shrink-0"
-                >
-                  <X className="w-4 h-4" aria-hidden="true" />
-                </button>
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={handleGoogleLogin}
-              disabled={loggingIn}
-              aria-busy={loggingIn}
-              className="btn-press w-full min-h-[48px] py-3 px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FCFBF8] text-white font-bold text-sm flex items-center justify-center gap-2.5 disabled:opacity-60"
-            >
-              {loggingIn ? (
-                <span
-                  aria-hidden="true"
-                  className="w-4 h-4 rounded-full border-2 border-white/35 border-t-white animate-spin"
-                />
-              ) : (
-                <svg className="w-[18px] h-[18px] shrink-0" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M21.35 11.1h-9.17v2.73h6.51c-.33 3.81-3.5 5.44-6.5 5.44C8.36 19.27 5 16.25 5 12c0-4.1 3.2-7.27 7.2-7.27 3.09 0 4.9 1.97 4.9 1.97L19 4.72S16.56 2 12.1 2C6.42 2 2.03 6.8 2.03 12c0 5.05 4.13 10 10.22 10 5.35 0 9.25-3.67 9.25-9.09 0-1.15-.15-1.81-.15-1.81Z" />
-                </svg>
-              )}
-              <span>{loggingIn ? 'Membuka Google...' : 'Masuk dengan Google'}</span>
-            </button>
-
-            <div className="mt-6 pt-4 border-t border-[#DCE5DF] text-xs text-[#57534E] leading-[1.5]">
-              Akses dibatasi untuk akun <strong className="font-semibold text-[#1A1816]">Owner</strong> dan{' '}
-              <strong className="font-semibold text-[#1A1816]">Kasir</strong> terdaftar. Jika email belum terdaftar, hubungi pemilik apotek.
-            </div>
-          </div>
-        </section>
-      </main>
+      <WelcomePortal
+        loggingIn={loggingIn}
+        activeError={activeError}
+        onGoogleLogin={handleGoogleLogin}
+        onDismissError={() => {
+          setAuthError(null);
+          clearAuthError();
+        }}
+      />
     );
   }
 
@@ -568,10 +438,7 @@ const MainLayout: React.FC = () => {
               className="w-8 h-8 rounded-full object-cover shrink-0 bg-white"
             />
             <div className="truncate">
-              <p
-                key={activeTab}
-                className="hdr-slideup font-bold text-sm leading-tight truncate"
-              >
+              <p className="font-bold text-sm leading-tight truncate">
                 {activeNav.label}
               </p>
               <p className="text-xs text-[#98B9AD] truncate">
@@ -694,20 +561,26 @@ const MainLayout: React.FC = () => {
           </Suspense>
         </main>
 
-        {showScrollTop && (
+        <div
+          data-visible={showScrollTop ? 'true' : 'false'}
+          aria-hidden={!showScrollTop || undefined}
+          className="scroll-top-wrap no-print fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-5 right-4 z-20"
+        >
           <button
             type="button"
+            tabIndex={showScrollTop ? 0 : -1}
             onClick={() => {
+              if (!showScrollTop) return;
               const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
               window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
             }}
             aria-label="Kembali ke atas"
             title="Kembali ke atas"
-            className="btn-press no-print fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-5 right-4 z-20 min-w-[44px] min-h-[44px] rounded-full bg-[#112822] hover:bg-[#1F443A] text-white border border-[#1F443A] shadow-lg flex items-center justify-center"
+            className="btn-press min-w-[44px] min-h-[44px] rounded-full bg-[#112822] hover:bg-[#1F443A] text-white border border-[#1F443A] shadow-lg flex items-center justify-center"
           >
             <ArrowUp className="w-4 h-4" aria-hidden="true" />
           </button>
-        )}
+        </div>
       </div>
   );
 };

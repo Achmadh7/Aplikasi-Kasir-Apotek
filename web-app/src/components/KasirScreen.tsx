@@ -22,7 +22,7 @@ import {
   sanitizeHeldCart,
   saveHeldTransactions,
 } from '../kasirDrafts';
-import { ModalShell, PageHeader, StockPill, ReceiptModal, filterPillClass } from './ScreenShared';
+import { ModalShell, PageHeader, StockPill, ReceiptModal, filterPillClass, useExitPresence } from './ScreenShared';
 import {
   Search,
   CheckCircle2,
@@ -540,6 +540,16 @@ export const KasirScreen: React.FC = () => {
   const hasAllValidItems =
     cart.length > 0 && cart.every((c) => medById.has(c.medicineId));
 
+  const showCartBar = cart.length > 0 && !cartModalOpen;
+  const cartBarPresence = useExitPresence(showCartBar, 145);
+  const lastCartBarRef = useRef({ count: 0, summary: '', total: 0 });
+  if (showCartBar) {
+    lastCartBarRef.current = { count: cartItemCount, summary: cartSummary, total: cartTotal };
+  }
+  const cartBarSnapshot = showCartBar
+    ? { count: cartItemCount, summary: cartSummary, total: cartTotal }
+    : lastCartBarRef.current;
+
   const paidNum =
     paymentMethod !== 'Tunai'
       ? cartTotal
@@ -867,24 +877,31 @@ export const KasirScreen: React.FC = () => {
         </aside>
       </div>
 
-      {cart.length > 0 && !cartModalOpen && (
+      {cartBarPresence.mounted && (
         <div className="no-print lg:hidden fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] inset-x-3 z-20 pointer-events-none flex justify-center">
           <button
             type="button"
-            onClick={() => setCartModalOpen(true)}
-            aria-label={`Buka keranjang, ${cartItemCount} item, total ${formatIDR(cartTotal)}`}
-            className="btn-press toast-motion pointer-events-auto group w-full max-w-[460px] rounded-[18px] p-1.5 pl-3 bg-[#112822] hover:bg-[#1F443A] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08),0_14px_30px_-6px_rgba(17,40,34,0.45)] flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F5F3EE]"
+            data-leaving={cartBarPresence.closing ? 'true' : undefined}
+            aria-hidden={cartBarPresence.closing || undefined}
+            tabIndex={cartBarPresence.closing ? -1 : undefined}
+            onClick={() => {
+              if (!cartBarPresence.closing) setCartModalOpen(true);
+            }}
+            aria-label={`Buka keranjang, ${cartBarSnapshot.count} item, total ${formatIDR(cartBarSnapshot.total)}`}
+            className={`btn-press toast-motion ${
+              cartBarPresence.closing ? 'pointer-events-none' : 'pointer-events-auto'
+            } group w-full max-w-[460px] rounded-[18px] p-1.5 pl-3 bg-[#112822] hover:bg-[#1F443A] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08),0_14px_30px_-6px_rgba(17,40,34,0.45)] flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F5F3EE]`}
           >
             <span className="flex items-center gap-3 min-w-0 text-left py-0.5">
               <span className="w-8 h-8 rounded-[11px] bg-[#86EFAC] text-[#112822] text-xs font-extrabold tabular-nums flex items-center justify-center shrink-0">
-                {cartItemCount}
+                {cartBarSnapshot.count}
               </span>
               <span className="min-w-0">
                 <span className="block text-xs font-bold text-white truncate leading-tight">
-                  {cartSummary}
+                  {cartBarSnapshot.summary}
                 </span>
                 <span className="block text-xs font-extrabold text-[#86EFAC] tabular-nums leading-tight mt-0.5">
-                  {formatIDR(cartTotal)}
+                  {formatIDR(cartBarSnapshot.total)}
                 </span>
               </span>
             </span>
