@@ -68,7 +68,7 @@ export async function exportRowsToXlsx(
     aoa.push([options.subtitle]);
   }
   if (topMetaRows.length > 0) {
-    aoa.push([]); // spacer row
+    aoa.push([]);
   }
 
   const headerRowIdx = aoa.length;
@@ -90,7 +90,6 @@ export async function exportRowsToXlsx(
   const merges: XLSX.Range[] = [];
   const rowHeights: XLSX.RowInfo[] = [];
 
-  // Title & subtitle styling + merges
   if (options?.title) {
     const r = topMetaRows[0];
     const cell = ws[XLSX.utils.encode_cell({ r, c: 0 })];
@@ -123,7 +122,6 @@ export async function exportRowsToXlsx(
     ws['!merges'] = merges;
   }
 
-  // Header row styling
   rowHeights[headerRowIdx] = { hpt: 22 };
   headers.forEach((h, cIdx) => {
     const cell = ws[XLSX.utils.encode_cell({ r: headerRowIdx, c: cIdx })];
@@ -145,7 +143,6 @@ export async function exportRowsToXlsx(
     }
   });
 
-  // Data rows styling + number formats
   for (let rIdx = dataStartIdx; rIdx <= dataEndIdx; rIdx++) {
     const isEven = (rIdx - dataStartIdx) % 2 === 1;
     const fillRgb = isEven ? 'F4F6F9' : 'FFFFFF';
@@ -173,7 +170,6 @@ export async function exportRowsToXlsx(
     });
   }
 
-  // TOTAL row styling + SUM/ratio formulas
   if (hasTotalRow) {
     rowHeights[totalRowIdx] = { hpt: 22 };
     const labelIdx = options?.totalLabelColumn
@@ -357,7 +353,6 @@ export async function exportMedicineTemplateXlsx(
   ];
   XLSX.utils.book_append_sheet(wb, ws, 'Input Stok Obat');
 
-  // Sheet 2: Panduan & Pilihan
   const notes = [
     '1. Nama Obat sama akan otomatis memperbarui data lama.',
     '2. Format Kadaluarsa wajib YYYY-MM-DD (mis. 2027-12-31), atau kosongkan.',
@@ -615,14 +610,19 @@ export function parseMedicineSpreadsheet(matrix: string[][]): {
     const sellParsed = iSell !== undefined ? parseStrictMoneyInt(cellText(rawRow, iSell)) : 0;
     const stockParsed = iStock !== undefined ? parseStrictMoneyInt(cellText(rawRow, iStock)) : 0;
     const buyParsed = iBuy !== undefined ? parseStrictMoneyInt(cellText(rawRow, iBuy)) : 0;
+    const wholesaleRaw = iWholesale !== undefined ? parseStrictMoneyInt(cellText(rawRow, iWholesale)) : 0;
 
-    if (sellParsed === null || stockParsed === null || buyParsed === null) {
+    if (
+      sellParsed === null ||
+      stockParsed === null ||
+      buyParsed === null ||
+      wholesaleRaw === null
+    ) {
       skippedInvalid++;
       continue;
     }
 
-    const wholesaleRaw = iWholesale !== undefined ? parseStrictMoneyInt(cellText(rawRow, iWholesale)) : 0;
-    const wholesalePrice = wholesaleRaw ?? 0;
+    const wholesalePrice = wholesaleRaw;
 
     const expiryCheck = normalizeImportDate(cellText(rawRow, iExpiry));
     if (!expiryCheck.valid) {

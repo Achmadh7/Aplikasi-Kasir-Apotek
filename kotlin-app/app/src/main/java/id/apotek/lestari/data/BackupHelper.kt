@@ -14,18 +14,8 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /**
- * Backup & Restore — salinan seluruh isi database lokal (obat, penjualan,
- * item penjualan, kas) dalam satu file JSON.
- *
- * Format file: {"version":1, "app":"apotek-lestari", "exportedAtMillis":<ms epoch>,
- *   "medicines":[...], "sales":[...], "saleItems":[...], "cashEntries":[...],
- *   "purchases":[...], "purchaseItems":[...], "suppliers":[...], "closedMonths":[...]}
- * Array purchases/purchaseItems/suppliers/closedMonths (fitur PBF + daftar
- * pemasok + kunci Tutup Buku) bersifat OPSIONAL saat dibaca: backup lama
- * yang belum punya array itu tetap bisa dipulihkan.
- * Dipakai org.json bawaan Android, jadi tidak perlu dependensi baru.
- * Restore MENGGANTI seluruh data saat ini dengan isi file backup
- * (ID dipertahankan supaya relasi penjualan-item tetap utuh).
+ * Backup & Restore JSON seluruh database lokal (purchases, suppliers, dan closedMonths opsional saat parsing).
+ * Restore mengganti seluruh data lokal dengan mempertahankan ID agar relasi tetap utuh.
  */
 data class BackupData(
     val medicines: List<MedicineEntity> = emptyList(),
@@ -37,8 +27,7 @@ data class BackupData(
     val suppliers: List<SupplierEntity> = emptyList(),
     // Cap waktu pembuatan file (ms epoch); 0 = file lama tanpa cap waktu.
     val exportedAtMillis: Long = 0,
-    // S3 (audit 2026-11-17): bulan yang sudah ditutup ("yyyy-MM") saat
-    // backup dibuat; file lama tanpa array ini dianggap tidak ada kunci.
+    // Daftar bulan tertutup ("yyyy-MM"); kosong pada format backup lama.
     val closedMonths: List<String> = emptyList()
 )
 
@@ -60,9 +49,6 @@ object BackupHelper {
             o.put("unit", m.unit)
             o.put("sellPrice", m.sellPrice)
             o.put("wholesalePrice", m.wholesalePrice)
-            // M1 (audit 2026-11-16): Harga Beli ikut dibackup — tanpanya
-            // restore menolkan buyPrice dan Laba Kotor jadi sama dengan
-            // omzet (parse sudah membaca buyPrice, optInt 0 untuk file lama).
             o.put("buyPrice", m.buyPrice)
             o.put("stock", m.stock)
             if (m.expiryDate != null) o.put("expiryDate", m.expiryDate) else o.put("expiryDate", JSONObject.NULL)
@@ -102,8 +88,6 @@ object BackupHelper {
             o.put("qty", it.qty)
             o.put("price", it.price)
             o.put("priceType", it.priceType)
-            // M1 (audit 2026-11-16): snapshot Harga Beli item ikut
-            // dibackup, seperti item PBF di bawah (parse sudah membacanya).
             o.put("buyPrice", it.buyPrice)
             o.put("subtotal", it.subtotal)
             o.put("remoteId", it.remoteId)
@@ -175,9 +159,6 @@ object BackupHelper {
         }
         root.put("suppliers", suppliers)
 
-        // S3 (audit 2026-11-17): bulan yang sudah ditutup ikut backup —
-        // tanpa ini restore di perangkat baru membuka diam-diam bulan
-        // yang dulu terkunci.
         val closed = JSONArray()
         for (b in data.closedMonths) closed.put(b)
         root.put("closedMonths", closed)
@@ -197,8 +178,7 @@ object BackupHelper {
         if (root.optString("app", "") != "apotek-lestari") throw IllegalArgumentException(tr("File bukan backup Apotek Lestari", "Not an Apotek Lestari backup file"))
         val exportedAtMillis = root.optLong("exportedAtMillis", 0)
 
-        // A3: keempat array wajib ada — file tanpa array bukan backup kosong,
-        // melainkan backup tidak lengkap dan harus ditolak.
+        // Tolak file bila salah satu dari empat array inti hilang.
         val medArr = requireArray(root, "medicines")
         val saleArr = requireArray(root, "sales")
         val itemArr = requireArray(root, "saleItems")
@@ -262,7 +242,7 @@ object BackupHelper {
                 val qty = reqInt(o, "qty", label)
                 val price = reqInt(o, "price", label)
                 val subtotal = reqInt(o, "subtotal", label)
-                // A4: subtotal harus konsisten dengan qty * price (data uang).
+                // Validasi konsistensi subtotal = qty * price.
                 if (subtotal.toLong() != qty.toLong() * price.toLong()) {
                     throw IllegalArgumentException(
                         tr("$label rusak: subtotal $subtotal tidak sama dengan qty $qty x harga $price", "$label is invalid: subtotal $subtotal does not equal qty $qty x price $price")
@@ -295,8 +275,7 @@ object BackupHelper {
             val label = tr("Baris kas ke-${i + 1}", "Cash row ${i + 1}")
             val o = rowObject(entryArr, i, label)
             try {
-                // A4: type wajib "in"/"out" — jangan default ke "in" karena
-                // itu bisa membalik pengeluaran jadi pemasukan.
+                // Type wajib "in" atau "out" agar pengeluaran tidak terbaca sebagai pemasukan.
                 val type = o.optString("type", "")
                 if (type != "in" && type != "out") {
                     throw IllegalArgumentException(
@@ -321,7 +300,7 @@ object BackupHelper {
             }
         }
 
-        // A4: validasi relasi — setiap item penjualan harus punya penjualan induk.
+        // Pastikan setiap item penjualan merujuk pada penjualan induk yang ada.
         val saleIds = sales.map { it.id }.toSet()
         for ((index, item) in items.withIndex()) {
             if (item.saleId !in saleIds) {
@@ -332,12 +311,7 @@ object BackupHelper {
             }
         }
 
-        // M3 (audit 2026-11-16): validasi silang total penjualan —
-        // total harus sama dengan jumlah subtotal itemnya, amountPaid
-        // tidak boleh kurang dari total, dan changeAmount harus sama
-        // dengan amountPaid - total. File yang dibuat aplikasi sendiri
-        // selalu konsisten (createSale menghitung ketiganya dari Long
-        // yang sama); ini untuk file yang diedit tangan.
+        // Validasi silang total penjualan terhadap jumlah subtotal item, amountPaid, dan changeAmount.
         val itemsBySale = items.groupBy { it.saleId }
         for ((i, s) in sales.withIndex()) {
             val l = tr("Baris penjualan ke-${i + 1}", "Sale row ${i + 1}")
@@ -359,8 +333,7 @@ object BackupHelper {
             }
         }
 
-        // Pembelian PBF: array OPSIONAL — backup lama tidak punya array ini
-        // dan tetap sah (dianggap belum ada catatan pembelian).
+        // Array pembelian PBF opsional untuk kompatibilitas backup lama.
         val purchases = mutableListOf<PurchaseEntity>()
         val purchaseArr = root.optJSONArray("purchases")
         if (purchaseArr != null) {
@@ -399,7 +372,7 @@ object BackupHelper {
                     val qty = reqInt(o, "qty", label)
                     val buyPrice = reqInt(o, "buyPrice", label)
                     val subtotal = reqInt(o, "subtotal", label)
-                    // A4: subtotal harus konsisten dengan qty * harga beli.
+                    // Validasi konsistensi subtotal = qty * buyPrice.
                     if (subtotal.toLong() != qty.toLong() * buyPrice.toLong()) {
                         throw IllegalArgumentException(
                             tr("$label rusak: subtotal $subtotal tidak sama dengan qty $qty x harga $buyPrice", "$label is invalid: subtotal $subtotal does not equal qty $qty x buy price $buyPrice")
@@ -424,7 +397,7 @@ object BackupHelper {
             }
         }
 
-        // A4: validasi relasi — setiap item pembelian harus punya pembelian induk.
+        // Pastikan setiap item pembelian merujuk pada pembelian induk yang ada.
         val purchaseIds = purchases.map { it.id }.toSet()
         for ((index, pItem) in purchaseItems.withIndex()) {
             if (pItem.purchaseId !in purchaseIds) {
@@ -435,8 +408,7 @@ object BackupHelper {
             }
         }
 
-        // Daftar pemasok (G5): array OPSIONAL seperti pembelian — backup
-        // lama tidak punya array ini dan tetap sah.
+        // Array pemasok opsional untuk kompatibilitas backup lama.
         val suppliers = mutableListOf<SupplierEntity>()
         val supplierArr = root.optJSONArray("suppliers")
         if (supplierArr != null) {
@@ -460,10 +432,7 @@ object BackupHelper {
             }
         }
 
-        // S3: bulan tertutup — array OPSIONAL seperti pemasok; backup lama
-        // tidak punya array ini dan tetap sah. Entri yang bukan kunci
-        // bulan valid dilewati (bukan ditolak) supaya satu entri rusak
-        // tidak menggagalkan restore.
+        // Array closedMonths opsional; entri bulan tidak valid dilewati.
         val closedMonths = mutableListOf<String>()
         val closedArr = root.optJSONArray("closedMonths")
         if (closedArr != null) {
@@ -473,11 +442,7 @@ object BackupHelper {
             }
         }
 
-        // R3 (audit 2026-11-15): tolak nilai negatif di seluruh tabel.
-        // Cek konsistensi subtotal saja tidak menangkapnya: qty -1 x
-        // harga 10 = subtotal -10 tetap "konsisten". File yang dibuat
-        // aplikasi sendiri tidak pernah negatif; ini untuk file yang
-        // diedit tangan.
+        // Tolak nilai negatif di seluruh field nominal, qty, dan stok.
         fun nonNeg(nilai: Int, kolom: String, label: String) {
             if (nilai < 0) throw IllegalArgumentException(
                 tr("$label rusak: $kolom tidak boleh negatif ($nilai)", "$label is invalid: $kolom must not be negative ($nilai)")
@@ -518,12 +483,7 @@ object BackupHelper {
             nonNeg(pi.subtotal, "subtotal", l)
         }
 
-        // A5 (audit 2026-11-02, M7): tolak duplikat sejak di sini. ID/barcode
-        // kembar pasti menabrak indeks unik saat restore dan menggagalkan
-        // seluruh proses dengan pesan SQLite yang tidak menjelaskan baris
-        // bermasalah — lebih baik gagal di validasi dengan pesan yang jelas.
-        // (File yang dibuat aplikasi sendiri tidak pernah duplikat; ini
-        // untuk file yang diedit manual atau warisan data lama.)
+        // Cek duplikat ID/barcode sebelum menulis ke Room agar pesan galat spesifik baris.
         val seenMedIds = HashSet<Int>()
         val seenBarcodes = HashSet<String>()
         for (med in medicines) {
@@ -553,9 +513,6 @@ object BackupHelper {
                 throw IllegalArgumentException(tr("ID pemasok duplikat di file backup: ${supplier.id} (${supplier.name})", "Duplicate supplier ID in the backup file: ${supplier.id} (${supplier.name})"))
             }
         }
-        // S9 (audit 2026-11-15): ID kas/item juga harus unik — tanpa cek
-        // ini, duplikat menabrak primary key saat restore dengan pesan
-        // SQLite yang tidak menjelaskan baris bermasalah.
         val seenCashIds = HashSet<Int>()
         for (entry in entries) {
             if (!seenCashIds.add(entry.id)) {
@@ -574,9 +531,7 @@ object BackupHelper {
                 throw IllegalArgumentException(tr("ID item pembelian duplikat di file backup: ${pItem.id} (${pItem.medicineName})", "Duplicate purchase item ID in the backup file: ${pItem.id} (${pItem.medicineName})"))
             }
         }
-        // R4 (audit 2026-11-18): remoteId tak-kosong juga harus unik —
-        // tanpa cek ini, dua baris ber-remoteId sama lolos lalu sync memakai
-        // getByRemoteId(...) LIMIT 1 dan bisa menimpa baris yang salah.
+        // Pastikan remoteId tak-kosong unik agar sync tidak menimpa baris yang salah.
         val seenRemoteIds = HashSet<String>()
         fun cekRemoteId(remoteId: String, label: String) {
             val r = remoteId.trim()
@@ -595,7 +550,7 @@ object BackupHelper {
         return BackupData(medicines, sales, items, entries, purchases, purchaseItems, suppliers, exportedAtMillis, closedMonths)
     }
 
-    /** A3: array wajib ada dan benar-benar JSONArray; kalau tidak, backup ditolak. */
+    /** Pastikan array wajib ada dan bertipe JSONArray. */
     private fun requireArray(root: JSONObject, key: String): JSONArray {
         if (!root.has(key) || root.optJSONArray(key) == null) {
             throw IllegalArgumentException(tr("Backup tidak lengkap: array \"$key\" tidak ditemukan", "Incomplete backup: the \"$key\" array was not found"))
@@ -603,7 +558,7 @@ object BackupHelper {
         return root.getJSONArray(key)
     }
 
-    /** A4: ambil objek baris ke-i; kalau elemennya bukan objek JSON, laporkan barisnya. */
+    /** Ambil elemen objek ke-i atau lempar galat dengan nomor baris. */
     private fun rowObject(arr: JSONArray, index: Int, label: String): JSONObject {
         return try {
             arr.getJSONObject(index)
@@ -612,12 +567,7 @@ object BackupHelper {
         }
     }
 
-    /**
-     * A4: field wajib bertipe Int. Bila key hilang / null / tipenya salah,
-     * lempar IllegalArgumentException (bukan diam-diam 0) — berlaku untuk
-     * field uang (total, amountPaid, changeAmount, qty, price, buyPrice,
-     * subtotal, amount) dan field kunci/relasi (id, saleId, medicineId).
-     */
+    /** Wajibkan field Int non-null agar nilai hilang/rusak tidak diam-diam dianggap 0. */
     private fun reqInt(o: JSONObject, key: String, label: String): Int {
         if (!o.has(key) || o.isNull(key)) {
             throw IllegalArgumentException(tr("$label rusak: field \"$key\" hilang", "$label is invalid: field \"$key\" is missing"))
@@ -629,7 +579,7 @@ object BackupHelper {
         }
     }
 
-    /** A4: field wajib bertipe String (field kunci/relasi seperti name dan invoiceNo). */
+    /** Wajibkan field String non-null. */
     private fun reqString(o: JSONObject, key: String, label: String): String {
         if (!o.has(key) || o.isNull(key)) {
             throw IllegalArgumentException(tr("$label rusak: field \"$key\" hilang", "$label is invalid: field \"$key\" is missing"))

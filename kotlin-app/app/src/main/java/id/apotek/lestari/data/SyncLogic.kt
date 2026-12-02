@@ -8,26 +8,13 @@ import id.apotek.lestari.data.local.SaleEntity
 import id.apotek.lestari.data.local.SaleItemEntity
 import id.apotek.lestari.data.local.SupplierEntity
 
-/**
- * Logika sinkronisasi Mode Online yang murni (tanpa Firebase, tanpa
- * Android) supaya bisa diuji di JVM: pemetaan Entity <-> peta dokumen
- * Firestore dan aturan konflik last-write-wins.
- *
- * Item penjualan/pembelian menunjuk induknya lewat remoteId induk
- * (saleRemoteId / purchaseRemoteId), karena ID lokal Int berbeda di
- * setiap perangkat. Semua angka disimpan sebagai Long di dokumen.
- */
+/** Logika sinkronisasi murni JVM (pemetaan Firestore & aturan LWW); item merujuk induk lewat remoteId. */
 object SyncLogic {
 
     const val DELTA_OVERLAP_MS = 120_000L
     const val TARGETED_PUSH_CHECK_LIMIT = 30
 
-    /**
-     * Hitung batas waktu delta pull (`updatedAt > sinceMs`) agar sinkron rutin
-     * hanya menarik dokumen yang baru berubah, bukan seluruh koleksi.
-     * Kembali ke 0L (tarik penuh) saat sinkron pertama, ada restore backup,
-     * reset awan belum terlihat, atau diminta penuh secara eksplisit.
-     */
+    /** Hitung batas delta pull (`updatedAt > sinceMs`), atau 0L saat sync awal/restore/reset. */
     fun hitungDeltaSinceMs(
         lastSyncAt: Long,
         pendingRestoreAt: Long,
@@ -46,11 +33,7 @@ object SyncLogic {
         return (lastSyncAt - DELTA_OVERLAP_MS).coerceAtLeast(0L)
     }
 
-    /**
-     * Hitung kursor delta berikutnya dari cap waktu server (`syncedAt`) yang
-     * pernah ditarik/dijangkarkan — bukan jam HP, supaya tahan beda jam HP
-     * dan transaksi offline lama dari perangkat lain.
-     */
+    /** Hitung kursor delta berikutnya dari timestamp server agar tahan selisih jam perangkat. */
     fun hitungNextDeltaCursor(
         prevCursor: Long,
         maxPulledSyncedAt: Long,
@@ -61,11 +44,7 @@ object SyncLogic {
         return maxOf(base, maxPulledSyncedAt, anchorServerMs)
     }
 
-    /**
-     * Hitung stok & updatedAt baru untuk checkout atomik di Firestore.
-     * Mengembalikan null bila stok server kurang dari qty (atau qty <= 0),
-     * supaya transaksi ditolak dan tidak terjadi overselling lintas kasir.
-     */
+    /** Hitung stok baru untuk transaksi Firestore, atau null bila stok kurang/qty tidak valid. */
     fun hitungStokCheckoutAtomik(
         stokCloud: Long,
         qty: Int,
@@ -78,25 +57,15 @@ object SyncLogic {
         return stokBaru to updatedAtBaru
     }
 
-    /**
-     * True bila galat transaksi Firestore adalah gangguan jaringan/timeout
-     * sehingga checkout boleh jatuh kembali ke jalur offline Room.
-     */
+    /** True bila kegagalan transaksi Firestore bersifat sementara (jaringan/timeout). */
     fun bolehFallbackOfflineCheckout(kodeFirestore: String?, timeout: Boolean): Boolean =
         timeout || kodeFirestore in setOf("UNAVAILABLE", "DEADLINE_EXCEEDED", "ABORTED", "CANCELLED")
 
-    /**
-     * True bila jumlah baris kotor kecil dan koleksi belum di-cache, sehingga
-     * lebih hemat membaca dokumen individual daripada memindai satu koleksi penuh.
-     */
+    /** True bila pembacaan dokumen per-ID lebih hemat daripada query satu koleksi. */
     fun pakaiCekDokumenLangsung(jumlahKotor: Int, sudahAdaCache: Boolean): Boolean =
         !sudahAdaCache && jumlahKotor in 1..TARGETED_PUSH_CHECK_LIMIT
 
-    /**
-     * Aturan konflik: salinan remote menang bila cap waktunya lebih baru;
-     * bila cap waktunya sama persis, tombstone (penghapusan) yang menang
-     * supaya penghapusan tidak hidup lagi.
-     */
+    /** Aturan LWW: remote menang bila lebih baru, atau saat timestamp sama jika salah satunya tombstone. */
     fun remoteMenang(
         remoteUpdatedAt: Long,
         remoteTerhapus: Boolean,
@@ -110,12 +79,7 @@ object SyncLogic {
     private fun Map<String, Any?>.teksWajib(kunci: String): String = this[kunci] as? String ?: ""
     private fun Map<String, Any?>.angka(kunci: String): Long =
         (this[kunci] as? Number)?.toLong() ?: 0L
-    // S13 (audit 2026-11-15): angka awan disimpan sebagai Long; toInt()
-    // mentah memotong nilai > Int.MAX_VALUE jadi negatif/sampah dan
-    // menerima nilai negatif diam-diam. Semua field uang/stok/qty di sini
-    // tidak pernah negatif, jadi jepit ke [0, Int.MAX_VALUE]. Modul ini
-    // murni JVM (tanpa Android), jadi tidak ada Log — penjepitan adalah
-    // perlindungannya.
+    // Jepit nilai Long dari Firestore ke [0, Int.MAX_VALUE] agar toInt() tidak overflow negatif.
     private fun Map<String, Any?>.int(kunci: String): Int =
         angka(kunci).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
     private fun Map<String, Any?>.terhapus(): Int =
@@ -128,7 +92,6 @@ object SyncLogic {
             "terhapus" to (terhapus == 1)
         )
 
-    // ---- Obat ----
 
     fun obatKePeta(e: MedicineEntity): Map<String, Any?> = dasar(e.remoteId, e.updatedAt, e.terhapus).apply {
         put("name", e.name)
@@ -164,7 +127,6 @@ object SyncLogic {
         )
     }
 
-    // ---- Penjualan ----
 
     fun penjualanKePeta(e: SaleEntity): Map<String, Any?> = dasar(e.remoteId, e.updatedAt, e.terhapus).apply {
         put("invoiceNo", e.invoiceNo)
@@ -192,7 +154,6 @@ object SyncLogic {
         )
     }
 
-    // ---- Item penjualan ----
 
     fun itemJualKePeta(e: SaleItemEntity, saleRemoteId: String, medicineRemoteId: String): Map<String, Any?> =
         dasar(e.remoteId, e.updatedAt, e.terhapus).apply {
@@ -235,7 +196,6 @@ object SyncLogic {
         )
     }
 
-    // ---- Kas ----
 
     fun kasKePeta(e: CashEntryEntity): Map<String, Any?> = dasar(e.remoteId, e.updatedAt, e.terhapus).apply {
         put("type", e.type)
@@ -265,7 +225,6 @@ object SyncLogic {
         )
     }
 
-    // ---- Pembelian PBF ----
 
     fun pbfKePeta(e: PurchaseEntity): Map<String, Any?> = dasar(e.remoteId, e.updatedAt, e.terhapus).apply {
         put("pbfName", e.pbfName)
@@ -297,7 +256,6 @@ object SyncLogic {
         )
     }
 
-    // ---- Item pembelian PBF ----
 
     fun itemPbfKePeta(e: PurchaseItemEntity, purchaseRemoteId: String): Map<String, Any?> =
         dasar(e.remoteId, e.updatedAt, e.terhapus).apply {
@@ -329,7 +287,6 @@ object SyncLogic {
         )
     }
 
-    // ---- Pemasok PBF (G5) ----
 
     fun pemasokKePeta(e: SupplierEntity): Map<String, Any?> = dasar(e.remoteId, e.updatedAt, e.terhapus).apply {
         put("name", e.name)
@@ -350,4 +307,8 @@ object SyncLogic {
             kotor = 0
         )
     }
+
+    /** Bulan tertutup menahan push rutin kecuali saat pemulihan backup (`pendingRestoreAt > 0L`). */
+    fun bolehDorongBulanTertutup(bulanTerkunci: Boolean, pendingRestoreAt: Long): Boolean =
+        !bulanTerkunci || pendingRestoreAt > 0L
 }

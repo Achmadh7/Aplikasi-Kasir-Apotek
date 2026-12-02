@@ -81,9 +81,7 @@ import java.util.TimeZone
 
 // Layar Riwayat Penjualan beserta kartu faktur/struknya.
 
-// ---------- Invoice detail (struk) ----------
-// Struk putih solid seperti di web app, supaya tetap terbaca di atas latar gelap
-// dan enak kalau dicetak/di-screenshot.
+// Kartu struk putih solid agar terbaca jelas saat dicetak atau dibagikan di tema gelap.
 val InvoicePaper = Color.White
 
 
@@ -134,10 +132,7 @@ fun InvoiceInfoBox(label: String, value: String, modifier: Modifier = Modifier) 
 }
 
 
-// Pratinjau struk sebelum bayar — tampil di sheet keranjang supaya kasir bisa
-// cek isi, total, metode, dan kembalian sebelum pembayaran diproses.
-// Formatnya mengikuti kartu struk asli (InvoiceDetailCard) tapi lebih ringkas:
-// tanpa nomor invoice & tanggal (belum ada penjualan), dengan lencana PRATINJAU.
+// Pratinjau struk sebelum bayar tanpa nomor invoice dan tanggal.
 @Composable
 fun ReceiptPreviewCard(
     items: List<CartItem>,
@@ -182,7 +177,6 @@ fun ReceiptPreviewCard(
             Spacer(Modifier.height(SpaceS))
             items.forEachIndexed { index, ci ->
                 if (index > 0) DashedDivider(modifier = Modifier.padding(vertical = 8.dp))
-                // SR1: tanpa lingkaran nomor.
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f)) {
                         Text(ci.medicine.name, color = InvoiceInk, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
@@ -300,7 +294,6 @@ fun InvoiceDetailCard(sale: Sale, modifier: Modifier = Modifier, graphicsLayer: 
             Spacer(Modifier.height(SpaceM))
             DashedDivider()
             Spacer(Modifier.height(SpaceM))
-            // SR1: kotak info jadi grid 2x2.
             Row(horizontalArrangement = Arrangement.spacedBy(SpaceS), modifier = Modifier.fillMaxWidth()) {
                 InvoiceInfoBox(tr("No. invoice", "Invoice no."), sale.invoiceNo, Modifier.weight(1f))
                 InvoiceInfoBox(tr("Tanggal", "Date"), formatFullDateID(sale.createdAt), Modifier.weight(1f))
@@ -315,7 +308,6 @@ fun InvoiceDetailCard(sale: Sale, modifier: Modifier = Modifier, graphicsLayer: 
             Spacer(Modifier.height(SpaceS))
             sale.items.forEachIndexed { index, it ->
                 if (index > 0) DashedDivider(modifier = Modifier.padding(vertical = 8.dp))
-                // SR1: tanpa lingkaran nomor.
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                     Column(Modifier.weight(1f)) {
                         Text(it.medicineName, color = InvoiceInk, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
@@ -384,59 +376,36 @@ fun ReceiptActionsRow(graphicsLayer: GraphicsLayer, invoiceNo: String, sale: Sal
     var showPrinterPicker by remember { mutableStateOf(false) }
     var pairedPrinters by remember { mutableStateOf<List<BtPrinter>>(emptyList()) }
     var savedPrinter by remember { mutableStateOf(loadSavedPrinter(context)) }
+    var isPrinting by remember { mutableStateOf(false) }
+    var pickPrinterOnly by remember { mutableStateOf(false) }
 
     fun doPrint(printer: BtPrinter) {
+        if (isPrinting) return
         scope.launch {
-            val result = printReceiptToPrinter(context, printer.address, buildReceiptBytes(sale))
-            result.onSuccess {
-                Toast.makeText(context, tr("Struk terkirim ke ${printer.name}", "Receipt sent to ${printer.name}"), Toast.LENGTH_SHORT).show()
-            }.onFailure { e ->
-                Toast.makeText(context, tr("Gagal mencetak: ${e.message}", "Printing failed: ${e.message}"), Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
-    val btPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            // Izin diberikan — ulangi alur cetak dari awal.
-            if (!isBluetoothEnabled(context)) {
-                Toast.makeText(context, tr("Nyalakan Bluetooth dulu", "Turn on Bluetooth first"), Toast.LENGTH_SHORT).show()
-                return@rememberLauncherForActivityResult
-            }
-            val saved = loadSavedPrinter(context)
-            if (saved != null) {
-                doPrint(saved)
-            } else {
-                val paired = getPairedPrinters(context)
-                if (paired.isEmpty()) {
-                    Toast.makeText(context, tr("Tidak ada printer Bluetooth yang terpasang. Pasangkan printer di Pengaturan Bluetooth HP dulu.", "No Bluetooth printer is paired. Pair the printer in the phone's Bluetooth settings first."), Toast.LENGTH_LONG).show()
-                } else {
-                    pairedPrinters = paired
-                    showPrinterPicker = true
+            isPrinting = true
+            try {
+                val result = printReceiptToPrinter(context, printer.address, buildReceiptBytes(sale))
+                result.onSuccess {
+                    Toast.makeText(context, tr("Struk terkirim ke ${printer.name}", "Receipt sent to ${printer.name}"), Toast.LENGTH_SHORT).show()
+                }.onFailure { e ->
+                    Toast.makeText(context, tr("Gagal mencetak: ${e.message}", "Printing failed: ${e.message}"), Toast.LENGTH_LONG).show()
                 }
+            } finally {
+                isPrinting = false
             }
-        } else {
-            Toast.makeText(context, tr("Izin Bluetooth ditolak, aktifkan di Pengaturan HP", "Bluetooth permission denied, enable it in the phone's Settings"), Toast.LENGTH_LONG).show()
         }
     }
 
-    fun startBluetoothPrint() {
-        // Android 12+ butuh izin runtime BLUETOOTH_CONNECT untuk terhubung.
-        if (!hasBluetoothPermission(context)) {
-            btPermissionLauncher.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
-            return
-        }
+    fun continueBluetoothFlow(forcePicker: Boolean) {
         if (!isBluetoothEnabled(context)) {
             Toast.makeText(context, tr("Nyalakan Bluetooth dulu", "Turn on Bluetooth first"), Toast.LENGTH_SHORT).show()
             return
         }
-        // Printer sudah pernah dipilih: langsung cetak ke printer itu.
-        val saved = loadSavedPrinter(context)
+        val saved = if (forcePicker) null else loadSavedPrinter(context)
         if (saved != null) {
             doPrint(saved)
             return
         }
-        // Belum ada printer tersimpan: tampilkan daftar perangkat terpasang.
         val paired = getPairedPrinters(context)
         if (paired.isEmpty()) {
             Toast.makeText(context, tr("Tidak ada printer Bluetooth yang terpasang. Pasangkan printer di Pengaturan Bluetooth HP dulu.", "No Bluetooth printer is paired. Pair the printer in the phone's Bluetooth settings first."), Toast.LENGTH_LONG).show()
@@ -444,6 +413,25 @@ fun ReceiptActionsRow(graphicsLayer: GraphicsLayer, invoiceNo: String, sale: Sal
         }
         pairedPrinters = paired
         showPrinterPicker = true
+    }
+
+    val btPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            continueBluetoothFlow(pickPrinterOnly)
+        } else {
+            Toast.makeText(context, tr("Izin Bluetooth ditolak, aktifkan di Pengaturan HP", "Bluetooth permission denied, enable it in the phone's Settings"), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun startBluetoothPrint(forcePicker: Boolean = false) {
+        if (isPrinting) return
+        // Android 12+ butuh izin runtime BLUETOOTH_CONNECT untuk terhubung.
+        if (!hasBluetoothPermission(context)) {
+            pickPrinterOnly = forcePicker
+            btPermissionLauncher.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
+            return
+        }
+        continueBluetoothFlow(forcePicker)
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -483,13 +471,14 @@ fun ReceiptActionsRow(graphicsLayer: GraphicsLayer, invoiceNo: String, sale: Sal
         }
         Spacer(Modifier.height(SpaceS))
         Button(
-            onClick = { startBluetoothPrint() },
+            onClick = { startBluetoothPrint(forcePicker = false) },
+            enabled = !isPrinting,
             shape = RoundedCornerShape(28.dp),
             modifier = Modifier.fillMaxWidth().height(52.dp)
         ) {
             Icon(Icons.Default.Bluetooth, null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text(tr("Cetak Struk Bluetooth", "Print Bluetooth Receipt"))
+            Text(if (isPrinting) tr("Mencetak...", "Printing...") else tr("Cetak Struk Bluetooth", "Print Bluetooth Receipt"))
         }
         // Printer yang tersimpan + opsi ganti (supaya bisa pindah printer).
         savedPrinter?.let { sp ->
@@ -504,15 +493,10 @@ fun ReceiptActionsRow(graphicsLayer: GraphicsLayer, invoiceNo: String, sale: Sal
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                TextButton(onClick = {
-                    val paired = getPairedPrinters(context)
-                    if (paired.isEmpty()) {
-                        Toast.makeText(context, tr("Tidak ada printer Bluetooth yang terpasang.", "No Bluetooth printer is paired."), Toast.LENGTH_SHORT).show()
-                    } else {
-                        pairedPrinters = paired
-                        showPrinterPicker = true
-                    }
-                }) { Text(tr("Ganti", "Change")) }
+                TextButton(
+                    onClick = { startBluetoothPrint(forcePicker = true) },
+                    enabled = !isPrinting
+                ) { Text(tr("Ganti", "Change")) }
             }
         }
     }
@@ -560,39 +544,18 @@ fun ReceiptActionsRow(graphicsLayer: GraphicsLayer, invoiceNo: String, sale: Sal
     }
 }
 
-// ---------- Riwayat Penjualan ----------
 
 
 @Composable
 fun RiwayatScreen() {
     var sales by remember { mutableStateOf<List<Sale>>(emptyList()) }
-    // R10 (audit 2026-11-15): expanded + salesLimit + filterBayar selamat
-    // dari rotasi (Int?/Int/String semuanya saveable).
     var expanded by rememberSaveable { mutableStateOf<Int?>(null) }
-    // Filter cara bayar (H6): "Semua" tampilkan semua; lainnya samakan
-    // paymentMethod tanpa peka huruf (audit LOW: "tunai" kecil pun Tunai).
     var filterBayar by rememberSaveable { mutableStateOf("Semua") }
     var salesLimit by rememberSaveable { mutableIntStateOf(50) }
-    // MB1: total penjualan bulan ini per cara bayar (dimuat bersama daftar).
     var monthByMethod by remember { mutableStateOf(mapOf("Tunai" to 0L, "QRIS" to 0L, "Transfer" to 0L)) }
-    // Pesan kegagalan muat (S11, audit 2026-11-15): tanpa ini, kegagalan
-    // muat riwayat diam-diam menampilkan daftar kosong.
     var loadError by remember { mutableStateOf<String?>(null) }
-    // Muat ulang setiap kali layar kembali tampil (ON_RESUME) — pola yang
-    // sama seperti Laba/Obat Terlaris/Pengingat/Faktur PBF, supaya data
-    // selalu segar setelah ada perubahan dari menu lain.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var resumeKey by remember { mutableStateOf(0) }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) resumeKey++
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    var resumeKey by rememberResumeTrigger()
     LaunchedEffect(salesLimit, resumeKey) {
-        // R8 (audit 2026-11-15): muat limit+1 baris; baris ekstra hanya
-        // penanda "ada lagi", tidak ditampilkan (lihat salesTampilBatas).
         when (val r = repo.listSales(salesLimit + 1)) {
             is ApiResult.Success -> {
                 sales = r.data.sales
@@ -601,25 +564,20 @@ fun RiwayatScreen() {
             is ApiResult.Error -> loadError = r.message
             is ApiResult.Loading -> Unit
         }
-        // MB1: ringkasan bulan ini dimuat ulang bersama daftar (ON_RESUME).
         when (val m = repo.getMonthSalesByMethod()) {
             is ApiResult.Success -> monthByMethod = m.data
             else -> Unit
         }
     }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
-        KartuHeaderPremium(tr("Riwayat", "History"), Icons.Default.ReceiptLong)
+        KartuHeaderPremium(tr("Riwayat", "History"))
         Spacer(Modifier.height(SpaceL))
-        DemoBanner()
         Row(horizontalArrangement = Arrangement.spacedBy(SpaceS), modifier = Modifier.horizontalScroll(rememberScrollState())) {
             listOf("Semua" to tr("Semua", "All"), "Tunai" to tr("Tunai", "Cash"), "QRIS" to "QRIS", "Transfer" to tr("Transfer", "Transfer")).forEach { (k, l) ->
                 FilterChip(selected = filterBayar == k, onClick = { expanded = null; filterBayar = k }, label = { Text(l) })
             }
         }
         Spacer(Modifier.height(SpaceL))
-        // MB1 (pilihan Achmad 2026-11-16): ringkasan total penjualan BULAN
-        // INI per cara bayar — tiga kotak senada 14dp surfaceContainerHigh
-        // (angka penuh 12sp bold + Ellipsis, pola perbaikan N1).
         Text(tr("Bulan ini", "This month"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(SpaceXS))
         Row(horizontalArrangement = Arrangement.spacedBy(SpaceS), modifier = Modifier.fillMaxWidth()) {
@@ -633,38 +591,21 @@ fun RiwayatScreen() {
             }
         }
         Spacer(Modifier.height(SpaceL))
-        // S11: kartu galat muat + tombol coba lagi (pola Beranda S10).
         if (loadError != null) {
-            ExpressiveCard(shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(tr("Gagal memuat riwayat penjualan.", "Failed to load the sales history."), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.height(SpaceS))
-                    Text(loadError ?: "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(SpaceS))
-                    Button(onClick = { loadError = null; resumeKey++ }) { Text(tr("Coba lagi", "Try again")) }
-                }
+            LoadErrorCard(tr("Gagal memuat riwayat penjualan.", "Failed to load the sales history."), loadError) {
+                loadError = null
+                resumeKey++
             }
             Spacer(Modifier.height(SpaceL))
         }
-        // H6: saring dulu menurut cara bayar; hitungan "N transaksi • Rp X"
-        // di header hari ikut tersaring karena dihitung dari daySales.
-        // Saring+kelompokkan HANYA dihitung ulang saat data/filter/limit berubah.
         val salesTampil by remember {
             derivedStateOf { if (filterBayar == "Semua") sales else sales.filter { it.paymentMethod.equals(filterBayar, ignoreCase = true) } }
         }
-        // R8+R29 (audit 2026-11-15): tampilkan hanya `salesLimit` pertama
-        // SETELAH filter; hasMore dihitung dari daftar tersaring (melebihi
-        // limit = pasti ada lagi) ATAU dari jendela muat yang belum habis
-        // (baris terambil > limit) supaya filter sempit pun bisa memuat
-        // halaman berikut — aproksimasi, karena repo tidak punya paging
-        // terfilter; tombol memperbaiki diri saat jendela habis.
+        // Terapkan batas salesLimit setelah filter; hasMore memeriksa sisa jendela muat atau daftar tersaring.
         val salesTampilBatas by remember { derivedStateOf { salesTampil.take(salesLimit) } }
         val hasMore by remember { derivedStateOf { salesTampil.size > salesLimit || sales.size > salesLimit } }
         if (sales.isEmpty()) Text(tr("Belum ada penjualan tercatat.", "No sales recorded yet."))
         else if (salesTampil.isEmpty()) Text(tr("Belum ada penjualan $filterBayar.", "No $filterBayar sales yet."))
-        // Kelompokkan penjualan per hari (WIB): header tanggal + total omzet
-        // harian, supaya riwayat lebih mudah dipindai daripada daftar datar.
-        // dayKeyID/parseISODate sudah dipakai layar Keuangan untuk batas WIB.
         val jakartaTz = TimeZone.getTimeZone("Asia/Jakarta")
         val todayCal = Calendar.getInstance(jakartaTz).apply {
             time = Date()
@@ -682,10 +623,7 @@ fun RiwayatScreen() {
             }
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(SpaceM)) {
-            var offset = 0
             sortedGroups.forEach { (dayKey, daySales) ->
-                val groupOffset = offset
-                offset += daySales.size
                 // Header tanggal: label hari + jumlah transaksi & total omzet hari itu.
                 item(key = "header-$dayKey") {
                     val dayDate = daySales.firstNotNullOfOrNull { parseISODate(it.createdAt) }
@@ -708,17 +646,11 @@ fun RiwayatScreen() {
                         )
                     }
                 }
-                // R9 (audit 2026-11-15): key per penjualan supaya state
-                // baris (mis. pemilih printer) tidak menempel ke baris lain
-                // saat daftar berubah; R17: GraphicsLayer per kartu supaya
-                // bitmap struk yang dibagikan/dicetak selalu milik kartu ini.
-                itemsIndexed(daySales, key = { _, s -> s.id }) { index, s ->
+                // Beri GraphicsLayer dan key terpisah per transaksi agar state printer dan tangkapan bitmap tidak tertukar.
+                itemsIndexed(daySales, key = { _, s -> s.id }) { _, s ->
                     val receiptLayer = rememberGraphicsLayer()
-                    val globalIndex = groupOffset + index
                     val isOpen = expanded == s.id
                     
-                    // Kartu H1 KOTAK SENADA (pilihan Achmad 2026-11-16):
-                    // 20dp + surfaceContainerHigh, lingkaran ikon biru.
                     ExpressiveCard(
                         shape = RoundedCornerShape(20.dp),
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -737,12 +669,6 @@ fun RiwayatScreen() {
                                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
-                                // Chip cara bayar di tengah antara nomor invoice
-                                // dan nominal, seperti Faktur PBF — hanya untuk
-                                // QRIS dan Transfer; Tunai tanpa chip (permintaan
-                                // Achmad 2026-11-01). Perbandingan tidak peka
-                                // huruf besar/kecil (audit LOW): "tunai" kecil
-                                // pun tetap tanpa chip.
                                 if (!s.paymentMethod.equals("Tunai", ignoreCase = true)) {
                                     Spacer(Modifier.width(8.dp))
                                     SalePaymentChip(s.paymentMethod)
@@ -754,25 +680,13 @@ fun RiwayatScreen() {
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            // B2 Geser + fade (pilihan Achmad 2026-11-14):
-                            // pratinjau 2 item mengembang/menyusut + fade 250ms,
-                            // disamakan dengan detail struk: kedua blok
-                            // beranimasi bersamaan, jadi durasi + easing harus
-                            // sama supaya tinggi kartu bergerak pada satu kurva
-                            // (sebelumnya 150ms linear vs 250ms FastOutSlowIn —
-                            // kartu sempat menciut dulu saat dibuka).
+                            // Samakan durasi 250ms dan easing dengan blok detail struk agar tinggi kartu beranimasi mulus.
                             AnimatedVisibility(
                                 visible = !isOpen && s.items.isNotEmpty(),
                                 enter = expandVertically(animationSpec = tween(250, easing = FastOutSlowInEasing)) + fadeIn(animationSpec = tween(250)),
                                 exit = shrinkVertically(animationSpec = tween(250, easing = FastOutSlowInEasing)) + fadeOut(animationSpec = tween(250))
                             ) {
                                 Column {
-                                    // Pratinjau isi (desain R2, pilihan Achmad
-                                    // 2026-11-04): dua item pertama tampil tanpa
-                                    // membuka kartu, sejajar kolom invoice; item
-                                    // selebihnya diringkas "+N lainnya". Saat
-                                    // kartu terbuka pratinjau hilang — rincian
-                                    // lengkap sudah ditampilkan InvoiceDetailCard.
                                     Spacer(Modifier.height(SpaceS))
                                     Column(Modifier.padding(start = 52.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         s.items.take(2).forEach { item ->
@@ -794,9 +708,6 @@ fun RiwayatScreen() {
                                     }
                                 }
                             }
-                            // B2 Geser + fade (pilihan Achmad 2026-11-14):
-                            // detail struk meluncur turun dari header +
-                            // fade 250ms saat dibuka, sebaliknya saat ditutup.
                             AnimatedVisibility(
                                 visible = isOpen,
                                 enter = expandVertically(animationSpec = tween(250, easing = FastOutSlowInEasing)) + fadeIn(animationSpec = tween(250)),
@@ -831,4 +742,3 @@ fun RiwayatScreen() {
 
 
 
-// ---------- Backup & Restore ----------

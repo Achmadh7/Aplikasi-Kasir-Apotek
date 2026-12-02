@@ -13,6 +13,8 @@ import {
   bulanKeyDariIso,
   bulanValid,
   bulanSelesai,
+  assertInt32Range,
+  isWithinInt32Range,
 } from './types';
 import {
   LocalDB,
@@ -24,6 +26,7 @@ import {
   mergeMedicineDeltaRows,
   mergeSyncIntoState,
   nextMonotonicTimestamp,
+  shouldPushRowForMonth,
 } from './syncMerge';
 import { parseAndValidateBackupJson } from './backup';
 import {
@@ -93,7 +96,6 @@ function normalizeDB(parsed: any): LocalDB {
 }
 
 interface StoreContextType {
-  // Active (non-deleted) rows
   medicines: Medicine[];
   sales: Sale[];
   saleItems: SaleItem[];
@@ -102,7 +104,6 @@ interface StoreContextType {
   purchaseItems: PurchaseItem[];
   suppliers: Supplier[];
   closedMonths: string[];
-  // Auth & Sync
   user: User | null;
   authLoading: boolean;
   authError: string | null;
@@ -120,7 +121,6 @@ interface StoreContextType {
   autoSync: boolean;
   setAutoSync: (enabled: boolean) => void;
   syncNow: (silent?: boolean, overrideUser?: User | null, forceFull?: boolean) => Promise<void>;
-  // Medicine actions
   saveMedicine: (
     med: Omit<Medicine, 'id' | 'remoteId' | 'updatedAt' | 'terhapus' | 'createdAt' | 'kotor'>,
     editId?: number
@@ -140,13 +140,11 @@ interface StoreContextType {
       barcode: string | null;
     }>
   ) => { inserted: number; updated: number; skipped: number };
-  // POS Sale actions
   createSale: (
     cart: Array<{ medicineId: number; qty: number; useWholesale: boolean }>,
     paymentMethod: 'Tunai' | 'QRIS' | 'Transfer',
     amountPaid: number
   ) => Promise<{ sale: Sale; items: SaleItem[] }>;
-  // Cash actions
   createCashEntry: (
     type: 'in' | 'out',
     category: string,
@@ -155,7 +153,6 @@ interface StoreContextType {
     createdAt?: string
   ) => void;
   deleteCashEntry: (id: number) => void;
-  // PBF & Supplier actions
   createPurchase: (args: {
     pbfName: string;
     invoiceNo: string;
@@ -182,11 +179,9 @@ interface StoreContextType {
   deletePurchase: (id: number) => void;
   saveSupplier: (name: string, contact: string, editId?: number) => void;
   deleteSupplier: (id: number) => void;
-  // Tutup Buku
   tutupBulan: (bulan: string) => void;
   bukaBulan: (bulan: string) => void;
   bulanTerkunci: (bulan: string | null) => boolean;
-  // Backup & Reset
   exportBackupJson: () => string;
   importBackupJson: (jsonStr: string) => string;
   resetAllData: () => Promise<void>;
@@ -643,11 +638,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const saleMonthByRemote = new Map(snap.sales.map((s) => [s.remoteId, s.createdAt]));
       const pbfMonthByRemote = new Map(snap.purchases.map((p) => [p.remoteId, p.date]));
 
-      // 1) Push dirty local rows from snapshot (parents before children; skip closed months)
+      const replaceAt = currentRole === 'owner' ? snap.pendingCloudReplaceAt || 0 : 0;
+      const canPushMonth = (iso?: string | null) =>
+        shouldPushRowForMonth(isClosedMonth(iso), replaceAt);
+
+      // Push dirty local rows from snapshot (parents before children; skip closed months unless restoring)
       await pushTable(snap.medicines, 'obat', remoteUpdatedMap(remObat), pushedWatermarks.medicines, FirestoreMapper.obatToMap);
-      await pushTable(snap.sales, 'penjualan', remoteUpdatedMap(remJual), pushedWatermarks.sales, FirestoreMapper.penjualanToMap, (e) => !isClosedMonth(e.createdAt));
-      await pushTable(snap.purchases, 'pbf', remoteUpdatedMap(remPbf), pushedWatermarks.purchases, FirestoreMapper.pbfToMap, (e) => !isClosedMonth(e.date));
-      await pushTable(snap.cashEntries, 'kas', remoteUpdatedMap(remKas), pushedWatermarks.cashEntries, FirestoreMapper.kasToMap, (e) => !isClosedMonth(e.createdAt));
+      await pushTable(snap.sales, 'penjualan', remoteUpdatedMap(remJual), pushedWatermarks.sales, FirestoreMapper.penjualanToMap, (e) => canPushMonth(e.createdAt));
+      await pushTable(snap.purchases, 'pbf', remoteUpdatedMap(remPbf), pushedWatermarks.purchases, FirestoreMapper.pbfToMap, (e) => canPushMonth(e.date));
+      await pushTable(snap.cashEntries, 'kas', remoteUpdatedMap(remKas), pushedWatermarks.cashEntries, FirestoreMapper.kasToMap, (e) => canPushMonth(e.createdAt));
       await pushTable(snap.suppliers, 'pemasok', remoteUpdatedMap(remPemasok), pushedWatermarks.suppliers, FirestoreMapper.pemasokToMap);
       await pushTable(
         snap.saleItems,
@@ -655,7 +654,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         remoteUpdatedMap(remItemJual),
         pushedWatermarks.saleItems,
         FirestoreMapper.itemJualToMap,
-        (e) => Boolean(e.saleRemoteId) && !isClosedMonth(saleMonthByRemote.get(e.saleRemoteId))
+        (e) => Boolean(e.saleRemoteId) && canPushMonth(saleMonthByRemote.get(e.saleRemoteId))
       );
       await pushTable(
         snap.purchaseItems,
@@ -663,11 +662,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         remoteUpdatedMap(remItemPbf),
         pushedWatermarks.purchaseItems,
         FirestoreMapper.itemPbfToMap,
-        (e) => Boolean(e.purchaseRemoteId) && !isClosedMonth(pbfMonthByRemote.get(e.purchaseRemoteId))
+        (e) => Boolean(e.purchaseRemoteId) && canPushMonth(pbfMonthByRemote.get(e.purchaseRemoteId))
       );
 
-      // 1b) After a local backup restore (Owner-only), tombstone older remote docs missing from backup
-      const replaceAt = currentRole === 'owner' ? snap.pendingCloudReplaceAt || 0 : 0;
+      // After a local backup restore (Owner-only), tombstone older remote docs missing from backup
       if (replaceAt > 0) {
         const replacePairs: Array<[string, Array<{ id: string; data: Record<string, any> }>, Array<{ remoteId: string; terhapus: boolean }>]> = [
           ['obat', remObat, snap.medicines],
@@ -693,7 +691,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       }
 
-      // 2) Pull & merge atomically against live React state without clobbering mid-sync mutations
+      // Pull & merge atomically against live React state without clobbering mid-sync mutations
       const remoteBundle = {
         obat: remObat,
         penjualan: remJual,
@@ -769,7 +767,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, []);
 
-  // Auto-push helper right after local mutation
   const queueAutoSync = () => {
     if (!auth.currentUser || !autoSyncRef.current) return;
     if (syncingRef.current) {
@@ -783,11 +780,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }, 1200);
   };
 
-  // ---- Medicine Mutations ----
   const saveMedicine: StoreContextType['saveMedicine'] = (med, editId) => {
     if (!med.name.trim()) throw new Error('Nama obat tidak boleh kosong');
     if (med.stock < 0 || med.buyPrice < 0 || med.sellPrice < 0 || med.wholesalePrice < 0)
       throw new Error('Stok / Harga tidak boleh negatif');
+    assertInt32Range(med.stock, 'Stok');
+    assertInt32Range(med.buyPrice, 'Harga beli');
+    assertInt32Range(med.sellPrice, 'Harga jual');
+    assertInt32Range(med.wholesalePrice, 'Harga grosir');
 
     const bc = med.barcode?.trim() || null;
     if (bc) {
@@ -882,7 +882,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
 
     for (const item of rows) {
-      if (!item.name?.trim() || item.sellPrice < 0 || item.stock < 0 || item.buyPrice < 0) {
+      if (
+        !item.name?.trim() ||
+        !isWithinInt32Range(item.sellPrice) ||
+        !isWithinInt32Range(item.stock) ||
+        !isWithinInt32Range(item.buyPrice) ||
+        !isWithinInt32Range(item.wholesalePrice || 0)
+      ) {
         skipped++;
         continue;
       }
@@ -936,7 +942,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return { inserted, updated, skipped };
   };
 
-  // ---- POS Sale Mutation (Atomic Firestore Transaction when online, offline fallback) ----
   const createSale: StoreContextType['createSale'] = async (cart, paymentMethod, amountPaid) => {
     if (cart.length === 0) throw new Error('Keranjang kosong');
     const cur = dbRef.current;
@@ -947,7 +952,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       throw new Error(`Bulan ${bKey} sudah ditutup, penjualan tidak bisa ditambah`);
     }
 
-    // Aggregate qty per medicineId to verify stock
     const qtyByMed = new Map<number, number>();
     for (const c of cart) {
       if (c.qty <= 0) throw new Error('Jumlah obat harus lebih dari 0');
@@ -978,8 +982,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (unitPrice <= 0) {
         throw new Error(`Harga jual ${med.name} belum diatur`);
       }
+      assertInt32Range(c.qty, `Jumlah ${med.name}`, 1);
       const subtotal = unitPrice * c.qty;
+      assertInt32Range(subtotal, `Subtotal ${med.name}`, 1);
       total += subtotal;
+      assertInt32Range(total, 'Total penjualan', 1);
       return {
         id: nextItemId++,
         saleId,
@@ -1002,6 +1009,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
 
     if (amountPaid < total) throw new Error('Uang dibayar kurang dari total');
+    assertInt32Range(amountPaid, 'Uang dibayar');
     const changeAmount = amountPaid - total;
     const invoiceNo = invoiceDateWIB(new Date());
 
@@ -1107,7 +1115,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return { sale: newSale, items: newItems };
   };
 
-  // ---- Cash Mutations ----
   const createCashEntry: StoreContextType['createCashEntry'] = (
     type,
     category,
@@ -1116,6 +1123,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     createdAt
   ) => {
     if (amount <= 0) throw new Error('Jumlah kas harus lebih dari 0');
+    assertInt32Range(amount, 'Jumlah kas', 1);
     const iso = createdAt || nowIso();
     const bKey = bulanKeyDariIso(iso);
     if (bKey && bulanTerkunci(bKey)) {
@@ -1167,7 +1175,45 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     queueAutoSync();
   };
 
-  // ---- PBF Purchases & Suppliers ----
+  const buildValidatedPurchaseItems = (
+    rawItems: Array<{ medicineName: string; qty: number; unit: string; buyPrice: number }>,
+    ppn: number,
+    purchaseId: number,
+    purchaseRemoteId: string,
+    nextItemIdStart: number,
+    now: number
+  ): { items: PurchaseItem[]; total: number } => {
+    assertInt32Range(ppn, 'PPN');
+    let nextItemId = nextItemIdStart;
+    const items: PurchaseItem[] = rawItems.map((it) => {
+      const name = it.medicineName.trim();
+      if (!name || it.qty <= 0 || it.buyPrice <= 0) {
+        throw new Error('Nama obat, jumlah, dan harga beli wajib diisi dengan benar');
+      }
+      assertInt32Range(it.qty, `Jumlah ${name}`, 1);
+      assertInt32Range(it.buyPrice, `Harga beli ${name}`, 1);
+      const subtotal = it.qty * it.buyPrice;
+      assertInt32Range(subtotal, `Subtotal ${name}`, 1);
+      return {
+        id: nextItemId++,
+        purchaseId,
+        purchaseRemoteId,
+        remoteId: genRemoteId('pbfitem'),
+        updatedAt: now,
+        terhapus: false,
+        kotor: true,
+        medicineName: name,
+        qty: it.qty,
+        unit: it.unit || 'Strip',
+        buyPrice: it.buyPrice,
+        subtotal,
+      };
+    });
+    const total = items.reduce((acc, x) => acc + x.subtotal, 0) + ppn;
+    assertInt32Range(total, 'Total faktur', 1);
+    return { items, total };
+  };
+
   const createPurchase: StoreContextType['createPurchase'] = (args) => {
     const pbfClean = args.pbfName.trim();
     if (!pbfClean) throw new Error('Pilih Nama PBF dari daftar Supplier terlebih dahulu');
@@ -1186,40 +1232,28 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
     const purchaseId = cur.purchases.reduce((m, x) => Math.max(m, x.id), 0) + 1;
     const purchaseRemoteId = genRemoteId('pbf');
-    let nextItemId = cur.purchaseItems.reduce((m, x) => Math.max(m, x.id), 0) + 1;
+    const nextItemId = cur.purchaseItems.reduce((m, x) => Math.max(m, x.id), 0) + 1;
+    const cleanPpn = args.ppn || 0;
+    const { items: pItems, total } = buildValidatedPurchaseItems(
+      args.items,
+      cleanPpn,
+      purchaseId,
+      purchaseRemoteId,
+      nextItemId,
+      now
+    );
 
-    const pItems: PurchaseItem[] = args.items.map((it) => {
-      if (!it.medicineName.trim() || it.qty <= 0 || it.buyPrice <= 0) {
-        throw new Error('Nama obat, jumlah, dan harga beli wajib diisi dengan benar');
-      }
-      return {
-        id: nextItemId++,
-        purchaseId,
-        purchaseRemoteId,
-        remoteId: genRemoteId('pbfitem'),
-        updatedAt: now,
-        terhapus: false,
-        kotor: true,
-        medicineName: it.medicineName.trim(),
-        qty: it.qty,
-        unit: it.unit || 'Strip',
-        buyPrice: it.buyPrice,
-        subtotal: it.qty * it.buyPrice,
-      };
-    });
-
-    const total = pItems.reduce((acc, x) => acc + x.subtotal, 0) + (args.ppn || 0);
     const newPurchase: Purchase = {
       id: purchaseId,
       remoteId: purchaseRemoteId,
       updatedAt: now,
       terhapus: false,
       kotor: true,
-      pbfName: args.pbfName.trim(),
+      pbfName: pbfClean,
       invoiceNo: args.invoiceNo.trim(),
       date: args.date,
       total,
-      ppn: args.ppn || 0,
+      ppn: cleanPpn,
       paymentType: args.paymentType,
       dueDate: args.paymentType === 'KREDIT' ? args.dueDate.trim() : '',
       createdAt: nowIso(),
@@ -1240,7 +1274,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const pbfClean = args.pbfName.trim();
     if (!pbfClean) throw new Error('Pilih Nama PBF dari daftar Supplier terlebih dahulu');
     if (args.items.length === 0) throw new Error('Isi minimal satu obat yang dibeli');
-    if ((args.ppn || 0) < 0) throw new Error('PPN tidak boleh negatif');
+    const cleanPpn = args.ppn || 0;
 
     const oldMonth = bulanKeyDariIso(existing.date);
     if (oldMonth && bulanTerkunci(oldMonth)) {
@@ -1262,28 +1296,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     const now = nextMonotonicTimestamp(Date.now(), existing.updatedAt, cur.lastSyncAt);
-    let nextItemId = cur.purchaseItems.reduce((m, x) => Math.max(m, x.id), 0) + 1;
-    const newItems: PurchaseItem[] = args.items.map((it) => {
-      if (!it.medicineName.trim() || it.qty <= 0 || it.buyPrice <= 0) {
-        throw new Error('Nama obat, jumlah, dan harga beli wajib diisi dengan benar');
-      }
-      return {
-        id: nextItemId++,
-        purchaseId: existing.id,
-        purchaseRemoteId: existing.remoteId,
-        remoteId: genRemoteId('pbfitem'),
-        updatedAt: now,
-        terhapus: false,
-        kotor: true,
-        medicineName: it.medicineName.trim(),
-        qty: it.qty,
-        unit: it.unit || 'Box',
-        buyPrice: it.buyPrice,
-        subtotal: it.qty * it.buyPrice,
-      };
-    });
+    const nextItemId = cur.purchaseItems.reduce((m, x) => Math.max(m, x.id), 0) + 1;
+    const { items: newItems, total } = buildValidatedPurchaseItems(
+      args.items,
+      cleanPpn,
+      existing.id,
+      existing.remoteId,
+      nextItemId,
+      now
+    );
 
-    const total = newItems.reduce((acc, x) => acc + x.subtotal, 0) + (args.ppn || 0);
     setDbState((prev) => ({
       ...prev,
       purchases: prev.purchases.map((x) =>
@@ -1294,7 +1316,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               invoiceNo: args.invoiceNo.trim(),
               date: args.date,
               total,
-              ppn: args.ppn || 0,
+              ppn: cleanPpn,
               paymentType: args.paymentType,
               dueDate: args.paymentType === 'KREDIT' ? args.dueDate.trim() : '',
               updatedAt: now,
@@ -1461,8 +1483,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     queueAutoSync();
   };
 
-  // ---- Tutup Buku ----
+  const requireOwner = (aksi: string) => {
+    if (currentRole !== 'owner') {
+      throw new Error(`Hanya akun Owner yang dapat ${aksi}.`);
+    }
+  };
+
   const tutupBulan = (bulan: string) => {
+    requireOwner('menutup buku bulanan');
     if (!bulanValid(bulan)) throw new Error(`Format bulan tidak valid: ${bulan}`);
     if (!bulanSelesai(bulan)) throw new Error(`Bulan ${bulan} belum selesai`);
     if (bulanTerkunci(bulan)) throw new Error(`Bulan ${bulan} sudah ditutup`);
@@ -1473,13 +1501,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const bukaBulan = (bulan: string) => {
+    requireOwner('membuka kembali buku bulanan');
     setDbState((prev) => ({
       ...prev,
       closedMonths: prev.closedMonths.filter((b) => b !== bulan),
     }));
   };
 
-  // ---- Backup & Restore (100% compatible with BackupHelper.kt) ----
   const exportBackupJson = (): string => {
     const cur = dbRef.current;
     const payload = {
@@ -1499,9 +1527,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const importBackupJson = (jsonStr: string): string => {
-    if (user && currentRole !== 'owner') {
-      throw new Error('Hanya akun Owner yang dapat memulihkan (restore) data backup.');
-    }
+    requireOwner('memulihkan (restore) data backup');
     const cur = dbRef.current;
     const nowMs = nextMonotonicTimestamp(Date.now(), cur.lastResetSeenAt || 0, cur.lastSyncAt || 0);
     const parsed = parseAndValidateBackupJson(jsonStr, genRemoteId, nowMs);
@@ -1556,10 +1582,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       Math.max(cur.lastResetSeenAt || 0, cur.lastUserResetSeenAt || 0),
       cur.lastSyncAt || 0
     );
+    requireOwner('mereset seluruh data cloud');
     if (user) {
-      if (currentRole !== 'owner') {
-        throw new Error('Hanya akun Owner yang dapat mereset seluruh data cloud.');
-      }
       await resetAllCloudData(resetAt, user.uid);
     }
     setDbState({

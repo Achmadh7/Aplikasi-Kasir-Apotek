@@ -71,8 +71,7 @@ data class Purchase(
     val items: List<PurchaseItem> = emptyList()
 )
 
-// Daftar pemasok PBF (G5): nama + kontak yang tersimpan untuk dipilih
-// di formulir Faktur PBF.
+// Daftar pemasok PBF tersimpan untuk pilihan di formulir Faktur PBF.
 data class Supplier(
     val id: Int = 0,
     val name: String = "",
@@ -122,11 +121,7 @@ data class ProfitReport(
     val daily: List<ProfitDaily> = emptyList()
 )
 
-// Rekap penjualan per periode untuk export Excel (J5): satu baris per hari
-// berisi penjualan + HPP + satu baris per obat. Dibangun murni dari
-// penjualan dalam periode (lihat agregatRekapPenjualan di Repository.kt).
-// HPP = jumlah qty * buyPrice snapshot per item (0 untuk penjualan lama
-// sebelum HPP dikembalikan 10 Nov 2026).
+// Rekap penjualan per periode untuk ekspor Excel; HPP dihitung dari snapshot buyPrice item.
 data class RekapHarian(val date: String = "", val transactions: Int = 0, val itemsSold: Int = 0, val revenue: Int = 0, val hpp: Int = 0)
 data class RekapPenjualan(
     val period: String = "month",
@@ -138,7 +133,6 @@ data class RekapPenjualan(
     val totalHpp: Int = 0
 )
 
-// ---- Per-action request args ----
 data class MedicineArgs(val name: String, val category: String, val unit: String, val sellPrice: Int, val stock: Int, val expiryDate: String? = null, val barcode: String? = null, val wholesalePrice: Int = 0, val buyPrice: Int = 0)
 data class UpdateMedicineArgs(val id: Int, val name: String, val category: String, val unit: String, val sellPrice: Int, val stock: Int, val expiryDate: String? = null, val barcode: String? = null, val wholesalePrice: Int = 0, val buyPrice: Int = 0)
 data class BulkImportArgs(val items: List<MedicineArgs>)
@@ -150,7 +144,6 @@ data class CreatePurchaseArgs(val pbfName: String, val date: String, val items: 
 data class SupplierArgs(val name: String, val contact: String = "")
 data class UpdateSupplierArgs(val id: Int, val name: String, val contact: String = "")
 
-// ---- Per-action responses ----
 data class ListMedicinesResponse(val medicines: List<Medicine> = emptyList())
 data class FindByBarcodeResponse(val medicine: Medicine? = null)
 data class IdResponse(val id: Int = 0)

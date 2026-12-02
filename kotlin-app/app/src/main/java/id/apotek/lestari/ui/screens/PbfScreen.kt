@@ -67,10 +67,7 @@ class PurchaseItemRow {
 @Composable
 fun PbfScreen() {
     var purchases by remember { mutableStateOf<List<Purchase>>(emptyList()) }
-    // R10 (audit 2026-11-15): kartu yang terbuka selamat dari rotasi.
     var expanded by rememberSaveable { mutableStateOf<Int?>(null) }
-    // Pesan kegagalan muat (S11, audit 2026-11-15): tanpa ini, kegagalan
-    // muat faktur diam-diam menampilkan ringkasan 0.
     var loadError by remember { mutableStateOf<String?>(null) }
     var showForm by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<Purchase?>(null) }
@@ -82,15 +79,7 @@ fun PbfScreen() {
 
     // Muat ulang setiap kali layar kembali tampil (ON_RESUME), pola yang
     // sama seperti Obat Terlaris.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var resumeKey by remember { mutableStateOf(0) }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) resumeKey++
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    var resumeKey by rememberResumeTrigger()
     LaunchedEffect(resumeKey) {
         when (val r = repo.listPurchases()) {
             is ApiResult.Success -> { purchases = r.data.purchases; loadError = null }
@@ -104,17 +93,14 @@ fun PbfScreen() {
     val todayKey = dayKeyID(Date())
     val yesterdayKey = dayKeyID(Date(System.currentTimeMillis() - 86_400_000L))
     val monthPrefix = todayKey.substring(0, 7)
-    val monthLabel = SimpleDateFormat("MMMM yyyy", appLocale()).format(Date())
-    // Ringkasan belanja hanya menghitung pembelian CASH (permintaan Achmad
-    // 2026-10-30): pembelian Kredit belum masuk total Hari Ini/Bulan Ini.
-    // Daftar riwayat di bawah tetap menampilkan semuanya.
-    // Ringkasan HANYA dihitung ulang saat data berubah (bukan tiap recomposition).
+    val monthLabel = SimpleDateFormat("MMMM yyyy", appLocale()).apply { timeZone = JAKARTA_TZ }.format(Date())
+    // Ringkasan total belanja hanya menjumlahkan faktur CASH; faktur Kredit tetap tampil di daftar.
     val todayPurchases by remember {
         derivedStateOf { purchases.filter { it.date == todayKey && it.paymentType == "CASH" } }
     }
-    val todayTotal by remember { derivedStateOf { todayPurchases.sumOf { it.total } } }
+    val todayTotal by remember { derivedStateOf { todayPurchases.sumOf { it.total.toLong() } } }
     val monthTotal by remember {
-        derivedStateOf { purchases.filter { it.date.startsWith(monthPrefix) && it.paymentType == "CASH" }.sumOf { it.total } }
+        derivedStateOf { purchases.filter { it.date.startsWith(monthPrefix) && it.paymentType == "CASH" }.sumOf { it.total.toLong() } }
     }
     val sortedGroups by remember {
         derivedStateOf { purchases.groupBy { it.date }.entries.sortedByDescending { it.key } }
@@ -122,13 +108,11 @@ fun PbfScreen() {
     // Kredit belum lunas juga naik ke sini: scope LazyColumn di bawah bukan
     // @Composable, jadi remember() tidak bisa dipanggil di sana.
     val outstanding by remember { derivedStateOf { purchases.filter { it.paymentType == "KREDIT" } } }
-    val outstandingTotal by remember { derivedStateOf { outstanding.sumOf { it.total } } }
+    val outstandingTotal by remember { derivedStateOf { outstanding.sumOf { it.total.toLong() } } }
     val outstandingSorted by remember {
         derivedStateOf { outstanding.sortedWith(compareBy({ it.dueDate.isBlank() }, { it.dueDate })) }
     }
 
-    // R24a (audit 2026-11-15): state daftar untuk menggulir ke kartu yang
-    // dibuka dari "Kredit Belum Lunas".
     val listState = rememberLazyListState()
 
     Box(Modifier.fillMaxSize()) {
@@ -139,26 +123,15 @@ fun PbfScreen() {
             verticalArrangement = Arrangement.spacedBy(SpaceL)
         ) {
             item {
-                KartuHeaderPremium(tr("Faktur PBF", "PBF Invoices"), Icons.Default.LocalShipping)
+                KartuHeaderPremium(tr("Faktur PBF", "PBF Invoices"))
                 Spacer(Modifier.height(SpaceL))
-                DemoBanner()
-                // S11: kartu galat muat + tombol coba lagi (pola Beranda S10).
                 if (loadError != null) {
                     Spacer(Modifier.height(SpaceL))
-                    ExpressiveCard(shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(tr("Gagal memuat faktur PBF.", "Failed to load the PBF invoices."), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                            Spacer(Modifier.height(SpaceS))
-                            Text(loadError ?: "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.height(SpaceS))
-                            Button(onClick = { loadError = null; resumeKey++ }) { Text(tr("Coba lagi", "Try again")) }
-                        }
+                    LoadErrorCard(tr("Gagal memuat faktur PBF.", "Failed to load the PBF invoices."), loadError) {
+                        loadError = null
+                        resumeKey++
                     }
                 }
-                // Ringkasan belanja (desain PF1, pilihan Achmad 2026-11-04):
-                // dua kartu netral sejajar menggantikan blok biru lebar —
-                // Hari Ini dengan jumlah pembelian, Bulan Ini dengan nama
-                // bulan berjalan. Tetap hanya menghitung pembelian CASH.
                 Row(horizontalArrangement = Arrangement.spacedBy(SpaceM), modifier = Modifier.fillMaxWidth()) {
                     ExpressiveCard(shape = RoundedCornerShape(RadiusCard), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.weight(1f)) {
                         Column(Modifier.padding(16.dp)) {
@@ -191,16 +164,7 @@ fun PbfScreen() {
                                 Row(
                                     Modifier.fillMaxWidth().clickable {
                                         expanded = p.id
-                                        // R24a: gulir daftar ke kartu itu
-                                        // supaya terlihat, bukan cuma dibuka.
-                                        // Indeks datar = 1 item header atas +
-                                        // 1 kartu kredit bila ada + tiap grup
-                                        // sebelumnya (1 header + jumlah
-                                        // itemnya) + 1 header grup ini.
                                         scope.launch {
-                                            // R12 (audit 2026-11-18): kartu
-                                            // kredit menempati indeks 1 bila
-                                            // ada, jadi grup mulai di 2.
                                             var flatIndex = if (outstanding.isNotEmpty()) 2 else 1
                                             var found = -1
                                             for ((_, dayPurchases) in sortedGroups) {
@@ -247,9 +211,6 @@ fun PbfScreen() {
                 item {
                     ExpressiveCard(shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            // Desain PF1: ikon truk di lingkaran biru, judul,
-                            // lalu tombol aksi yang membuka formulir yang
-                            // sama dengan FAB.
                             Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = CircleShape) {
                                 Icon(Icons.Default.LocalShipping, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(14.dp).size(28.dp))
                             }
@@ -268,7 +229,7 @@ fun PbfScreen() {
                         yesterdayKey -> tr("Kemarin", "Yesterday")
                         else -> formatDateID(day)
                     }
-                    val dayTotal = dayPurchases.sumOf { it.total }
+                    val dayTotal = dayPurchases.sumOf { it.total.toLong() }
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
                         Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.width(8.dp))
@@ -280,8 +241,6 @@ fun PbfScreen() {
                 itemsIndexed(dayPurchases, key = { _, item -> "pbf-${item.id}" }) { index, p ->
                     
                     val isOpen = expanded == p.id
-                    // Kartu F1 KOTAK SENADA (pilihan Achmad 2026-11-16):
-                    // 20dp + surfaceContainerHigh.
                     ExpressiveCard(
                         shape = RoundedCornerShape(20.dp),
                         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -292,26 +251,15 @@ fun PbfScreen() {
                                 Column(Modifier.weight(1f)) {
                                     Text(p.pbfName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                     val namesPreview = p.items.take(3).joinToString(", ") { it.medicineName }
-                                    // R14 (audit 2026-11-15): sufiks ikut
-                                    // diterjemahkan (sebelumnya "lagi" mentah
-                                    // di dalam string Inggris).
                                     val suffix = if (p.items.size > 3) tr(" +${p.items.size - 3} lagi", " +${p.items.size - 3} more") else ""
                                     Text(tr("${p.items.size} obat • $namesPreview$suffix", "${p.items.size} medicines • $namesPreview$suffix"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 Spacer(Modifier.width(8.dp))
-                                // Chip penanda cara bayar, di tengah antara nama
-                                // PBF dan nominal (permintaan Achmad 2026-10-30).
                                 PurchasePaymentChip(p.paymentType)
                                 Spacer(Modifier.width(10.dp))
                                 Text(formatIDR(p.total), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                 Icon(if (isOpen) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            // Info jatuh tempo untuk pembelian Kredit yang
-                            // tanggalnya diisi (permintaan Achmad 2026-10-30):
-                            // tanggal + sisa hari. Merah bila sudah lewat /
-                            // hari ini, oranye bila <= 7 hari, abu bila masih
-                            // lama. Hilang sendiri setelah Tandai Lunas
-                            // (paymentType berubah jadi CASH).
                             if (p.paymentType == "KREDIT" && p.dueDate.isNotBlank()) {
                                 val daysLeft = dueDaysLeft(p.dueDate)
                                 if (daysLeft != null) {
@@ -320,8 +268,6 @@ fun PbfScreen() {
                                         daysLeft == 0L -> tr("Jatuh tempo hari ini", "Due today") to MaterialTheme.colorScheme.error
                                         daysLeft == 1L -> tr("Besok jatuh tempo", "Due tomorrow") to warningAmber()
                                         daysLeft <= 7L -> tr("$daysLeft hari lagi", "Due in $daysLeft days") to warningAmber()
-                                        // R14: cabang > 7 hari ikut tr()
-                                        // (sebelumnya string Indonesia mentah).
                                         else -> tr("$daysLeft hari lagi", "Due in $daysLeft days") to MaterialTheme.colorScheme.onSurfaceVariant
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
@@ -335,10 +281,6 @@ fun PbfScreen() {
                                 Spacer(Modifier.height(SpaceM))
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 Spacer(Modifier.height(SpaceM))
-                                // FB2 DETAIL DALAM KOTAK (pilihan Achmad 2026-11-16):
-                                // blok detail (No. Faktur + item + Subtotal/
-                                // PPN/Total) dalam satu kotak surfaceContainer
-                                // 14dp di dalam kartu.
                                 Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(14.dp)) {
                                     Column(Modifier.padding(12.dp)) {
                                         if (p.invoiceNo.isNotBlank()) {
@@ -354,17 +296,12 @@ fun PbfScreen() {
                                                 Text(formatIDR(pItem.subtotal), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                             }
                                         }
-                                        // Blok ringkasan KP1 (pilihan Achmad 2026-11-04):
-                                        // Subtotal item selalu tampil supaya hitungan
-                                        // menuju Total transparan (sebelumnya hanya PPN
-                                        // dan total di kepala kartu yang terlihat,
-                                        // subtotalnya tidak pernah ditampilkan).
                                         Spacer(Modifier.height(SpaceS))
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                         Spacer(Modifier.height(SpaceS))
                                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                             Text(tr("Subtotal", "Subtotal"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                                            Text(formatIDR(p.items.sumOf { it.subtotal }), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                            Text(formatIDR(p.items.sumOf { it.subtotal.toLong() }), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                         }
                                         if (p.ppn > 0) {
                                             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -402,10 +339,6 @@ fun PbfScreen() {
                                     Text(tr("Edit Faktur", "Edit Invoice"))
                                 }
                                 Spacer(Modifier.height(SpaceS))
-                                // Hapus gaya H1 (pilihan Achmad 2026-11-18,
-                                // revamp tombol Hapus): tombol merah penuh
-                                // selebar kartu, 48dp, sudut 12dp, teks +
-                                // ikon putih — aksi berbahaya langsung terbaca.
                                 Button(
                                     onClick = { deleteTarget = p },
                                     colors = ButtonDefaults.buttonColors(
@@ -420,11 +353,6 @@ fun PbfScreen() {
                                     Text(tr("Hapus", "Delete"))
                                 }
                                 if (p.paymentType == "KREDIT") {
-                                    // Atur Jatuh Tempo untuk catatan Kredit
-                                    // yang sudah tersimpan (permintaan Achmad
-                                    // 2026-11-04): membuka pemilih tanggal
-                                    // (editor di bawah); bisa juga menghapus
-                                    // tanggalnya dari sana.
                                     Row(Modifier.fillMaxWidth()) {
                                         TextButton(onClick = { dueTarget = p }) {
                                             Icon(Icons.Default.Schedule, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
@@ -516,43 +444,25 @@ fun PbfScreen() {
 
     if (dueTarget != null) {
         val target = checkNotNull(dueTarget)
-        // Pemilih tanggal jatuh tempo untuk catatan yang sudah tersimpan:
-        // pola sama seperti pemilih di formulir (tengah malam UTC supaya
-        // tanggal tidak bergeser, "Hapus" untuk mengosongkan). Tanggal masa
-        // depan memang tujuan fitur ini, jadi tanpa NoFutureDates.
-        // S10 (audit 2026-11-17): initial null bila belum ada jatuh tempo —
-        // sebelumnya jatuh ke tanggal beli, jadi OK tanpa memilih langsung
-        // menulis tanggal beli sebagai jatuh tempo ("Lewat N hari").
+        // Initial date diset null bila dueDate kosong agar tombol OK tidak otomatis mengisi tanggal beli.
         val dueEditState = rememberDatePickerState(initialSelectedDateMillis = target.dueDate.takeIf { it.isNotBlank() }?.let { utcMidnightMillis(it) })
-        DatePickerDialog(
-            onDismissRequest = { dueTarget = null },
-            confirmButton = {
-                TextButton(onClick = {
-                    // S10: OK tanpa memilih tanggal diabaikan (dialog tetap
-                    // terbuka) — jangan simpan tanggal beli sebagai jatuh tempo.
-                    val millis = dueEditState.selectedDateMillis
-                    if (millis != null) {
-                        dueTarget = null
-                        saveDueDate(target, dayKeyID(Date(millis)))
-                    }
-                }) { Text("OK") }
-            },
-            dismissButton = {
-                Row {
-                    if (target.dueDate.isNotBlank()) {
-                        TextButton(onClick = {
-                            dueTarget = null
-                            saveDueDate(target, "")
-                        }) { Text(tr("Hapus", "Clear")) }
-                    }
-                    TextButton(onClick = { dueTarget = null }) { Text(tr("Batal", "Cancel")) }
+        AppDatePickerDialog(
+            state = dueEditState,
+            onDismiss = { dueTarget = null },
+            onConfirm = {
+                val millis = dueEditState.selectedDateMillis
+                if (millis != null) {
+                    dueTarget = null
+                    saveDueDate(target, dayKeyID(Date(millis)))
                 }
-            }
-        ) {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                DatePicker(state = dueEditState)
-            }
-        }
+            },
+            onClear = if (target.dueDate.isNotBlank()) {
+                {
+                    dueTarget = null
+                    saveDueDate(target, "")
+                }
+            } else null
+        )
     }
 
     paidTarget?.let { target ->
@@ -617,7 +527,6 @@ fun PurchaseFormSheet(initial: Purchase? = null, onDismiss: () -> Unit, onSaved:
     var showDatePicker by remember { mutableStateOf(false) }
     var showDuePicker by remember { mutableStateOf(false) }
     var formError by remember { mutableStateOf("") }
-    // Daftar pemasok (G5): nama PBF dipilih dari daftar, bukan ketik bebas.
     var suppliers by remember { mutableStateOf<List<Supplier>>(emptyList()) }
     var showSupplierPicker by remember { mutableStateOf(false) }
     var showAddSupplier by remember { mutableStateOf(false) }
@@ -627,9 +536,7 @@ fun PurchaseFormSheet(initial: Purchase? = null, onDismiss: () -> Unit, onSaved:
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    // Saran nama obat dari data Stok (hanya saran ketik — memilihnya TIDAK
-    // mengubah stok obat yang bersangkutan). Memilih saran juga mengisi
-    // satuan baris ini dengan satuan obat itu di Stok.
+    // Saran nama dan satuan obat hanya untuk melengkapi isian form, tidak mengubah Stok.
     LaunchedEffect(Unit) {
         (repo.listMedicines() as? ApiResult.Success)?.let { res -> meds = res.data.medicines }
         (repo.listSuppliers() as? ApiResult.Success)?.let { res -> suppliers = res.data.suppliers }
@@ -646,16 +553,11 @@ fun PurchaseFormSheet(initial: Purchase? = null, onDismiss: () -> Unit, onSaved:
     LaunchedEffect(dueInteraction) {
         dueInteraction.interactions.collect { if (it is PressInteraction.Press) showDuePicker = true }
     }
-    // Field Nama PBF: pola read-only + interactionSource yang sama —
-    // ketukan membuka pemilih pemasok (G5), bukan keyboard.
     val supplierInteraction = remember { MutableInteractionSource() }
     LaunchedEffect(supplierInteraction) {
         supplierInteraction.interactions.collect { if (it is PressInteraction.Press) showSupplierPicker = true }
     }
 
-    // Total Belanja = subtotal semua obat + PPN (PPN diketik sebagai nominal
-    // rupiah; kosong = 0). R44 (audit 2026-11-15): hitung dengan Long supaya
-    // qty x harga tidak meluber diam-diam menjadi negatif.
     val itemsTotal = rows.sumOf { (it.qty.toIntOrNull() ?: 0).toLong() * parseDecimal(it.price.text) }
     val total = itemsTotal + parseDecimal(ppn.text)
     val valid = pbfName.isNotBlank() && rows.all {
@@ -705,9 +607,6 @@ fun PurchaseFormSheet(initial: Purchase? = null, onDismiss: () -> Unit, onSaved:
                     Spacer(Modifier.width(6.dp))
                     PriceModeChip(tr("Kredit", "Credit"), selected = paymentType == "KREDIT") { paymentType = "KREDIT" }
                 }
-                // Tanggal jatuh tempo hanya untuk pembelian Kredit (permintaan
-                // Achmad 2026-10-30); boleh kosong — tanpa tanggal, kartu tidak
-                // menampilkan hitung mundur. Untuk Cash field ini tidak tampil.
                 if (paymentType == "KREDIT") {
                     OutlinedTextField(
                         value = if (dueDate.isBlank()) "" else formatDateID(dueDate), onValueChange = {}, label = { Text(tr("Tanggal Jatuh Tempo (boleh kosong)", "Due Date (optional)")) },
@@ -736,13 +635,7 @@ fun PurchaseFormSheet(initial: Purchase? = null, onDismiss: () -> Unit, onSaved:
                                 }
                             }
                         }
-                        // Pemilih satuan per baris: ketukan ditangkap lewat
-                        // interactionSource baris ini (pola field read-only yang
-                        // sama seperti Tanggal Beli), membuka OptionPickerSheet
-                        // untuk baris yang bersangkutan. Sumber + efek DIKUNCI ke
-                        // objek baris (audit N3, 2026-10-30): tanpa kunci, slot
-                        // remember bergeser setelah baris lain dihapus dan
-                        // ketukan bisa membuka pemilih untuk baris yang salah.
+                        // Kunci remember dan LaunchedEffect pada objek baris agar hapus baris tidak menggeser target sheet.
                         val unitInteraction = remember(row) { MutableInteractionSource() }
                         LaunchedEffect(row, unitInteraction) {
                             unitInteraction.interactions.collect { if (it is PressInteraction.Press) unitPickerRow = row }
@@ -794,7 +687,6 @@ fun PurchaseFormSheet(initial: Purchase? = null, onDismiss: () -> Unit, onSaved:
                                 modifier = Modifier.weight(2f)
                             )
                         }
-                        // R44: subtotal baris dihitung Long seperti total.
                         val rowSubtotal = (row.qty.toIntOrNull() ?: 0).toLong() * parseDecimal(row.price.text)
                         if (rowSubtotal > 0) {
                             Text("Subtotal: ${formatIDR(rowSubtotal)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.End)
@@ -848,61 +740,32 @@ fun PurchaseFormSheet(initial: Purchase? = null, onDismiss: () -> Unit, onSaved:
         }
     }
     if (showDatePicker) {
-        // Sama seperti pemilih tanggal kadaluwarsa: normalisasi ke tengah
-        // malam UTC supaya tanggal tidak bergeser 1 hari.
         val datePickerState = rememberDatePickerState(initialSelectedDateMillis = utcMidnightMillis(date), selectableDates = NoFutureDates)
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { date = dayKeyID(Date(it)) }
-                    showDatePicker = false
-                }) { Text("OK") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text(tr("Batal", "Cancel")) }
+        AppDatePickerDialog(
+            state = datePickerState,
+            onDismiss = { showDatePicker = false },
+            onConfirm = {
+                datePickerState.selectedDateMillis?.let { date = dayKeyID(Date(it)) }
+                showDatePicker = false
             }
-        ) {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                DatePicker(state = datePickerState)
-            }
-        }
+        )
     }
     if (showDuePicker) {
-        // Pemilih tanggal jatuh tempo: pola yang sama seperti Tanggal Beli.
-        // "Hapus" mengosongkan tanggal (jatuh tempo memang boleh kosong).
-        // S10: initial null bila belum ada jatuh tempo — sebelumnya jatuh
-        // ke tanggal beli, jadi OK tanpa memilih menulis tanggal beli.
         val duePickerState = rememberDatePickerState(initialSelectedDateMillis = dueDate.takeIf { it.isNotBlank() }?.let { utcMidnightMillis(it) })
-        DatePickerDialog(
-            onDismissRequest = { showDuePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    duePickerState.selectedDateMillis?.let { dueDate = dayKeyID(Date(it)) }
-                    showDuePicker = false
-                }) { Text("OK") }
+        AppDatePickerDialog(
+            state = duePickerState,
+            onDismiss = { showDuePicker = false },
+            onConfirm = {
+                duePickerState.selectedDateMillis?.let { dueDate = dayKeyID(Date(it)) }
+                showDuePicker = false
             },
-            dismissButton = {
-                Row {
-                    TextButton(onClick = { dueDate = ""; showDuePicker = false }) { Text(tr("Hapus", "Clear")) }
-                    TextButton(onClick = { showDuePicker = false }) { Text(tr("Batal", "Cancel")) }
-                }
-            }
-        ) {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                DatePicker(state = duePickerState)
-            }
-        }
+            onClear = { dueDate = ""; showDuePicker = false }
+        )
     }
-    // Pemilih satuan untuk baris yang diketuk — daftar UNITS yang sama
-    // persis dengan formulir Stok (keputusan Achmad 2026-10-29: satuan PBF
-    // disamakan dengan Stok; sebelumnya sempat hanya Botol/Box).
     unitPickerRow?.let { target ->
         val options = if (target.unit in UNITS) UNITS else listOf(target.unit) + UNITS
         OptionPickerSheet(title = tr("Satuan", "Unit"), options = options, selected = target.unit, onSelect = { target.unit = it; unitPickerRow = null }, onDismiss = { unitPickerRow = null })
     }
-    // Pemilih pemasok (G5): daftar nama + kontak dari Daftar Pemasok;
-    // baris bawahnya membuka formulir tambah pemasok baru di tempat.
     if (showSupplierPicker) {
         AlertDialog(
             onDismissRequest = { showSupplierPicker = false },
@@ -955,8 +818,6 @@ fun PurchaseFormSheet(initial: Purchase? = null, onDismiss: () -> Unit, onSaved:
             dismissButton = { TextButton(onClick = { showSupplierPicker = false }) { Text(tr("Batal", "Cancel")) } }
         )
     }
-    // Formulir tambah pemasok baru dari dalam pemilih (G5): begitu
-    // tersimpan, namanya langsung terpilih di formulir pembelian ini.
     if (showAddSupplier) {
         AlertDialog(
             onDismissRequest = { showAddSupplier = false },

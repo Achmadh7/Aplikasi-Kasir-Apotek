@@ -96,9 +96,10 @@ function readAuthorityCache(): AuthorityConfig | null {
     const parsed = JSON.parse(raw);
     const emails = normalizeEmailList(parsed?.emails);
     if (emails.length === 0) return null;
+    // Fail-closed offline: never grant Owner privilege from localStorage.
     return {
       emails,
-      ownerEmails: resolveOwnerEmails(emails, parsed?.ownerEmails),
+      ownerEmails: [],
     };
   } catch {
     return null;
@@ -107,7 +108,7 @@ function readAuthorityCache(): AuthorityConfig | null {
 
 function writeAuthorityCache(cfg: AuthorityConfig) {
   try {
-    localStorage.setItem(AUTHORITY_CACHE_KEY, JSON.stringify(cfg));
+    localStorage.setItem(AUTHORITY_CACHE_KEY, JSON.stringify({ emails: cfg.emails }));
   } catch {
     // ignore storage quota errors
   }
@@ -150,7 +151,7 @@ export async function fetchAuthorityConfig(seedIfEmpty = false): Promise<Authori
           updatedAt: Date.now(),
         },
         { merge: true }
-      ).catch(() => {});
+      );
       writeAuthorityCache(defCfg);
       return defCfg;
     }
@@ -358,7 +359,7 @@ export async function logoutFirebase(): Promise<void> {
 export { onAuthStateChanged };
 export type { User };
 
-// ---- SyncLogic.kt Mappers (Entity <-> Firestore Document Map) ----
+// Firestore document mappers matching SyncLogic.kt
 const clampInt = (v: unknown): number => {
   const n = typeof v === 'number' ? Math.trunc(v) : Number(v) || 0;
   return Math.max(0, Math.min(2147483647, n));

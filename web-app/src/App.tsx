@@ -2,35 +2,37 @@ import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'rea
 import { StoreProvider, useStore } from './store';
 import { loginWithGoogle } from './firebase';
 import { daysUntilExpiry, formatAuthError, AuthErrorInfo } from './types';
-import { FeedbackProvider, useFeedback } from './components/Feedback';
+import { FeedbackProvider, useFeedback, useEscapeLayer } from './components/Feedback';
 import { AppBootSkeleton, PageSkeleton } from './components/Skeleton';
 
 const BerandaScreen = lazy(() =>
-  import('./components/ScreensPart1').then((m) => ({ default: m.BerandaScreen }))
+  import('./components/BerandaScreen').then((m) => ({ default: m.BerandaScreen }))
 );
 const StokScreen = lazy(() =>
-  import('./components/ScreensPart1').then((m) => ({ default: m.StokScreen }))
+  import('./components/StokScreen').then((m) => ({ default: m.StokScreen }))
 );
 const KasirScreen = lazy(() =>
-  import('./components/ScreensPart1').then((m) => ({ default: m.KasirScreen }))
+  import('./components/KasirScreen').then((m) => ({ default: m.KasirScreen }))
 );
 const KeuanganScreen = lazy(() =>
-  import('./components/ScreensPart2').then((m) => ({ default: m.KeuanganScreen }))
+  import('./components/KeuanganScreen').then((m) => ({ default: m.KeuanganScreen }))
 );
 const LabaScreen = lazy(() =>
-  import('./components/ScreensPart2').then((m) => ({ default: m.LabaScreen }))
+  import('./components/LabaScreen').then((m) => ({ default: m.LabaScreen }))
 );
 const PbfScreen = lazy(() =>
-  import('./components/ScreensPart2').then((m) => ({ default: m.PbfScreen }))
+  import('./components/PbfScreen').then((m) => ({ default: m.PbfScreen }))
 );
 const PengingatScreen = lazy(() =>
-  import('./components/ScreensPart2').then((m) => ({ default: m.PengingatScreen }))
+  import('./components/PengingatScreen').then((m) => ({ default: m.PengingatScreen }))
 );
 const RiwayatScreen = lazy(() =>
-  import('./components/ScreensPart2').then((m) => ({ default: m.RiwayatScreen }))
+  import('./components/RiwayatScreen').then((m) => ({ default: m.RiwayatScreen }))
 );
 const BackupAndTutupBukuScreen = lazy(() =>
-  import('./components/ScreensPart2').then((m) => ({ default: m.BackupAndTutupBukuScreen }))
+  import('./components/BackupAndTutupBukuScreen').then((m) => ({
+    default: m.BackupAndTutupBukuScreen,
+  }))
 );
 const AuthorityScreen = lazy(() =>
   import('./components/AuthorityScreen').then((m) => ({ default: m.AuthorityScreen }))
@@ -263,14 +265,8 @@ const MainLayout: React.FC = () => {
     }
   };
 
-  useEffect(() => {
-    if (!mobileMenuOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMobileMenuOpen(false);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mobileMenuOpen]);
+  useEscapeLayer(mobileMenuOpen, () => setMobileMenuOpen(false));
+  useEscapeLayer(accountMenuOpen, () => setAccountMenuOpen(false));
 
   useEffect(() => {
     if (!accountMenuOpen) return;
@@ -279,14 +275,9 @@ const MainLayout: React.FC = () => {
         setAccountMenuOpen(false);
       }
     };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setAccountMenuOpen(false);
-    };
     document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
     };
   }, [accountMenuOpen]);
 
@@ -411,7 +402,6 @@ const MainLayout: React.FC = () => {
 
     return (
       <main className="min-h-[100dvh] flex flex-col lg:grid lg:grid-cols-12 bg-[#F6F4EF]">
-        {/* Left Forest Identity Column (42% on desktop) */}
         <section
           aria-label="Identitas Apotek Lestari"
           className="lg:col-span-5 bg-[#142E27] text-white px-5 py-6 sm:px-8 lg:px-10 lg:py-12 flex flex-col justify-between gap-6 border-b lg:border-b-0 lg:border-r border-[#244C41]"
@@ -457,7 +447,6 @@ const MainLayout: React.FC = () => {
           </p>
         </section>
 
-        {/* Right Warm Paper Login Focal Area (58% on desktop) */}
         <section
           aria-labelledby="login-heading"
           className="flex-1 lg:col-span-7 bg-[#F6F4EF] flex items-center justify-center px-4 py-8 sm:p-10"
@@ -560,7 +549,6 @@ const MainLayout: React.FC = () => {
         onTouchEnd={handleTouchEnd}
         onTouchCancel={handleTouchCancel}
       >
-        {/* Compact Sticky Mobile & Tablet Top Bar */}
         <header className="no-print xl:hidden sticky top-0 z-30 bg-[#142E27] text-white px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] flex items-center justify-between border-b border-[#244C41]">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
@@ -596,7 +584,6 @@ const MainLayout: React.FC = () => {
           </div>
         </header>
 
-        {/* Mobile & Tablet Bun Drawer Backdrop */}
         <div
           aria-hidden="true"
           onClick={() => setMobileMenuOpen(false)}
@@ -605,7 +592,6 @@ const MainLayout: React.FC = () => {
           }`}
         />
 
-        {/* Floating Rounded Sidebar (Desktop >=1280px) + Animated Left Drawer (Mobile & Tablet) */}
         <aside
           aria-label="Navigasi Utama"
           className={`no-print fixed top-3 bottom-3 left-3 z-50 w-72 rounded-[26px] xl:sticky xl:top-3 xl:h-[calc(100dvh-1.5rem)] xl:w-64 bg-[#142E27] text-[#E7EFEA] flex flex-col justify-between p-4 shrink-0 border border-[#244C41] shadow-2xl xl:shadow-[0_14px_30px_rgba(20,46,39,0.22)] transform transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-y-auto ${
@@ -615,7 +601,6 @@ const MainLayout: React.FC = () => {
           }`}
         >
           <div>
-            {/* Brand Identity */}
             <div className="flex items-center justify-between pb-4 mb-4 border-b border-[#244C41]">
               <div className="flex items-center gap-3">
                 <img
@@ -646,7 +631,6 @@ const MainLayout: React.FC = () => {
               </div>
             </div>
 
-            {/* Navigation Menu (Grouped) */}
             <nav className="flex flex-col gap-3">
               {NAV_GROUPS.map((group) => {
                 const items = visibleNavItems.filter((item) => item.group === group);
@@ -690,7 +674,6 @@ const MainLayout: React.FC = () => {
           </div>
         </aside>
 
-        {/* Main Content Area */}
         <main className="flex-1 min-w-0 p-3.5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] xl:py-3 xl:px-4 max-w-7xl w-full mx-auto">
           <div className="no-print hidden xl:flex items-center justify-end mb-3">
             {renderAccountPill(false)}

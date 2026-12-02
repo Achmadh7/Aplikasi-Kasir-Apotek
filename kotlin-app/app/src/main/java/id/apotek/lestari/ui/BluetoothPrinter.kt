@@ -16,6 +16,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
 import java.io.IOException
 import java.text.Normalizer
 import java.util.UUID
@@ -23,20 +24,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
-// ---------- Cetak struk ke printer thermal Bluetooth (ESC/POS) ----------
-// Printer thermal (58mm, yang umum dipakai kasir kecil) menerima perintah
-// ESC/POS lewat Bluetooth SPP. Alurnya:
-//   1. Pasangkan printer di Pengaturan Bluetooth HP dulu (sekali saja).
-//   2. Di aplikasi, pilih printer itu dari daftar perangkat yang sudah
-//      terpasang — pilihannya disimpan, jadi berikutnya langsung cetak.
-//   3. Struk dibangun sebagai teks ESC/POS dari data Sale (bukan bitmap),
-//      supaya muat di kertas 58mm dan tercetak cepat.
-//
-// Yang TIDAK dipakai: pemindaian (scan) perangkat baru — hanya perangkat yang
-// sudah terpasang (bonded) yang ditampilkan, jadi tidak butuh izin lokasi
-// maupun BLUETOOTH_SCAN. Di Android 12+ tetap butuh izin BLUETOOTH_CONNECT
-// (runtime) untuk terhubung; di bawah itu cukup izin BLUETOOTH/BLUETOOTH_ADMIN
-// di manifest.
+// Cetak struk ESC/POS 58mm lewat Bluetooth SPP; hanya memakai perangkat bonded agar tidak perlu izin lokasi/SCAN.
 
 /** Printer Bluetooth yang sudah terpasang (bonded). */
 data class BtPrinter(val name: String, val address: String)
@@ -51,7 +39,6 @@ private const val PREFS_NAME = "bt_printer"
 private const val KEY_PRINTER_NAME = "name"
 private const val KEY_PRINTER_ADDRESS = "address"
 
-// ---- Perintah ESC/POS ----
 private val ESC_INIT = byteArrayOf(0x1B, 0x40) // reset printer
 private val ALIGN_LEFT = byteArrayOf(0x1B, 0x61, 0x00)
 private val ALIGN_CENTER = byteArrayOf(0x1B, 0x61, 0x01)
@@ -69,23 +56,14 @@ private fun center(text: String): String {
     return " ".repeat(pad) + t
 }
 
-/**
- * Ratakan teks ke tengah untuk huruf lebar ganda (DOUBLE_ON): tiap karakter
- * menempati 2 kolom, jadi padding dihitung dari lebar efektif (×2).
- * Tanpa ini "APOTEK LESTARI" (14 karakter) jadi 14×2 + 9 = 37 kolom dan
- * ter-wrap ke baris kedua di kertas 58mm.
- */
+/** Ratakan tengah untuk mode lebar ganda (DOUBLE_ON), menghitung lebar efektif 2 kolom per karakter. */
 private fun centerDouble(text: String): String {
     val t = text.take(LINE_WIDTH / 2)
     val pad = ((LINE_WIDTH - t.length * 2) / 2).coerceAtLeast(0)
     return " ".repeat(pad) + t
 }
 
-/**
- * Teks kiri + teks kanan dalam satu baris 32 karakter.
- * Kanan (nominal uang) TIDAK PERNAH dipotong; kiri yang mengalah bila
- * kepanjangan — supaya digit uang di struk tidak hilang.
- */
+/** Gabungkan teks kiri dan kanan dalam 32 kolom; sisi kiri dipotong bila melebihi lebar kertas agar nominal tetap utuh. */
 private fun leftRight(left: String, right: String): String {
     val r = right.take(LINE_WIDTH)
     val maxLeft = (LINE_WIDTH - r.length - 1).coerceAtLeast(0)
@@ -94,11 +72,7 @@ private fun leftRight(left: String, right: String): String {
     return l + " ".repeat(spaces) + r
 }
 
-/**
- * Teks jadi byte ASCII untuk ESC/POS. Huruf beraksen dinormalisasi ke
- * padanannya (é→e, ñ→n, ü→u) supaya tetap terbaca; karakter lain yang
- * tak terwakili jadi '?'.
- */
+/** Konversi teks menjadi byte ASCII ESC/POS dengan normalisasi aksen dasar. */
 private fun String.toAscii(): ByteArray {
     val decomposed = Normalizer.normalize(this, Normalizer.Form.NFD)
     val stripped = decomposed.replace(Regex("\\p{InCombiningDiacriticalMarks}+"), "")
@@ -106,11 +80,7 @@ private fun String.toAscii(): ByteArray {
     return safe.toByteArray(Charsets.US_ASCII)
 }
 
-/**
- * Bangun isi struk sebagai byte ESC/POS dari data penjualan.
- * Isinya sama dengan kartu invoice di layar: nama apotek, no. invoice,
- * tanggal, metode bayar, rincian obat, total, dibayar/kembalian (Tunai).
- */
+/** Susun byte struk ESC/POS dari objek Sale. */
 fun buildReceiptBytes(sale: Sale): ByteArray {
     val out = ByteArrayOutputStream()
     fun raw(bytes: ByteArray) {
@@ -172,7 +142,6 @@ fun buildReceiptBytes(sale: Sale): ByteArray {
     return out.toByteArray()
 }
 
-// ---- Izin & status Bluetooth ----
 
 /** True kalau aplikasi boleh terhubung ke perangkat Bluetooth. Di Android 12+ butuh izin runtime BLUETOOTH_CONNECT; di bawah itu selalu true. */
 fun hasBluetoothPermission(context: Context): Boolean {
@@ -189,20 +158,10 @@ fun isBluetoothEnabled(context: Context): Boolean {
     return manager?.adapter?.isEnabled == true
 }
 
-// ---- Daftar & pilihan printer tersimpan ----
 
-/**
- * True kalau perangkat jelas-jelas BUKAN printer (audio, komputer, HP) —
- * disaring dari daftar supaya picker tidak penuh headphone/speaker.
- * Perangkat yang tidak dikenali tetap ditampilkan (lebih aman ketimbang
- * menyembunyikan printer yang namanya tidak biasa).
- */
+/** Filter perangkat non-printer (audio, komputer, ponsel); perangkat tak dikenal tetap ditampilkan. */
 private fun isClearlyNotPrinter(device: BluetoothDevice): Boolean {
-    // bluetoothClass dan name butuh izin BLUETOOTH_CONNECT di Android
-    // 12+. SecurityException ditangkap secara eksplisit (pola yang sama
-    // seperti getPairedPrinters di bawah) karena lint tidak mengakui
-    // runCatching sebagai penanganan izin; tanpa izin, perangkat
-    // dianggap tidak dikenal dan tetap ditampilkan.
+    // Tangkap SecurityException secara eksplisit (bukan runCatching) agar lolos pemeriksaan lint izin Android 12+.
     val major = try {
         device.bluetoothClass?.majorDeviceClass
     } catch (_: SecurityException) {
@@ -243,11 +202,7 @@ fun savePrinter(context: Context, printer: BtPrinter) {
         .apply()
 }
 
-/**
- * Printer yang tersimpan, atau null kalau belum pernah memilih — atau kalau
- * printer itu sudah tidak terpasang lagi (unpaired), supaya aplikasi tidak
- * mencoba mencetak ke perangkat yang sudah tidak ada.
- */
+/** Kembalikan printer tersimpan, atau null jika belum dipilih / sudah unpaired. */
 fun loadSavedPrinter(context: Context): BtPrinter? {
     val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     val address = prefs.getString(KEY_PRINTER_ADDRESS, null) ?: return null
@@ -269,7 +224,6 @@ fun clearSavedPrinter(context: Context) {
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().clear().apply()
 }
 
-// ---- Cetak ----
 
 /** Batas waktu connect ke printer (connect() Bluetooth tanpa timeout bisa blokir ±12 detik bila printer mati). */
 private const val CONNECT_TIMEOUT_MS = 10_000L
@@ -278,12 +232,26 @@ private const val WRITE_TIMEOUT_MS = 10_000L
 /** Mutex cetak: hanya satu pencetakan dalam satu waktu supaya dua struk tidak interleave bila tombol Cetak diketuk 2×. */
 private val printMutex = Mutex()
 
-/**
- * Kirim byte struk ke printer lewat Bluetooth SPP.
- * Dijalankan di Dispatchers.IO (jangan di main thread — connect bisa blokir).
- * Gagal kalau: Bluetooth mati, izin belum diberikan, printer tidak terjangkau /
- * mati, atau alamatnya tidak valid.
- */
+/** Jalankan blok I/O soket berbatas waktu dan tunggu thread berhenti setelah soket ditutup sebelum mutex dilepas. */
+private fun awaitSocketIo(timeoutMs: Long, timeoutMsg: String, socket: Closeable, block: () -> Unit) {
+    val executor = Executors.newSingleThreadExecutor()
+    try {
+        val future = executor.submit { block() }
+        try {
+            future.get(timeoutMs, TimeUnit.MILLISECONDS)
+        } catch (_: TimeoutException) {
+            runCatching { socket.close() }
+            throw IOException(timeoutMsg)
+        } catch (e: java.util.concurrent.ExecutionException) {
+            throw e.cause ?: e
+        }
+    } finally {
+        executor.shutdownNow()
+        runCatching { executor.awaitTermination(1500, TimeUnit.MILLISECONDS) }
+    }
+}
+
+/** Kirim byte struk lewat Bluetooth SPP di Dispatchers.IO karena socket connect bersifat memblokir. */
 suspend fun printReceiptToPrinter(context: Context, address: String, bytes: ByteArray): Result<Unit> =
     printMutex.withLock {
         withContext(Dispatchers.IO) {
@@ -294,43 +262,21 @@ suspend fun printReceiptToPrinter(context: Context, address: String, bytes: Byte
                 val device = adapter.getRemoteDevice(address)
                 val socket = device.createRfcommSocketToServiceRecord(SPP_UUID)
                 try {
-                    // connect() memblokir tanpa timeout; jalankan di thread
-                    // sendiri dan tutup socket bila melewati batas supaya
-                    // tidak menggantung ±12 detik.
-                    val connectExecutor = Executors.newSingleThreadExecutor()
-                    try {
-                        val future = connectExecutor.submit { socket.connect() }
-                        try {
-                            future.get(CONNECT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-                        } catch (_: TimeoutException) {
-                            runCatching { socket.close() }
-                            return@withContext Result.failure(IOException("Printer tidak merespons (timeout ${CONNECT_TIMEOUT_MS / 1000} dtk), pastikan printer menyala dan dalam jangkauan"))
-                        } catch (e: java.util.concurrent.ExecutionException) {
-                            throw e.cause ?: e
-                        }
-                    } finally {
-                        connectExecutor.shutdownNow()
-                    }
-                    // R25 (audit 2026-11-18): tulis juga diberi timeout
-                    // seperti connect() — tanpa ini, printer yang macet di
-                    // tengah tulis menahan printMutex selamanya.
-                    val writeExecutor = Executors.newSingleThreadExecutor()
-                    try {
-                        val writeFuture = writeExecutor.submit {
-                            val out = socket.outputStream
-                            out.write(bytes)
-                            out.flush()
-                        }
-                        try {
-                            writeFuture.get(WRITE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
-                        } catch (_: TimeoutException) {
-                            runCatching { socket.close() }
-                            return@withContext Result.failure(IOException("Printer tidak merespons saat mencetak (timeout ${WRITE_TIMEOUT_MS / 1000} dtk), pastikan printer menyala dan dalam jangkauan"))
-                        } catch (e: java.util.concurrent.ExecutionException) {
-                            throw e.cause ?: e
-                        }
-                    } finally {
-                        writeExecutor.shutdownNow()
+                    // connect() memblokir tanpa timeout; tutup socket lalu tunggu thread selesai
+                    // sebelum melepas printMutex agar pemanggilan berikutnya tidak bertabrakan.
+                    awaitSocketIo(
+                        CONNECT_TIMEOUT_MS,
+                        "Printer tidak merespons (timeout ${CONNECT_TIMEOUT_MS / 1000} dtk), pastikan printer menyala dan dalam jangkauan",
+                        socket
+                    ) { socket.connect() }
+                    awaitSocketIo(
+                        WRITE_TIMEOUT_MS,
+                        "Printer tidak merespons saat mencetak (timeout ${WRITE_TIMEOUT_MS / 1000} dtk), pastikan printer menyala dan dalam jangkauan",
+                        socket
+                    ) {
+                        val out = socket.outputStream
+                        out.write(bytes)
+                        out.flush()
                     }
                 } finally {
                     runCatching { socket.close() }

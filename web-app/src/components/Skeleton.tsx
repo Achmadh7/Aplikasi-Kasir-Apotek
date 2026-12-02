@@ -18,7 +18,6 @@ export const PageSkeleton: React.FC<{ tab?: string }> = ({ tab = 'beranda' }) =>
       aria-busy="true"
       aria-label="Memuat halaman..."
     >
-      {/* Header row */}
       {tab !== 'beranda' && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-2">
@@ -120,7 +119,6 @@ export const AppBootSkeleton: React.FC = () => (
     aria-busy="true"
     aria-label="Memuat aplikasi..."
   >
-    {/* Mobile & Tablet Top Bar Skeleton */}
     <header className="xl:hidden sticky top-0 z-30 bg-[#142E27] px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] flex items-center justify-between border-b border-[#244C41]">
       <div className="flex items-center gap-2.5">
         <div className="skeleton-shimmer-dark h-8 w-16 rounded-full" />
@@ -133,7 +131,6 @@ export const AppBootSkeleton: React.FC = () => (
       <div className="skeleton-shimmer-dark h-8 w-24 rounded-full" />
     </header>
 
-    {/* Desktop Floating Bun Sidebar Skeleton */}
     <aside className="hidden xl:flex xl:sticky xl:top-3 xl:h-[calc(100dvh-1.5rem)] xl:w-64 rounded-[26px] bg-[#142E27] border border-[#244C41] p-4 flex-col shrink-0 shadow-[0_14px_30px_rgba(20,46,39,0.22)]">
       <div className="flex items-center gap-3 pb-4 mb-4 border-b border-[#244C41]">
         <div className="skeleton-shimmer-dark w-10 h-10 rounded-full shrink-0" />
@@ -149,7 +146,6 @@ export const AppBootSkeleton: React.FC = () => (
       </div>
     </aside>
 
-    {/* Main Content Skeleton */}
     <main className="flex-1 min-w-0 p-3.5 sm:p-6 xl:py-3 xl:px-4 max-w-7xl w-full mx-auto">
       <div className="hidden xl:flex items-center justify-end mb-3">
         <Bone className="h-9 w-36 rounded-full" />

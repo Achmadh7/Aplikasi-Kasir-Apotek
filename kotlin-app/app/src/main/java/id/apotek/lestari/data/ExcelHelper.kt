@@ -24,22 +24,8 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * Import / Export / Template Excel (.xlsx) untuk Stok Obat.
- * Formatnya sama dengan template web app (Aplikasi Apotik Lestari), jadi satu
- * file bisa dipakai di keduanya.
- *
- * Kolom: Nama Obat | Kategori | Satuan | Harga Jual |
- * Harga Jual Grosir | Harga Beli | Stok | Tanggal Kadaluarsa (YYYY-MM-DD)
- * (Harga Beli kembali 2026-11-15 untuk HPP; sejak 2026-11-15 posisinya
- * di samping Harga Jual Grosir. Export menambah kolom Barcode paling
- * ujung — R6, audit 2026-11-15. File lama tanpa kolom Harga Beli tetap
- * bisa diimpor — Harga Beli dibaca 0.)
- * Format (X1+X2+X3, 2026-11-14): lebar kolom diperbaiki (Kadaluarsa 18,
- * bukan 8), baris judul dibekukan + filter otomatis, Kategori & Satuan
- * punya dropdown validasi, angka tampil dengan pemisah ribuan (12.000)
- * dan Kadaluarsa ditulis sebagai tanggal Excel asli (bukan teks).
- * Import tetap membaca dari nama header (urutan bebas) dan menerima file
- * lama apa adanya.
+ * Import, ekspor, dan template .xlsx Stok Obat yang kompatibel dengan web app.
+ * Import membaca kolom dari nama header sehingga file lama tanpa Harga Beli tetap diterima.
  */
 object ExcelHelper {
     const val MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -62,8 +48,7 @@ object ExcelHelper {
         "Harga Jual", "Harga Jual Grosir", "Harga Beli", "Stok", "Tanggal Kadaluarsa"
     )
 
-    // Daftar kanonis — SAMA dengan CATEGORIES/UNITS di Screens.kt (dipakai
-    // dropdown validasi X2 dan teks Petunjuk, supaya ketiganya tidak melenceng).
+    // Harus selaras dengan CATEGORIES/UNITS di Screens.kt untuk dropdown validasi dan petunjuk.
     val KATEGORI_LIST = arrayOf(
         "Umum", "Obat Bebas", "Obat Bebas Terbatas", "Obat Keras", "Antibiotik",
         "Vitamin", "Pereda Nyeri", "Obat Batuk & Flu", "Pencernaan", "Kulit",
@@ -117,10 +102,7 @@ object ExcelHelper {
         return wbBytes(wb)
     }
 
-    /** Export seluruh stok saat ini ke .xlsx (satu sheet, tanpa Petunjuk).
-     *  R6 (audit 2026-11-15): kolom "Barcode" ditambahkan paling ujung.
-     *  "Harga Beli" (HPP, 2026-11-15) di samping Harga Jual Grosir
-     *  (indeks 5); tanggal kadaluarsa di indeks 7. */
+    /** Ekspor seluruh stok saat ini ke .xlsx satu sheet (termasuk kolom Harga Beli dan Barcode). */
     fun exportBytes(medicines: List<Medicine>): ByteArray {
         val wb = XSSFWorkbook()
         val rows = medicines.map { m ->
@@ -135,14 +117,7 @@ object ExcelHelper {
         return wbBytes(wb)
     }
 
-    /** Rekap penjualan (J5) ke .xlsx: sheet "Rekap Harian" (satu baris per
-     *  hari berisi penjualan + HPP + Laba Kotor + baris TOTAL) dan sheet
-     *  "Per Obat" (satu baris per obat + TOTAL). Laba Kotor = Total Penjualan
-     *  - HPP. Format mengikuti template Stok (X1+X2+X3): judul dibekukan +
-     *  filter otomatis, angka #,##0, tanggal sel Excel asli. Gaya EX2 Steel
-     *  Biru (2026-11-17, pilihan Achmad): header biru baja + teks putih,
-     *  baris selang-seling abu muda, TOTAL biru muda + teks navy + garis
-     *  atas, judul navy, cetak landscape + judul diulang tiap halaman. */
+    /** Ekspor rekap penjualan .xlsx dua sheet ("Rekap Harian" dan "Per Obat") beserta total HPP/Laba Kotor. */
     fun rekapPenjualanBytes(rekap: RekapPenjualan, judulPeriode: String): ByteArray {
         val wb = XSSFWorkbook()
         buildRekapSheet(
@@ -159,19 +134,13 @@ object ExcelHelper {
             intArrayOf(32, 20, 14, 22, 22, 22),
             rekap.byMedicine.map { listOf<Any>(it.name, it.category, it.qty, it.revenue, it.hpp, it.revenue - it.hpp) },
             dateCol = -1,
-            // S8: TOTAL per obat diambil dari total rekap (Long+jepit),
-            // bukan jumlah baris — supaya selalu cocok dengan TOTAL
-            // sheet Rekap Harian.
+            // Pakai total rekap agregat agar selalu sinkron dengan total sheet Rekap Harian.
             totalRow = listOf<Any>("TOTAL", "", rekap.byMedicine.sumOf { it.qty }, rekap.totalRevenue, rekap.totalHpp, rekap.totalRevenue - rekap.totalHpp)
         )
         return wbBytes(wb)
     }
 
-    /** Satu sheet rekap: baris 0 judul (digabung), baris 1 header, lalu data
-     *  dan baris TOTAL di akhir. Kolom tanggal ditulis sebagai sel
-     *  tanggal Excel asli (seperti X3), bukan teks. Gaya EX2 Steel Biru:
-     *  header biru baja + teks putih, baris data selang-seling abu muda,
-     *  TOTAL biru muda + teks navy + garis atas tebal, judul navy. */
+    /** Bangun satu sheet rekap berformat tanggal Excel asli dengan header berulang dan baris total. */
     private fun buildRekapSheet(
         wb: XSSFWorkbook,
         sheetName: String,
@@ -183,14 +152,7 @@ object ExcelHelper {
         totalRow: List<Any>
     ) {
         val sheet = wb.createSheet(sheetName)
-        // EX2 (2026-11-17, pilihan Achmad): gaya "Steel Biru" — judul navy,
-        // header biru baja + teks putih, baris selang-seling abu muda, TOTAL
-        // biru muda + teks navy + garis atas. Warna custom WAJIB lewat
-        // setter eksplisit (setFillForegroundColor/setColor) — assignment
-        // properti mengikat overload Short dan gagal kompilasi.
-        // am215: java.awt.Color TIDAK ADA di Android (crash ekspor
-        // di HP) — bangun XSSFColor dari byte[] RGB saja, konstruktor
-        // ini terverifikasi ada di POI 5.5.1.
+        // Gunakan setter warna eksplisit + XSSFColor(byte[]) karena java.awt.Color tidak tersedia di Android.
         fun xwarna(r: Int, g: Int, b: Int) =
             XSSFColor(byteArrayOf(r.toByte(), g.toByte(), b.toByte()), null)
         val biruBaja = xwarna(46, 117, 182)
@@ -275,8 +237,6 @@ object ExcelHelper {
                                 cell.setCellValue(DateUtil.getExcelDate(parsed))
                                 cell.cellStyle = if (banded) dateStyleBand else dateStyle
                             } else {
-                                // R23 (audit 2026-11-18): label TOTAL juga
-                                // bergaya tebal seperti angka di baris sama.
                                 cell.setCellValue(sanitasiSelTeks(s))
                                 if (bold) cell.cellStyle = boldStyle
                             }
@@ -293,12 +253,8 @@ object ExcelHelper {
         writeRow(rows.size + 2, totalRow, true)
         widths.forEachIndexed { i, w -> sheet.setColumnWidth(i, w * 256) }
         sheet.createFreezePane(0, 2)
-        // R26 (audit 2026-11-18): filter hanya sampai baris data terakhir —
-        // baris TOTAL tidak ikut terfilter.
         sheet.setAutoFilter(CellRangeAddress(1, rows.size + 1, 0, headers.size - 1))
-        // EX2: setelan cetak — landscape, muat 1 halaman lebar, judul +
-        // header diulang di tiap halaman cetak. (XSSFPrintSetup memakai
-        // nama fitWidth/fitHeight — BUKAN fitToWidth/fitToHeight.)
+        // XSSFPrintSetup menggunakan fitWidth/fitHeight (bukan fitToWidth/fitToHeight).
         sheet.printSetup.orientation = PrintOrientation.LANDSCAPE
         sheet.setFitToPage(true)
         sheet.printSetup.fitWidth = 1
@@ -308,13 +264,7 @@ object ExcelHelper {
 
     data class ParsedImport(val items: List<MedicineArgs>, val skippedRows: List<Int>)
 
-    /**
-     * Baca file .xlsx hasil pilihan pengguna. Kolom dikenali dari baris header,
-     * jadi urutan kolom boleh beda. Baris tanpa Nama Obat dilewati (dicatat
-     * nomor barisnya); baris kosong seluruhnya diabaikan diam-diam.
-     * Baris dengan angka rusak atau tanggal kadaluarsa tidak valid juga
-     * dilewati dan dicatat.
-     */
+    /** Baca file .xlsx berdasarkan nama header; baris kosong diabaikan dan baris cacat dicatat ke skippedRows. */
     fun parseImport(bytes: ByteArray): ParsedImport {
         val items = mutableListOf<MedicineArgs>()
         val skipped = mutableListOf<Int>()
@@ -324,9 +274,7 @@ object ExcelHelper {
             val sheet = wb.getSheet(SHEET_STOK)
                 ?: wb.getSheet("Input Stok Obat")
                 ?: wb.getSheetAt(0)
-                // S7 (audit 2026-11-14): paksa locale Indonesia — DataFormatter
-                // default (locale HP/CI) bisa merender angka 12000 berformat
-                // #,##0 sebagai "12,000" yang lalu diparse jadi 12.
+                // Paksa locale Indonesia agar DataFormatter tidak memformat angka #,##0 sebagai "12,000".
                 val formatter = DataFormatter(Locale("id", "ID"))
                 fun normalizeHeader(raw: String): String =
                     raw.trim().removeSuffix("*").trim().lowercase()
@@ -347,7 +295,6 @@ object ExcelHelper {
                         break
                     }
                 }
-                // C11: file harus template Stok Obat — kolom "Nama Obat" wajib ada.
                 if (headerRowIdx < 0) {
                     throw IllegalArgumentException(
                         "File bukan template Stok Obat: kolom 'Nama Obat' tidak ditemukan"
@@ -380,16 +327,18 @@ object ExcelHelper {
                     if (name.equals("TOTAL", ignoreCase = true)) continue
                     val category = catCol?.let { textAt(row, it) }.orEmpty().ifBlank { "Umum" }
                     val unit = unitCol?.let { textAt(row, it) }.orEmpty().ifBlank { "Strip" }
-                    val sellText = sellCol?.let { textAt(row, it) }.orEmpty()
-                    val stockText = stockCol?.let { textAt(row, it) }.orEmpty()
-                    val sell = if (sellText.isBlank()) 0 else sellText.toIntOrNullStrict()
-                    val stock = if (stockText.isBlank()) 0 else stockText.toIntOrNullStrict()
-                    if (sell == null || stock == null) {
+                    fun parseOptionalInt(colIdx: Int?): Int? {
+                        val txt = colIdx?.let { textAt(row, it) }.orEmpty()
+                        return if (txt.isBlank()) 0 else txt.toIntOrNullStrict()
+                    }
+                    val sell = parseOptionalInt(sellCol)
+                    val stock = parseOptionalInt(stockCol)
+                    val grosir = parseOptionalInt(grosirCol)
+                    val beli = parseOptionalInt(beliCol)
+                    if (sell == null || stock == null || grosir == null || beli == null) {
                         skipped.add(row.rowNum + 1)
                         continue
                     }
-                    val grosir = grosirCol?.let { textAt(row, it).toIntOrNullStrict() } ?: 0
-                    val beli = beliCol?.let { textAt(row, it).toIntOrNullStrict() } ?: 0
                     val expiryRaw = expiryCol?.let { textAt(row, it) }.orEmpty()
                     val expiry = if (expiryRaw.isBlank() || expiryCol == null) {
                         null
@@ -410,8 +359,6 @@ object ExcelHelper {
         return ParsedImport(items, skipped)
     }
 
-    // R6: header + lebar kolom bisa ditimpa pemanggil (export menambah
-    // kolom Barcode di ujung); template memakai default 8 kolom.
     private fun buildStockSheet(
         wb: XSSFWorkbook,
         rows: List<Array<Any>>,
@@ -419,9 +366,7 @@ object ExcelHelper {
         widths: IntArray = intArrayOf(32, 20, 10, 14, 16, 14, 10, 18)
     ) {
         val sheet = wb.createSheet(SHEET_STOK)
-        // Header: tebal + warna hitam eksplisit + latar biru muda, supaya judul kolom
-        // jelas terlihat di semua penampil Excel (beberapa penampil menampilkan
-        // font tanpa warna sebagai teks tak terlihat di atas latar putih).
+        // Set warna teks header eksplisit agar tidak hilang di penampil Excel dengan tema gelap/terang.
         val headerStyle = wb.createCellStyle().apply {
             setFont(wb.createFont().apply {
                 bold = true
@@ -434,10 +379,7 @@ object ExcelHelper {
         headers.forEachIndexed { i, h ->
             header.createCell(i).apply { setCellValue(h); cellStyle = headerStyle }
         }
-        // X3: angka (Harga Jual, Grosir, Stok) tampil dengan pemisah ribuan
-        // (12.000) dan Kadaluarsa ditulis sebagai tanggal Excel asli — bukan
-        // teks — supaya bisa diurutkan/difilter di Excel. Parser sudah menerima
-        // sel tanggal Excel (readExpiry) dan angka berformat Indonesia.
+        // Tulis tanggal kadaluarsa sebagai serial Excel agar bisa diurutkan/difilter langsung.
         val numberStyle = wb.createCellStyle().apply {
             dataFormat = wb.createDataFormat().getFormat("#,##0")
         }
@@ -454,9 +396,6 @@ object ExcelHelper {
                     else -> {
                         val s = v.toString()
                         if (c == 7 && s.isNotBlank()) {
-                            // Kolom Kadaluarsa: tulis sebagai sel tanggal
-                            // (serial tanggal tanpa zona, R22) bila formatnya
-                            // tanggal valid.
                             val parsed = runCatching { LocalDate.parse(s, DateTimeFormatter.ISO_LOCAL_DATE) }.getOrNull()
                             if (parsed != null) {
                                 cell.setCellValue(DateUtil.getExcelDate(parsed))
@@ -467,16 +406,11 @@ object ExcelHelper {
                 }
             }
         }
-        // X1: lebar kolom diperbaiki — Kadaluarsa 8 -> 18 (tanggal "2027-12-31"
-        // terpotong di lebar lama), dan nilai ke-8 yang mati (kolom H kosong)
-        // dihapus. Header dibekukan + filter otomatis.
         widths.forEachIndexed { i, w ->
             sheet.setColumnWidth(i, w * 256)
         }
         sheet.createFreezePane(0, 1)
         sheet.setAutoFilter(CellRangeAddress(0, 0, 0, headers.size - 1))
-        // X2: dropdown Kategori & Satuan dari daftar kanonis — cegah salah
-        // ketik jadi kategori nyasar. Berlaku untuk baris data 2..1001.
         val validationHelper = sheet.dataValidationHelper
         fun addDropdown(col: Int, items: Array<String>) {
             val constraint = validationHelper.createExplicitListConstraint(items)
@@ -495,19 +429,12 @@ object ExcelHelper {
         wb.write(out)
         wb.close()
         val bytes = out.toByteArray()
-        // Jangan diam-diam menghasilkan file kosong — kalau POI tidak menulis
-        // apa-apa (mis. class POI terbuang R8), lempar supaya pesannya jelas.
+        // Gagal eksplisit jika output kosong (misalnya akibat kelas POI terhapus R8).
         require(bytes.isNotEmpty()) { "File Excel kosong (POI tidak menulis apa-apa)" }
         return bytes
     }
 
-    /**
-     * A7: parser angka Indonesia yang ketat. Terima pemisah ribuan `.` dan
-     * desimal `,` (mis. "12.000,50" -> 12000.50). Kembalikan null (bukan 0)
-     * bila: string kosong, ada huruf / karakter lain, negatif, atau hasilnya
-     * bukan bilangan bulat (mis. "12.5"). Pemanggil memperlakukan null
-     * sebagai "baris bermasalah" (masuk skippedRows).
-     */
+    /** Parser bilangan bulat Indonesia (pemisah ribuan '.'); kembalikan null jika tidak valid atau desimal. */
     private fun String.toIntOrNullStrict(): Int? {
         val s = replace(" ", "").trim()
         if (s.isEmpty()) return null
@@ -528,8 +455,6 @@ object ExcelHelper {
     private fun readExpiry(row: Row, colIdx: Int, formatter: DataFormatter): String? {
         val cell = row.getCell(colIdx) ?: return null
         if (cell.cellType == CellType.NUMERIC && DateUtil.isCellDateFormatted(cell)) {
-            // C7: pakai zona Asia/Jakarta (bukan default HP) supaya tanggal
-            // tidak geser 1 hari.
             return SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
                 timeZone = TimeZone.getTimeZone("Asia/Jakarta")
             }.format(cell.dateCellValue)
@@ -537,12 +462,7 @@ object ExcelHelper {
         return normalizeDate(formatter.formatCellValue(cell))
     }
 
-    /**
-     * C7: normalisasi tanggal dengan validasi KALENDER yang ketat
-     * (LocalDate STRICT — tolak "2027-13-45", "2027-02-30").
-     * Format yang diterima: "yyyy-MM-dd", "DD/MM/YYYY" (didahulukan, format
-     * Indonesia), "YYYY/MM/DD", "DD-MM-YYYY". Format lain -> null.
-     */
+    /** Normalisasi tanggal dengan validasi kalender ketat (DD/MM/YYYY didahulukan); kembalikan "yyyy-MM-dd" atau null. */
     private fun normalizeDate(raw: String): String? {
         val s = raw.trim()
         if (s.isEmpty()) return null

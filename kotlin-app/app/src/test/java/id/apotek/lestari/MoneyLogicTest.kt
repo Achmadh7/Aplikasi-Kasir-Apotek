@@ -19,6 +19,8 @@ import id.apotek.lestari.data.local.SaleEntity
 import id.apotek.lestari.data.local.SaleItemEntity
 import id.apotek.lestari.ui.screens.dueDaysLeft
 import id.apotek.lestari.ui.theme.dayKeyID
+import id.apotek.lestari.ui.theme.formatCompactIDR
+import id.apotek.lestari.ui.theme.opsiNominalTunaiKasir
 import id.apotek.lestari.ui.theme.parseISODate
 import org.apache.poi.ss.usermodel.CellType
 import org.apache.poi.ss.usermodel.DateUtil
@@ -709,5 +711,63 @@ class MoneyLogicTest {
         val hasil = agregatPenjualanPerMetode(sales, awal, akhir)
         assertEquals(5000L, hasil.totals["Tunai"])
         assertTrue(hasil.metodeTakDikenal.isEmpty())
+    }
+
+    @Test
+    fun opsiNominalTunaiKasir_saringNominalDiAtasIntMax() {
+        assertEquals(
+            listOf(12_000L, 50_000L, 100_000L, 150_000L),
+            opsiNominalTunaiKasir(12_000L)
+        )
+        assertEquals(
+            listOf(2_147_460_000L),
+            opsiNominalTunaiKasir(2_147_460_000L)
+        )
+        assertEquals("-2147,5jt", formatCompactIDR(Int.MIN_VALUE))
+    }
+
+    @Test
+    fun excel_corruptBuyOrWholesalePrice_skipsRowInsteadOfZero() {
+        val wb = XSSFWorkbook()
+        val sheet = wb.createSheet(ExcelHelper.SHEET_STOK)
+        val headers = listOf("Nama Obat", "Kategori", "Satuan", "Harga Jual", "Harga Jual Grosir", "Harga Beli", "Stok")
+        val headerRow = sheet.createRow(0)
+        headers.forEachIndexed { i, h -> headerRow.createCell(i).setCellValue(h) }
+        sheet.createRow(1).apply {
+            createCell(0).setCellValue("Obat Kosong Opsional")
+            createCell(1).setCellValue("Umum")
+            createCell(2).setCellValue("Strip")
+            createCell(3).setCellValue(5000.0)
+            createCell(4).setCellValue("")
+            createCell(5).setCellValue("")
+            createCell(6).setCellValue(10.0)
+        }
+        sheet.createRow(2).apply {
+            createCell(0).setCellValue("Obat Rusak Beli")
+            createCell(1).setCellValue("Umum")
+            createCell(2).setCellValue("Strip")
+            createCell(3).setCellValue(5000.0)
+            createCell(4).setCellValue(4500.0)
+            createCell(5).setCellValue("abc")
+            createCell(6).setCellValue(10.0)
+        }
+        sheet.createRow(3).apply {
+            createCell(0).setCellValue("Obat Rusak Grosir")
+            createCell(1).setCellValue("Umum")
+            createCell(2).setCellValue("Strip")
+            createCell(3).setCellValue(5000.0)
+            createCell(4).setCellValue("xyz")
+            createCell(5).setCellValue(3000.0)
+            createCell(6).setCellValue(10.0)
+        }
+        val out = ByteArrayOutputStream()
+        wb.write(out)
+        wb.close()
+        val parsed = ExcelHelper.parseImport(out.toByteArray())
+        assertEquals(1, parsed.items.size)
+        assertEquals("Obat Kosong Opsional", parsed.items[0].name)
+        assertEquals(0, parsed.items[0].buyPrice)
+        assertEquals(0, parsed.items[0].wholesalePrice)
+        assertEquals(listOf(3, 4), parsed.skippedRows)
     }
 }

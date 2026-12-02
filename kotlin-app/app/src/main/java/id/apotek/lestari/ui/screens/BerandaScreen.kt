@@ -51,38 +51,19 @@ import java.util.Date
 
 @Composable
 fun BerandaScreen(onGoStok: () -> Unit, onGoPengingat: () -> Unit, onGoLaba: () -> Unit, onGoRiwayat: () -> Unit, statusSync: StatusSync, onSyncTap: () -> Unit) {
-    val gelap = LocalIsDarkTheme.current
     var dashboard by remember { mutableStateOf<Dashboard?>(null) }
-    // Pesan kegagalan muat (S10): tanpa ini, kegagalan dashboard membuat
-    // LoadingIndicator berputar selamanya.
     var loadError by remember { mutableStateOf<String?>(null) }
     // Gagal muat daftar obat/pembelian — spanduk Pengingat tidak boleh
     // menyimpulkan "Semua stok aman" dari daftar yang tidak termuat.
     var reminderLoadFailed by remember { mutableStateOf(false) }
-    // R26 (audit 2026-11-15): daftar pengingat belum tiba — teks "semua
-    // aman" dikunci pada flag ini supaya tidak berkilas sebelum daftar
-    // pengingat selesai dimuat.
+    // Cegah tampilan status "semua aman" sebelum data pengingat selesai dimuat.
     var remindersLoaded by remember { mutableStateOf(false) }
-    // Periode panel ringkasan BR5 (pilihan Achmad 2026-11-04):
-    // 0 = Hari Ini, 1 = Bulan Ini.
-    // R10 (audit 2026-11-15): pilihan periode selamat dari rotasi.
     var summaryPeriod by rememberSaveable { mutableIntStateOf(0) }
     var outOfStockNames by remember { mutableStateOf<List<String>>(emptyList()) }
     var lowStockMeds by remember { mutableStateOf<List<Pair<String, Int>>>(emptyList()) }
     var expiringMeds by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var dueBills by remember { mutableStateOf<List<Purchase>>(emptyList()) }
-    // Muat ulang setiap kali layar kembali tampil (ON_RESUME) — pola yang
-    // sama seperti Laba/Obat Terlaris/Pengingat/Faktur PBF, supaya data
-    // selalu segar setelah ada perubahan dari menu lain.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var resumeKey by remember { mutableStateOf(0) }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) resumeKey++
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    var resumeKey by rememberResumeTrigger()
     LaunchedEffect(resumeKey) {
         remindersLoaded = false
         when (val r = repo.getDashboard()) {
@@ -92,30 +73,27 @@ fun BerandaScreen(onGoStok: () -> Unit, onGoPengingat: () -> Unit, onGoLaba: () 
             // Error); cabang ini hanya untuk memenuhi exhaustive 'when'.
             is ApiResult.Loading -> Unit
         }
-        // Kegagalan muat daftar pengingat dilacak terpisah (S10): tanpa
-        // ini, daftar kosong disimpulkan "Semua stok aman" padahal data
-        // tidak termuat.
+        // Lacak galat pengingat terpisah agar daftar kosong akibat gagal muat tidak dianggap aman.
         var gagalPengingat = false
         val meds = when (val r = repo.listMedicines()) {
             is ApiResult.Success -> r.data?.medicines.orEmpty()
             else -> { gagalPengingat = true; emptyList() }
         }
         outOfStockNames = meds.filter { it.stock <= 0 }.map { it.name }.sorted()
-        // Stok menipis = Rendah (1-9 pada skala status baru) — diurutkan dari
-        // yang paling sedikit supaya yang paling mendesak tampil duluan.
-        // Stok 0 tidak ikut di sini karena sudah tampil di bagian Habis.
+        // Urutkan stok rendah (1-9) dari terkecil; stok 0 dipisahkan ke daftar habis.
         lowStockMeds = meds.filter { it.stock in 1..9 }
             .sortedBy { it.stock }
             .map { it.name to it.stock }
         val in30Key = dayKeyID(Date(System.currentTimeMillis() + 30L * 24 * 60 * 60 * 1000))
         // Tanpa batas bawah: obat yang sudah kadaluarsa ikut tampil di sini
         // (konsisten dengan expiringCount di Dashboard).
-        expiringMeds = meds.filter { it.expiryDate != null && it.expiryDate <= in30Key }
+        expiringMeds = meds.filter {
+            val exp = it.expiryDate
+            !exp.isNullOrBlank() && exp <= in30Key
+        }
             .sortedBy { it.expiryDate }
-            .mapNotNull { med -> med.expiryDate?.let { exp -> med.name to exp } }
-        // Tagihan PBF: pembelian Kredit yang jatuh temponya <= 7 hari lagi
-        // atau sudah lewat (pilihan Achmad 2026-10-30, saran no. 1) —
-        // diurutkan dari jatuh tempo paling awal.
+            .mapNotNull { med -> med.expiryDate?.takeIf { it.isNotBlank() }?.let { exp -> med.name to exp } }
+        // Tagihan PBF kredit jatuh tempo <= 7 hari atau lewat, diurutkan terdekat.
         val purchases = when (val r = repo.listPurchases()) {
             is ApiResult.Success -> r.data?.purchases.orEmpty()
             else -> { gagalPengingat = true; emptyList() }
@@ -136,7 +114,7 @@ fun BerandaScreen(onGoStok: () -> Unit, onGoPengingat: () -> Unit, onGoLaba: () 
             val logo = rememberLogoBitmap()
             val monthMode = summaryPeriod == 1
             val d = dashboard
-            val diff = (d?.todayIn ?: 0) - (d?.yesterdayIn ?: 0)
+            val diff = (d?.todayIn?.toLong() ?: 0L) - (d?.yesterdayIn?.toLong() ?: 0L)
             val panelIn = if (monthMode) (d?.monthIn ?: 0) else (d?.todayIn ?: 0)
             val panelOut = if (monthMode) (d?.monthOut ?: 0) else (d?.todayOut ?: 0)
             val panelProfit = if (monthMode) (d?.monthProfit ?: 0) else (d?.todayProfit ?: 0)
@@ -278,7 +256,7 @@ fun BerandaScreen(onGoStok: () -> Unit, onGoPengingat: () -> Unit, onGoLaba: () 
                                         modifier = Modifier.size(12.dp)
                                     )
                                     Text(
-                                        if (diff == 0) tr("Sama vs kemarin", "Same vs yesterday")
+                                        if (diff == 0L) tr("Sama vs kemarin", "Same vs yesterday")
                                         else "${if (isUp) "+" else "-"}${formatIDR(kotlin.math.abs(diff))} ${tr("vs kemarin", "vs yesterday")}",
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Medium,
@@ -319,7 +297,8 @@ fun BerandaScreen(onGoStok: () -> Unit, onGoPengingat: () -> Unit, onGoLaba: () 
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-                                    val pos = panelProfit >= 0
+                                    val panelProfitLong = panelProfit.toLong()
+                                    val pos = panelProfitLong >= 0L
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Icon(
                                             if (pos) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
@@ -331,7 +310,7 @@ fun BerandaScreen(onGoStok: () -> Unit, onGoPengingat: () -> Unit, onGoLaba: () 
                                     }
                                     Spacer(Modifier.height(4.dp))
                                     Text(
-                                        (if (pos) "+" else "-") + formatIDR(kotlin.math.abs(panelProfit)),
+                                        (if (pos) "+" else "-") + formatIDR(kotlin.math.abs(panelProfitLong)),
                                         style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (pos) Color.White else ForestErrorSoft,
@@ -344,7 +323,6 @@ fun BerandaScreen(onGoStok: () -> Unit, onGoPengingat: () -> Unit, onGoLaba: () 
                     }
                 }
             }
-            DemoBanner()
         }
         dashboard?.let { d ->
             if (loadError != null) {
@@ -363,7 +341,6 @@ fun BerandaScreen(onGoStok: () -> Unit, onGoPengingat: () -> Unit, onGoLaba: () 
                 }
             }
             item {
-                // Compact 1-line Alert Strip (Mix Opsi 3 + Accent Opsi 1)
                 val shortParts = buildList {
                     if (outOfStockNames.isNotEmpty()) add(tr("${outOfStockNames.size} Habis", "${outOfStockNames.size} Out"))
                     if (lowStockMeds.isNotEmpty()) add(tr("${lowStockMeds.size} Menipis", "${lowStockMeds.size} Low"))
@@ -521,14 +498,9 @@ fun BerandaScreen(onGoStok: () -> Unit, onGoPengingat: () -> Unit, onGoLaba: () 
         } ?: item {
             val err = loadError
             if (err != null) {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(tr("Gagal memuat Beranda.", "Failed to load Home."), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.height(SpaceS))
-                    Text(err, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(SpaceS))
-                    Button(onClick = { loadError = null; resumeKey++ }) {
-                        Text(tr("Coba lagi", "Try again"))
-                    }
+                LoadErrorContent(tr("Gagal memuat Beranda.", "Failed to load Home."), err, boldTitle = false) {
+                    loadError = null
+                    resumeKey++
                 }
             } else {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LoadingIndicator() }

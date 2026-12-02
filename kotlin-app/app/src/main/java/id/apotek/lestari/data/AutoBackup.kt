@@ -20,16 +20,8 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /**
- * Backup otomatis terjadwal (G6, pilihan Achmad 2026-11-12): salinan JSON
- * yang sama seperti backup manual, ditulis berkala oleh WorkManager ke
- * folder yang dipilih pengguna lewat SAF (izin baca+tulis disimpan
- * permanen, jadi worker bisa menulis tanpa aplikasi dibuka).
- *
- * Semua pengaturan tinggal di apotek_prefs (bukan database), jadi tidak
- * ada migrasi skema. Berjalan tanpa akun dan tanpa jaringan; sukses
- * senyap seperti auto-sync — penanda terakhirnya tampil di layar Backup.
- * File diberi nama tanggal dan dibiarkan menumpuk di folder pilihan;
- * pengguna menghapus file lama langsung dari folder bila perlu.
+ * Backup otomatis JSON ke folder SAF lewat WorkManager menggunakan konfigurasi
+ * di apotek_prefs; berjalan lokal tanpa memerlukan akun atau koneksi internet.
  */
 
 const val PREF_AUTO_BACKUP_AKTIF = "auto_backup_aktif"
@@ -74,20 +66,13 @@ fun bacaPengaturanBackupOtomatis(context: Context): PengaturanBackupOtomatis {
     )
 }
 
-/** Nama file backup otomatis, mis. "backup-otomatis-2026-11-12-143022123.json".
- *  R5 (audit 2026-11-15): stempel jam-menit-detik supaya dua backup di
- *  hari yang sama tidak menimpa/menduplikasi nama; zona Asia/Jakarta
- *  seperti stempel nama file rekap Excel (R32).
- *  R3 (audit 2026-11-18): + milidetik supaya dua backup dalam satu detik
- *  yang sama tidak bertabrakan nama. */
+/** Nama file backup otomatis berstempel waktu WIB hingga milidetik agar tidak bertabrakan. */
 fun namaFileBackupOtomatis(tanggal: Date = Date()): String =
     "backup-otomatis-" + SimpleDateFormat("yyyy-MM-dd-HHmmssSSS", Locale("id", "ID")).apply {
         timeZone = TimeZone.getTimeZone("Asia/Jakarta")
     }.format(tanggal) + ".json"
 
-/** Hapus file *.tmp di folder backup yang terakhir diubah lebih dari 1 jam
- *  lalu (sisa worker yang mati di tengah jalan). Batas 1 jam supaya tidak
- *  mengganggu worker lain yang sedang menulis. */
+/** Hapus file *.tmp di folder backup yang lebih lama dari 1 jam. */
 private fun sapuTmpLama(context: Context, folderUri: Uri) {
     val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
         folderUri, DocumentsContract.getTreeDocumentId(folderUri)
@@ -114,11 +99,7 @@ private fun sapuTmpLama(context: Context, folderUri: Uri) {
     }
 }
 
-/**
- * Jadwalkan (atau batalkan) backup otomatis sesuai pengaturan tersimpan.
- * Dipanggil dari layar Backup saat pengaturan berubah, dan dari MainActivity
- * tiap app dibuka supaya jadwal tetap tegak bila WorkManager direset.
- */
+/** Jadwalkan atau batalkan backup otomatis berkala sesuai konfigurasi tersimpan. */
 fun jadwalkanBackupOtomatis(context: Context) {
     val pengaturan = bacaPengaturanBackupOtomatis(context)
     val workManager = WorkManager.getInstance(context)
@@ -135,16 +116,9 @@ fun jadwalkanBackupOtomatis(context: Context) {
     )
 }
 
-/**
- * Jalankan satu kali sekarang (tombol "Cadangkan Sekarang" di layar Backup).
- * Mengembalikan id permintaan supaya layar bisa mengamati hasilnya (R49,
- * audit 2026-11-15); bila ada pekerjaan sekali yang masih antre, kebijakan
- * KEEP memakai yang lama dan id baru ini tidak berjalan — layar hanya
- * mengamatinya bila belum ada pengamatan berjalan.
- */
+/** Jalankan backup sekali sekarang dan kembalikan UUID WorkRequest untuk pemantauan status. */
 fun jalankanBackupOtomatisSekali(context: Context): UUID {
-    // R3: tandai pekerjaan sekali supaya doWork() bisa membedakannya dari
-    // pekerjaan berkala (yang wajib tunduk pada flag aktif).
+    // Tandai pekerjaan sekali agar doWork() membedakannya dari jadwal berkala.
     val permintaan = OneTimeWorkRequestBuilder<AutoBackupWorker>()
         .setInputData(workDataOf("sekali" to true))
         .build()
@@ -163,22 +137,16 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) :
         val folderUriString = prefs.getString(PREF_AUTO_BACKUP_FOLDER_URI, null)
             ?: return Result.success() // belum ada folder = tidak ada yang dikerjakan
         val folderUri = Uri.parse(folderUriString)
-        // R3 (audit 2026-11-18): jangan menulis bila auto-backup sudah
-        // dimatikan (pekerjaan yang sudah antre tetap jalan walau
-        // pengaturannya berubah) — kecuali pekerjaan sekali ("Cadangkan
-        // Sekarang") yang memang diminta pengguna.
+        // Abaikan pekerjaan berkala jika auto-backup sudah dimatikan, kecuali pekerjaan sekali.
         if (!inputData.getBoolean("sekali", false) &&
             !prefs.getBoolean(PREF_AUTO_BACKUP_AKTIF, false)) return Result.success()
-        // R3: sapu file .tmp lama dari worker yang mati di tengah jalan.
         runCatching { sapuTmpLama(applicationContext, folderUri) }
         if (!DatabaseProvider.isInitialized()) DatabaseProvider.init(applicationContext)
         val hasil = Repository().exportBackup()
         if (hasil !is ApiResult.Success) return Result.retry()
         return try {
             val nama = namaFileBackupOtomatis()
-            // R5 (audit 2026-11-15): tulis ke file temp dulu, lalu rename
-            // ke nama akhir — bila tulis/rename gagal, file parsial dihapus
-            // dan tidak ada backup rusak yang tertinggal di folder.
+            // Tulis ke file sementara lalu rename agar kegagalan tulis tidak meninggalkan file rusak.
             val tempUri = DocumentsContract.createDocument(
                 applicationContext.contentResolver, folderUri, "application/json", "$nama.tmp"
             ) ?: return Result.retry()

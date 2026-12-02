@@ -66,14 +66,10 @@ fun BackupScreen() {
     var pendingJson by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    // Catatan cadangan terakhir (Paket 1+2, 2026-11-04): waktu + nama file
-    // backup sukses terakhir, disimpan di apotek_prefs.
     val prefs = remember { context.getSharedPreferences("apotek_prefs", Context.MODE_PRIVATE) }
     var lastBackupAt by remember { mutableStateOf(prefs.getLong("last_backup_at", 0L)) }
     var lastBackupName by remember { mutableStateOf(prefs.getString("last_backup_name", "") ?: "") }
     var suggestedBackupName by remember { mutableStateOf("") }
-    // Backup otomatis terjadwal (G6): folder SAF + frekuensi, dibaca dari
-    // apotek_prefs; jadwalnya ditegakkan lewat jadwalkanBackupOtomatis.
     var autoAktif by remember { mutableStateOf(prefs.getBoolean(PREF_AUTO_BACKUP_AKTIF, false)) }
     var autoFolderUri by remember { mutableStateOf(prefs.getString(PREF_AUTO_BACKUP_FOLDER_URI, null)) }
     var autoFolderNama by remember { mutableStateOf(prefs.getString(PREF_AUTO_BACKUP_FOLDER_NAMA, "") ?: "") }
@@ -81,13 +77,9 @@ fun BackupScreen() {
     var autoTerakhir by remember { mutableStateOf(prefs.getLong(PREF_AUTO_BACKUP_TERAKHIR, 0L)) }
     var autoNamaTerakhir by remember { mutableStateOf(prefs.getString(PREF_AUTO_BACKUP_NAMA_TERAKHIR, "") ?: "") }
     var mintaAktifkan by remember { mutableStateOf(false) }
-    // R49 (audit 2026-11-15): id pekerjaan "Cadangkan Sekarang" yang sedang
-    // diamati hasilnya; null bila tidak ada yang berjalan.
     var autoWorkId by remember { mutableStateOf<UUID?>(null) }
 
-    // R49: amati hasil "Cadangkan Sekarang" — dulu hanya ada pesan "dimulai"
-    // dan hasil (berhasil/gagal) tidak pernah dilaporkan, begitu juga stempel
-    // terakhirnya tidak diperbarui sampai layar dibuka ulang.
+    // Amati status WorkRequest "Cadangkan Sekarang" dan muat ulang stempel prefs saat selesai.
     val autoWorkFlow = remember(autoWorkId) {
         autoWorkId?.let { WorkManager.getInstance(context).getWorkInfoByIdFlow(it) } ?: flowOf(null)
     }
@@ -109,19 +101,14 @@ fun BackupScreen() {
         autoWorkId = null
     }
 
-    // Pilih folder tujuan backup otomatis (SAF): izin baca+tulis disimpan
-    // permanen supaya worker latar belakang bisa menulis tanpa aplikasi dibuka.
-    // Bila saklar dinyalakan sebelum folder dipilih, pemilihan folder ini
-    // sekaligus mengaktifkan jadwalnya (mintaAktifkan).
+    // Ambil izin persistable SAF untuk folder auto-backup; aktifkan jadwal jika dipicu oleh saklar.
     val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri == null) {
             mintaAktifkan = false
             return@rememberLauncherForActivityResult
         }
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        // R23b (audit 2026-11-15): bila izin persisten gagal diambil,
-        // JANGAN simpan URI folder dan jangan aktifkan jadwal — worker
-        // latar belakang nanti gagal menulis tanpa penjelasan.
+        // Batal menyimpan URI dan jadwal bila izin persistable SAF ditolak.
         val izinOk = runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }.isSuccess
         if (!izinOk) {
             mintaAktifkan = false
@@ -173,9 +160,6 @@ fun BackupScreen() {
             }
         }
     }
-    // Restore (Paket 1+2): pilih file, lalu BACA + VALIDASI dulu untuk
-    // pratinjau — data belum berubah sampai pengguna menekan Pulihkan Data
-    // di dialog pratinjau.
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -198,17 +182,12 @@ fun BackupScreen() {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        KartuHeaderPremium("Backup", Icons.Default.Backup, tr("Simpan dan pulihkan semua data apotek.", "Save and restore all of the pharmacy's data."))
+        KartuHeaderPremium("Backup")
         Spacer(Modifier.height(SpaceL))
-        // R23a (audit 2026-11-15): pesan hasil dulu di ujung bawah kolom
-        // yang bisa digulir, sehingga tidak terlihat tanpa menggulir.
-        // Sekarang tepat di bawah header supaya langsung terbaca.
         if (msg.isNotEmpty()) {
             Text(msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(SpaceL))
         }
-        // Kartu B1 KOTAK SENADA (pilihan Achmad 2026-11-16):
-        // 20dp + surfaceContainerHigh, lingkaran ikon biru.
         ExpressiveCard(shape = RoundedCornerShape(20.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -247,8 +226,6 @@ fun BackupScreen() {
             }
         }
         Spacer(Modifier.height(SpaceL))
-        // Backup Otomatis (G6): saklar + folder tujuan + frekuensi + jalan sekali.
-        // Kartu B1 KOTAK SENADA (pilihan Achmad 2026-11-16).
         ExpressiveCard(shape = RoundedCornerShape(20.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -327,11 +304,7 @@ fun BackupScreen() {
                 Spacer(Modifier.height(SpaceM))
                 OutlinedButton(
                     onClick = {
-                        // R49: hanya amati bila belum ada pengamatan berjalan —
-                        // ketukan kedua saat pekerjaan masih antre/berjalan tidak
-                        // boleh menimpa pengamatan pertama dengan id yang KEEP.
-                        // R19 (audit 2026-11-18): ketukan kedua tidak lagi
-                        // mengklaim backup "dimulai" padahal sedang berjalan.
+                        // Hanya set observer saat belum ada pengamatan aktif agar id baru yang ditolak KEEP tidak menimpa.
                         if (autoWorkId == null) {
                             autoWorkId = jalankanBackupOtomatisSekali(context)
                             msg = tr("Backup otomatis dimulai, periksa folder sebentar lagi.", "Automatic backup started, check the folder shortly.")
@@ -351,7 +324,6 @@ fun BackupScreen() {
             }
         }
         Spacer(Modifier.height(SpaceL))
-        // Kartu B1 KOTAK SENADA (pilihan Achmad 2026-11-16).
         ExpressiveCard(shape = RoundedCornerShape(20.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -426,14 +398,6 @@ private fun formatBackupStamp(millis: Long): String =
 
 
 
-/** Tentang Aplikasi (desain TT4 Kartu Terpisah, pilihan Achmad
- *  2026-11-14, menggantikan T2 Satu Kartu Grup): satu kartu besar
- *  dipecah jadi kartu-kartu terpisah per bagian — identitas, versi,
- *  fitur. Statistik (jumlah obat/transaksi) dan aksi Cadangkan Data
- *  dihapus dari layar ini atas permintaannya (14 Nov 2026); Backup &
- *  Restore tetap bisa dibuka dari jalurnya sendiri di Lainnya.
- *  Versi database hanya tampil di satu tempat (baris info), tidak
- *  lagi ganda di identitas. */
 @Composable
 fun TentangScreen(onBack: () -> Unit = {}) {
     val version = BuildConfig.VERSION_NAME
@@ -444,7 +408,7 @@ fun TentangScreen(onBack: () -> Unit = {}) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            KartuHeaderPremium(tr("Tentang Aplikasi", "About App"), Icons.Default.Info, onBack = onBack)
+            KartuHeaderPremium(tr("Tentang Aplikasi", "About App"), onBack = onBack)
         }
         item {
             ExpressiveCard(modifier = Modifier.fillMaxWidth()) {

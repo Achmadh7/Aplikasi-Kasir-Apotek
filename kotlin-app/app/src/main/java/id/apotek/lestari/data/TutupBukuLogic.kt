@@ -6,10 +6,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-// Logika murni Tutup Buku Bulanan (TB1, pilihan Achmad 2026-11-17) —
-// tanpa dependensi Android, supaya bisa dites unit murni. Semua batas
-// bulan dihitung dalam Asia/Jakarta (WIB), sama seperti semua logika
-// periode/hari lain di Repository.
+// Logika murni Tutup Buku Bulanan tanpa dependensi Android; seluruh batas bulan dihitung dalam WIB.
 private val ZONA_WIB: TimeZone = TimeZone.getTimeZone("Asia/Jakarta")
 private val POLA_BULAN = Regex("""\d{4}-\d{2}""")
 
@@ -24,12 +21,7 @@ fun bulanValid(bulan: String): Boolean {
 fun bulanKeyDariMillis(ms: Long): String =
     SimpleDateFormat("yyyy-MM", Locale.US).apply { timeZone = ZONA_WIB }.format(Date(ms))
 
-/** Kunci bulan dari string ISO UTC ("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
- *  "yyyy-MM-dd'T'HH:mm:ss'Z'", "yyyy-MM-dd'T'HH:mm:ss", atau tanggal
- *  "yyyy-MM-dd" saja); null bila tidak terbaca. Semua pola dibaca sebagai
- *  UTC lalu dikonversi ke WIB — jangan potong mentah 7 karakter pertama,
- *  karena jam-jam sebelum tengah malam UTC bisa sudah bulan berikutnya
- *  di WIB (R5, audit 2026-11-18). */
+/** Konversi ISO UTC/tanggal ke kunci bulan WIB ("yyyy-MM") agar batas akhir hari UTC tidak salah bulan. */
 fun bulanKeyDariIso(iso: String?): String? {
     if (iso.isNullOrBlank()) return null
     val s = iso.trim()

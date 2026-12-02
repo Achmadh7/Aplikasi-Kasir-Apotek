@@ -247,4 +247,11 @@ class SyncLogicTest {
         assertEquals("Paracetamol 500mg", ExcelHelper.sanitasiSelTeks("Paracetamol 500mg"))
         assertEquals("", ExcelHelper.sanitasiSelTeks(""))
     }
+
+    @Test
+    fun bolehDorongBulanTertutup_izinkanHanyaSaatBukaAtauRestore() {
+        assertTrue(SyncLogic.bolehDorongBulanTertutup(bulanTerkunci = false, pendingRestoreAt = 0L))
+        assertFalse(SyncLogic.bolehDorongBulanTertutup(bulanTerkunci = true, pendingRestoreAt = 0L))
+        assertTrue(SyncLogic.bolehDorongBulanTertutup(bulanTerkunci = true, pendingRestoreAt = 1_700_000_000_000L))
+    }
 }

@@ -2,7 +2,9 @@ package id.apotek.lestari.ui
 
 import id.apotek.lestari.ui.theme.tr
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Rect
@@ -21,59 +23,43 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 
-// ---------- Bagikan & cetak struk ----------
-// Struk ditangkap dari kartu invoice (GraphicsLayer) menjadi bitmap, lalu:
-// - dibagikan sebagai gambar PNG lewat share sheet (WhatsApp, dll), atau
-// - dicetak lewat PrintManager (printer, atau "Simpan sebagai PDF").
-//
-// Perbaikan FC saat Cetak (2026-10-27): adapter cetak sebelumnya memakai
-// pdf.startPage(1) padahal nomor halaman dimulai dari 0 dan dokumen ini
-// hanya 1 halaman (page 0), dan semua pengecualian di callback cetak tidak
-// ditangkap sehingga aplikasi langsung force close. Sekarang halaman dimulai
-// dari 0, bitmap kosong ditolak dengan onWriteFailed, dan semua pengecualian
-// di onLayout/onWrite dilaporkan ke sistem lewat callback (bukan crash).
+// Tangkap struk menjadi PNG untuk bagikan/cetak; indeks halaman PrintDocumentAdapter dimulai dari 0.
 
-/**
- * Simpan bitmap struk sebagai PNG di cache lalu bagikan lewat share sheet.
- * Bitmap yang belum siap (recycle/kosong) ditolak dengan pesan jelas;
- * PNG struk lama dibersihkan setelah file baru tertulis supaya cache
- * tidak menumpuk tanpa menghapus file yang sedang dibagikan.
- */
+/** Simpan bitmap struk sebagai PNG di cache dan bagikan; bersihkan file lama setelah penulisan baru selesai. */
 fun shareReceiptBitmap(context: Context, bitmap: Bitmap, invoiceNo: String) {
     if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
         throw IllegalStateException(tr("Struk belum siap dibagikan", "The receipt is not ready to share"))
     }
     try {
         val dir = File(context.cacheDir, "receipts").apply { mkdirs() }
-        // Nama berkas harus dibersihkan: format nomor invoice sejak
-        // 2026-11-01 adalah "INV - dd/MM/yy" yang mengandung garis miring;
-        // "/" di nama berkas dianggap pemisah folder sehingga penulisan
-        // PNG gagal total ("Gagal menyiapkan struk"). Karakter di luar
-        // huruf/angka/titik/strip diganti "-", strip beruntun dirapikan.
+        // Sanitasi '/' pada nomor invoice ("INV - dd/MM/yy") agar tidak terbaca sebagai pemisah subdirektori.
         val safeName = invoiceNo.replace(Regex("[^A-Za-z0-9._-]"), "-").replace(Regex("-+"), "-")
-        // Nama unik per bagikan (cap waktu milidetik) dan urutan dibalik
-        // dari sebelumnya (audit LOW): file baru ditulis DULU, PNG lama
-        // dibersihkan SESUDAHNYA. Dulu semua PNG lama dihapus sebelum
-        // menulis, jadi struk yang URI-nya masih dipegang aplikasi tujuan
-        // bisa terhapus saat struk berikutnya dibagikan.
         val file = File(dir, "Struk-$safeName-${System.currentTimeMillis()}.png")
         FileOutputStream(file).use { out ->
             if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
                 throw IOException("Gagal menulis gambar struk")
             }
         }
-        // Bersihkan PNG struk lama selain file yang baru ditulis ini.
-        dir.listFiles()?.filter { it != file }?.forEach { runCatching { it.delete() } }
+        // Bersihkan PNG struk lama (> 1 jam) selain file yang baru ditulis ini
+        // supaya URI struk yang baru dibagikan ke aplikasi lain tetap terbaca.
+        val batasRetensi = System.currentTimeMillis() - 3_600_000L
+        dir.listFiles()?.filter { it != file && it.lastModified() < batasRetensi }?.forEach {
+            runCatching { it.delete() }
+        }
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_TEXT, "Struk $invoiceNo - Apotek Lestari")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            // Chooser bisa dipanggil dari konteks non-Activity.
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(Intent.createChooser(intent, "Bagikan struk"))
+        var cur: Context? = context
+        while (cur is ContextWrapper && cur !is Activity) cur = cur.baseContext
+        val chooser = Intent.createChooser(intent, "Bagikan struk").apply {
+            if (cur !is Activity) addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(chooser)
     } catch (e: IllegalStateException) {
         throw e
     } catch (e: IOException) {
@@ -101,10 +87,7 @@ private class ReceiptPrintAdapter(
     private var attributes: PrintAttributes? = null
     private var pageCount = 1
 
-    /**
-     * Jumlah halaman dari tinggi struk (skala pas-lebar, bukan pas-1-halaman).
-     * Ukuran halaman dihitung dari media size atribut (points, 1/72 inci).
-     */
+    /** Hitung jumlah halaman berdasar tinggi struk dengan skala pas-lebar (points 1/72 inci). */
     private fun computePageCount(attrs: PrintAttributes): Int {
         val media = attrs.mediaSize ?: PrintAttributes.MediaSize.ISO_A4
         val pageW = (media.widthMils * 72f / 1000f).coerceAtLeast(1f)

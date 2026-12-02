@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import id.apotek.lestari.data.*
 import id.apotek.lestari.ui.theme.*
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -67,30 +68,26 @@ import java.util.Locale
 @Composable
 fun StokScreen(cariAwal: String = "", cariNonce: Int = 0) {
     var medicines by remember { mutableStateOf<List<Medicine>>(emptyList()) }
-    // R10 (audit 2026-11-15): pencarian + filter + urutan selamat dari rotasi.
     var search by rememberSaveable { mutableStateOf("") }
     var statusFilter by rememberSaveable { mutableStateOf("all") }
     var sortMode by rememberSaveable { mutableStateOf("az") } // az | za | low (stok terendah)
-    // Mode pilih banyak (hapus massal): kartu menampilkan checkbox, ketuk kartu
-    // untuk centang; tombol Hapus muncul di bar seleksi. Disimpan sebagai
-    // Map id -> obat (bukan cuma id) supaya hapus massal + Urungkan tetap
-    // benar walau daftar berubah karena pencarian/filter selama memilih.
+    // Simpan pilihan hapus massal sebagai Map id->Medicine agar aksi Urungkan tetap utuh meski filter berubah.
     var selectMode by remember { mutableStateOf(false) }
     var selectedMeds by remember { mutableStateOf<Map<Int, Medicine>>(emptyMap()) }
     var showBulkDeleteConfirm by remember { mutableStateOf(false) }
     var showForm by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Medicine?>(null) }
     var msg by remember { mutableStateOf("") }
-    // Pesan kegagalan muat (S11, audit 2026-11-15): tanpa ini, kegagalan
-    // muat daftar obat diam-diam menampilkan daftar kosong.
     var loadError by remember { mutableStateOf<String?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var importSummary by remember { mutableStateOf<String?>(null) }
     var showImportDialog by remember { mutableStateOf(false) }
+    var reloadJob by remember { mutableStateOf<Job?>(null) }
     fun reload() {
-        scope.launch {
+        reloadJob?.cancel()
+        reloadJob = scope.launch {
             when (val r = repo.listMedicines(search)) {
                 is ApiResult.Success -> { medicines = r.data.medicines; loadError = null }
                 is ApiResult.Error -> loadError = r.message
@@ -154,32 +151,14 @@ fun StokScreen(cariAwal: String = "", cariNonce: Int = 0) {
             }
         }
     }
-    // Muat ulang setiap kali layar kembali tampil (ON_RESUME) — pola yang
-    // sama seperti Laba/Obat Terlaris/Pengingat/Faktur PBF, supaya data
-    // selalu segar setelah ada perubahan dari menu lain.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var resumeKey by remember { mutableStateOf(0) }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) resumeKey++
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    var resumeKey by rememberResumeTrigger()
     val listState = rememberLazyListState()
-    // Muat awal + setiap kali layar kembali tampil (resumeKey): langsung
-    // tanpa menunggu. Dulu muat awal ikut antre di debounce pencarian di
-    // bawah, jadi menu Stok terasa delay saat dibuka (perbaikan 2026-11-01).
-    // R24 (audit 2026-11-15): dibuka dari Pengingat dengan nama obat — isi
-    // kolom pencarian dengan nama itu. Nonce membuat ketukan pada obat yang
-    // sama dua kali tetap diterapkan (kunci LaunchedEffect harus berubah).
+    // Sinkronkan filter awal dari Pengingat tanpa debounce saat layar dibuka.
     LaunchedEffect(cariAwal, cariNonce) {
         if (cariAwal.isNotBlank()) search = cariAwal
     }
     LaunchedEffect(resumeKey) { reload() }
-    // Pencarian di-debounce: satu reload 300ms setelah ketikan terakhir,
-    // supaya coroutine pencarian lama tidak saling mendahului hasil terbaru.
-    // Jalan pertama dilewati karena muat awal sudah ditangani efek di atas.
+    // Debounce pencarian 300ms dan lewati komposisi pertama (ditangani efek resume di atas).
     var searchEffectReady by remember { mutableStateOf(false) }
     LaunchedEffect(search) {
         if (!searchEffectReady) { searchEffectReady = true; return@LaunchedEffect }
@@ -192,13 +171,10 @@ fun StokScreen(cariAwal: String = "", cariNonce: Int = 0) {
     val countSedang = medicines.count { stockLabel(it.stock) == "Sedang" }
     val countRendah = medicines.count { stockLabel(it.stock) == "Rendah" }
     val countHabis = medicines.count { stockLabel(it.stock) == "Habis" }
-    // HS5: bila filter sedang "Aman" lalu obat Aman terakhir berubah status
-    // (chip Aman tersembunyi), kembalikan filter ke "Semua" supaya daftar
-    // tidak kosong tanpa jalan kembali yang jelas.
+    // Reset filter ke "Semua" jika jumlah obat "Aman" menjadi 0 agar chip yang tersembunyi tidak menjebak pengguna.
     LaunchedEffect(countAman) {
         if (statusFilter == "aman" && countAman == 0) statusFilter = "all"
     }
-    // Filter HANYA dihitung ulang saat data/filter berubah (bukan tiap recomposition).
     val shown by remember {
         derivedStateOf {
             when (statusFilter) {
@@ -222,9 +198,7 @@ fun StokScreen(cariAwal: String = "", cariNonce: Int = 0) {
         }
     }
     Box(Modifier.fillMaxSize()) {
-    // Satu LazyColumn untuk seluruh layar (header + daftar) supaya layar bisa
-    // digulir penuh saat lanskap — header tetap + LazyColumn weight(1f) membuat
-    // daftar 0dp dan layar tidak bisa digulir kalau header lebih tinggi dari layar.
+    // Satu LazyColumn penuh agar layar lanskap tetap bisa digulir keseluruhan.
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
         state = listState,
@@ -233,9 +207,8 @@ fun StokScreen(cariAwal: String = "", cariNonce: Int = 0) {
     ) {
         item {
             Column {
-            KartuHeaderPremium(tr("Stok Obat", "Medicine Stock"), Icons.Default.Medication)
+            KartuHeaderPremium(tr("Stok Obat", "Medicine Stock"))
             Spacer(Modifier.height(SpaceL))
-            DemoBanner()
             SearchField(
                 value = search, onValueChange = { search = it },
                 modifier = Modifier.fillMaxWidth()
@@ -244,17 +217,11 @@ fun StokScreen(cariAwal: String = "", cariNonce: Int = 0) {
                 Spacer(Modifier.height(SpaceS))
                 Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
             }
-            // S11: kartu galat muat + tombol coba lagi (pola Beranda S10).
             if (loadError != null) {
                 Spacer(Modifier.height(SpaceS))
-                ExpressiveCard(shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(tr("Gagal memuat daftar obat.", "Failed to load the medicine list."), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                        Spacer(Modifier.height(SpaceS))
-                        Text(loadError ?: "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(SpaceS))
-                        Button(onClick = { loadError = null; resumeKey++ }) { Text(tr("Coba lagi", "Try again")) }
-                    }
+                LoadErrorCard(tr("Gagal memuat daftar obat.", "Failed to load the medicine list."), loadError) {
+                    loadError = null
+                    resumeKey++
                 }
             }
             Spacer(Modifier.height(SpaceL))
@@ -291,7 +258,7 @@ fun StokScreen(cariAwal: String = "", cariNonce: Int = 0) {
                         }
                         OutlinedButton(
                             onClick = {
-                                val stamp = SimpleDateFormat("yyyy-MM-dd", Locale("id", "ID")).format(Date())
+                                val stamp = dayKeyID(Date())
                                 exportLauncher.launch("Stok-Obat-$stamp.xlsx")
                             },
                             modifier = Modifier.weight(1f), shape = RoundedCornerShape(20.dp)
@@ -347,11 +314,6 @@ fun StokScreen(cariAwal: String = "", cariNonce: Int = 0) {
                 }
             }
             Spacer(Modifier.height(SpaceS))
-            // Filter status stok (menggantikan legenda; jumlah per status terlihat di chip).
-            // HS5 (pilihan Achmad 2026-11-16): tiap chip diberi dot warna status
-            // (konsisten dengan angka ringkasan: Aman hijau, Sedang biru,
-            // Rendah tersier, Habis merah; "Semua" tanpa dot). Chip "Aman"
-            // disembunyikan selama jumlahnya 0 — muncul lagi bila > 0.
             Row(horizontalArrangement = Arrangement.spacedBy(SpaceS), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 listOf(
                     Triple("all", tr("Semua (${medicines.size})", "All (${medicines.size})"), null as Color?),
@@ -446,12 +408,6 @@ fun StokScreen(cariAwal: String = "", cariNonce: Int = 0) {
                         )
                         Spacer(Modifier.width(8.dp))
                     }
-                    // R3 Tanpa Ikon (2026-11-16, pilihan Achmad dari papan
-                    // baris-stok): kotak 12dp senada P3/R1/K1 + search V1;
-                    // ketuk kartu = edit (mode normal) atau centang
-                    // (mode Pilih); hapus hanya lewat mode Pilih.
-                    // Animasi A1 (2026-11-16): animateItem() di kartu —
-                    // baris baru muncul fade + geser halus.
                     Column(Modifier.weight(1f)) {
                         Text(
                             m.name,
@@ -514,9 +470,6 @@ fun StokScreen(cariAwal: String = "", cariNonce: Int = 0) {
                         selectMode = false
                         selectedMeds = emptyMap()
                         scope.launch {
-                            // R48: hapus per item dengan pelaporan parsial —
-                            // Urungkan hanya membuat ulang yang benar-benar
-                            // terhapus, dan kegagalannya ikut dilaporkan.
                             val deleted = mutableListOf<Medicine>()
                             var gagal = 0
                             toDelete.forEach {
@@ -534,25 +487,15 @@ fun StokScreen(cariAwal: String = "", cariNonce: Int = 0) {
                                 duration = SnackbarDuration.Long
                             )
                             if (result == SnackbarResult.ActionPerformed) {
-                                var gagalUndo = 0
-                                deleted.forEach {
-                                    when (repo.createMedicine(
-                                        MedicineArgs(
-                                            it.name, it.category, it.unit,
-                                            it.sellPrice, it.stock,
-                                            it.expiryDate, it.barcode,
-                                            wholesalePrice = it.wholesalePrice,
-                                            buyPrice = it.buyPrice
-                                        )
-                                    )) {
-                                        is ApiResult.Success -> Unit
-                                        is ApiResult.Error -> gagalUndo++
-                                        is ApiResult.Loading -> Unit
-                                    }
+                                val restored = when (val u = repo.restoreMedicines(deleted.map { it.id })) {
+                                    is ApiResult.Success -> u.data
+                                    is ApiResult.Error -> 0
+                                    is ApiResult.Loading -> 0
                                 }
+                                val gagalUndo = (deleted.size - restored).coerceAtLeast(0)
                                 reload()
                                 msg = if (gagalUndo == 0) tr("${deleted.size} obat dikembalikan.", "${deleted.size} medicines restored.")
-                                else tr("${deleted.size - gagalUndo} obat dikembalikan, $gagalUndo gagal.", "${deleted.size - gagalUndo} medicines restored, $gagalUndo failed.")
+                                else tr("$restored obat dikembalikan, $gagalUndo gagal.", "$restored medicines restored, $gagalUndo failed.")
                             }
                         }
                     }
@@ -613,9 +556,7 @@ fun MedicineFormDialog(editing: Medicine?, onDismiss: () -> Unit, onSaved: () ->
     var showUnitSheet by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var noExpiry by remember(editing) { mutableStateOf(editing != null && editing.expiryDate.isNullOrBlank()) }
-    // Ketukan pada field read-only ditangkap lewat interactionSource:
-    // Modifier.clickable di OutlinedTextField tidak jalan karena field
-    // menelan ketukan untuk fokus. Pola ini sama seperti dropdown bawaan.
+    // Gunakan interactionSource karena Modifier.clickable di OutlinedTextField terblokir oleh handling fokus.
     val categoryInteraction = remember { MutableInteractionSource() }
     val unitInteraction = remember { MutableInteractionSource() }
     val expiryInteraction = remember { MutableInteractionSource() }
@@ -637,8 +578,7 @@ fun MedicineFormDialog(editing: Medicine?, onDismiss: () -> Unit, onSaved: () ->
     var beli by remember(editing) { mutableStateOf(TextFieldValue(formatDecimal(editing?.buyPrice?.takeIf { it > 0 }?.toString() ?: ""))) }
     var stock by remember(editing) { mutableStateOf(editing?.stock?.toString() ?: "") }
     var expiry by remember(editing) { mutableStateOf(editing?.expiryDate ?: "") }
-    // M13: tanggal terakhir yang dipilih — centang dilepas mengembalikan
-    // tanggal ini (bukan ""), supaya tanggal tidak hilang permanen.
+    // Cache pilihan tanggal terakhir agar melepas centang "tidak ada kadaluarsa" memulihkan tanggal sebelumnya.
     var lastExpiry by remember(editing) { mutableStateOf(editing?.expiryDate ?: "") }
     var formError by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
@@ -704,12 +644,6 @@ fun MedicineFormDialog(editing: Medicine?, onDismiss: () -> Unit, onSaved: () ->
                     }
                 }
             }
-            // W2 TANGGAL KADALUWARSA WAJIB + PENGECUALIAN (pilihan Achmad
-            // 2026-11-16): Simpan mensyaratkan tanggal kadaluarsa ATAU
-            // centang ini (barang yang memang tidak punya ED). Centang
-            // menghapus tanggal yang sudah dipilih; centang dilepas
-            // mengembalikan tanggal terakhir (M13). Impor Excel tetap
-            // boleh kosong (validasi hanya di form ini).
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clickable { val baru = !noExpiry; noExpiry = baru; if (baru) expiry = "" else expiry = lastExpiry; formError = "" }) {
                 Checkbox(checked = noExpiry, onCheckedChange = null)
                 Spacer(Modifier.width(8.dp))
@@ -724,11 +658,7 @@ fun MedicineFormDialog(editing: Medicine?, onDismiss: () -> Unit, onSaved: () ->
                 Button(
                     onClick = {
                         scope.launch {
-                            // W2 + M2: tanggal kadaluarsa wajib, kecuali
-                            // centang "Tidak ada tanggal kadaluarsa".
-                            // Penjaga tinggal di sini (bukan di enabled
-                            // Simpan) supaya tombol tetap bisa ditekan dan
-                            // formError terlihat.
+                            // Validasi di handler klik (bukan disabled button) agar formError bisa tampil.
                             if (!isExpiryValid(expiry, noExpiry)) {
                                 formError = tr("Tanggal kadaluarsa wajib diisi atau centang \"Tidak ada tanggal kadaluarsa\".", "Expiry date is required, or tick \"No expiry date\".")
                                 return@launch
@@ -736,19 +666,14 @@ fun MedicineFormDialog(editing: Medicine?, onDismiss: () -> Unit, onSaved: () ->
                             val cat = category.ifBlank { "Umum" }
                             val unt = unit.ifBlank { "Strip" }
                             val s = parseDecimal(sell.text)
-                            // R10 (audit 2026-11-18): stok 10 digit meluber
-                            // jadi null di toIntOrNull() — jangan diam-diam
-                            // jadi 0 ("Habis"), tolak dengan pesan jelas.
+                            // Tolak stok di atas rentang Int secara eksplisit alih-alih jatuh ke 0.
                             if (stock.isNotBlank() && stock.toIntOrNull() == null) {
                                 formError = tr("Jumlah stok terlalu besar, periksa lagi angkanya.", "Stock amount is too large, please check the number.")
                                 return@launch
                             }
                             val st = stock.toIntOrNull() ?: 0
                             val exp = expiry.ifBlank { null }
-                            // Barcode tidak lagi diisi lewat formulir (kolomnya
-                            // dihapus atas permintaan Achmad 2026-10-29); saat edit,
-                            // barcode lama (mis. dari impor Excel) dipertahankan
-                            // supaya pencocokan impor berikutnya tidak rusak.
+                            // Pertahankan barcode lama saat edit karena input formulir tidak mengedit barcode.
                             val bc = editing?.barcode
                             val result = if (editing == null) {
                                 repo.createMedicine(MedicineArgs(name, cat, unt, s, st, exp, bc, wholesalePrice = parseDecimal(grosir.text), buyPrice = parseDecimal(beli.text)))
@@ -771,29 +696,16 @@ fun MedicineFormDialog(editing: Medicine?, onDismiss: () -> Unit, onSaved: () ->
         }
     }
     if (showDatePicker) {
-        // Tanggal dinormalisasi ke tengah malam UTC supaya DatePicker tidak
-        // menggeser tanggal 1 hari (parseISODate memakai timezone HP).
         val datePickerState = rememberDatePickerState(initialSelectedDateMillis = utcMidnightMillis(expiry))
-        DatePickerDialog(
-            onDismissRequest = { showDatePicker = false },
-            confirmButton = {
-                TextButton(onClick = {
-                    datePickerState.selectedDateMillis?.let { expiry = dayKeyID(Date(it)); lastExpiry = expiry; formError = "" }
-                    showDatePicker = false
-                }) { Text("OK") }
+        AppDatePickerDialog(
+            state = datePickerState,
+            onDismiss = { showDatePicker = false },
+            onConfirm = {
+                datePickerState.selectedDateMillis?.let { expiry = dayKeyID(Date(it)); lastExpiry = expiry; formError = "" }
+                showDatePicker = false
             },
-            dismissButton = {
-                TextButton(onClick = { expiry = ""; lastExpiry = ""; formError = ""; showDatePicker = false }) { Text(tr("Hapus", "Clear")) }
-                TextButton(onClick = { showDatePicker = false }) { Text(tr("Batal", "Cancel")) }
-            }
-        ) {
-            // DatePicker bertumpuk kalau tinggi layar terbatas (lanskap):
-            // bungkus dengan scroll vertikal supaya DatePicker mengukur tinggi
-            // alaminya dan dialog bisa digulir, bukan memampatkan isinya.
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                DatePicker(state = datePickerState)
-            }
-        }
+            onClear = { expiry = ""; lastExpiry = ""; formError = ""; showDatePicker = false }
+        )
     }
     if (showCategorySheet) {
         // Nilai lama yang tidak ada di daftar tetap ditampilkan di atas agar tidak hilang.
@@ -806,4 +718,3 @@ fun MedicineFormDialog(editing: Medicine?, onDismiss: () -> Unit, onSaved: () ->
     }
 }
 
-// ---------- Keuangan ----------

@@ -687,3 +687,14 @@ export function buildUpdatedMedicineFromImport(
     kotor: true,
   };
 }
+
+/**
+ * Closed months block normal sync pushes, except right after an Owner backup
+ * restore (`pendingCloudReplaceAt > 0`) so historical records match the cloud.
+ */
+export function shouldPushRowForMonth(
+  isClosed: boolean,
+  pendingCloudReplaceAt = 0
+): boolean {
+  return !isClosed || pendingCloudReplaceAt > 0;
+}

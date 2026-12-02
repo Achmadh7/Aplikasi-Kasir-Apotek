@@ -124,14 +124,7 @@ class MainActivity : ComponentActivity() {
             // dibaca sekali saat aplikasi dibuka.
             val prefs = remember { getSharedPreferences("apotek_prefs", Context.MODE_PRIVATE) }
             var isDark by remember { mutableStateOf(prefs.getBoolean("dark_theme", true)) }
-            // Ikon bar sistem: status bar SELALU putih karena strip
-            // navy solid di atas layar (lihat strip di Box akar
-            // ApotekApp); bar navigasi tetap mengikuti tema aplikasi.
-            // SideEffect jalan tiap komposisi ulang, jadi ikut berubah
-            // saat saklar tema diketuk. (Sebelumnya ikon status mengikuti
-            // isDark — tidak cukup: di mode terang jam/baterai tetap
-            // putih dan nyaris tak terbaca di latar #F8F9FF, laporan
-            // Achmad 2026-11-16 + screenshot 01:15 WIB.)
+            // Status bar icons stay light above the permanent top strip; navigation bar follows isDark.
             val activity = LocalContext.current as Activity
             SideEffect {
                 WindowCompat.getInsetsController(activity.window, activity.window.decorView).apply {
@@ -143,11 +136,7 @@ class MainActivity : ComponentActivity() {
             // ke AppLang.code yang dibaca tr() di semua layar.
             var appLang by remember { mutableStateOf(prefs.getString("app_language", "id") ?: "id") }
             AppLang.code = appLang
-            // BM2 Memudar (2026-11-18, pilihan Achmad): ganti mode/bahasa
-            // tidak lagi instan — layar lama ditangkap jadi bitmap SEBELUM
-            // state berubah, lalu bitmap itu memudar 300ms di atas layar
-            // baru (anak terakhir Box akar, di bawah). Satu mekanisme
-            // untuk mode dan bahasa. Bila tangkapan gagal, ganti seketika.
+            // Tangkap bitmap layar lama sebelum theme/bahasa berubah lalu pudarkan 300ms; fallback instan jika gagal.
             val rootView = LocalView.current
             var gambarLama by remember { mutableStateOf<ImageBitmap?>(null) }
             val alphaLama by animateFloatAsState(
@@ -227,16 +216,8 @@ fun ApotekApp(isDark: Boolean, onToggleTheme: () -> Unit, appLang: String, onLan
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route ?: "beranda"
-    // Halaman "Lainnya" (redesain A2, pilihan Achmad 2026-11-04): dulu sheet
-    // bawah, kini layar penuh berisi petak besar menu + baris pengaturan.
-    // Animasi ganti tema/bahasa (BM2, pilihan Achmad 2026-11-18)
-    // tinggal di setContent: layar lama ditangkap jadi bitmap lalu
-    // memudar 300ms di atas layar baru. (AN3 lingkaran tema dulu di
-    // sini — dihapus 2026-11-16.)
     val appScope = rememberCoroutineScope()
-    // ---- Mode Online (Firebase): gerbang login + status sinkronisasi.
-    // onlineSiap hanya benar bila build memuat google-services.json;
-    // tanpa itu seluruh lapisan ini diam dan aplikasi murni offline.
+    // Online sync layer is active only when google-services.json configures Firebase.
     val context = LocalContext.current
     val onlinePrefs = remember { context.getSharedPreferences("apotek_prefs", Context.MODE_PRIVATE) }
     val repoOnline = remember { Repository() }
@@ -245,12 +226,7 @@ fun ApotekApp(isDark: Boolean, onToggleTheme: () -> Unit, appLang: String, onLan
     var lewatiLogin by remember { mutableStateOf(false) }
     var statusSync by remember {
         mutableStateOf(
-            // R13 (audit 2026-11-15): jangan BERHASIL sebelum sinkron
-            // pertama sesi ini. PROSES pun tidak bisa dipakai sebagai
-            // nilai awal — guard jalankanSync menolak jalan bila status
-            // sudah PROSES, jadi sinkron pertama tidak akan pernah
-            // berjalan. BELUM_MASUK netral sampai hasil pertama tiba
-            // (efek startup langsung memanggil jalankanSync).
+            // Mulai dengan BELUM_MASUK (bukan BERHASIL/PROSES) agar guard sync pertama tidak terblokir.
             when {
                 !onlineSiap -> StatusSync.NONAKTIF
                 else -> StatusSync.BELUM_MASUK
@@ -259,21 +235,11 @@ fun ApotekApp(isDark: Boolean, onToggleTheme: () -> Unit, appLang: String, onLan
     }
     var syncTerakhir by remember { mutableLongStateOf(onlinePrefs.getLong("online_sync_terakhir", 0L)) }
     var sibukOnline by remember { mutableStateOf(false) }
-    // True hanya bila masuk Google-nya terjadi di sesi proses ini
-    // (lewat gerbang), bukan sesi lama yang tersimpan saat app
-    // dibuka - membedakan kabar sinkron saat buka app (pola yang
-    // sama seperti Kasir PlayStation).
+    // True hanya untuk login Google pada sesi aktif ini guna membedakan badge dari auto-sync startup.
     var baruSajaMasuk by remember { mutableStateOf(false) }
-    // Lencana "Tersinkron" di atas-tengah (desain S12 warna N2):
-    // pengganti snackbar untuk kabar sinkron BERHASIL. Galat tetap
-    // lewat snackbar supaya pesannya terbaca utuh. Catatan: geser+
-    // memudar lencana ini satu animasi kecil di luar lima animasi
-    // yang dipulihkan - diminta Achmad eksplisit 2026-11-11
-    // ("implement kaya gini" mengikuti Kasir).
+    // Tampilkan badge singkat untuk sync berhasil; galat tetap memakai snackbar agar pesan terbaca penuh.
     var tampilLencanaSync by remember { mutableStateOf(false) }
-    // R12 (audit 2026-11-15): nonce naik tiap kali lencana ditampilkan
-    // supaya timer 2,6 detik restart walau lencana sudah tampil saat
-    // sinkron kedua berhasil (kunci Boolean saja tidak me-rekey efek).
+    // Increment nonce setiap kali badge ditampilkan agar timer 2,6 detik ter-reset saat sync berulang.
     var lencanaSyncKey by remember { mutableIntStateOf(0) }
     LaunchedEffect(lencanaSyncKey) {
         if (tampilLencanaSync) {
@@ -292,14 +258,17 @@ fun ApotekApp(isDark: Boolean, onToggleTheme: () -> Unit, appLang: String, onLan
     val snackbarHostState = remember { SnackbarHostState() }
     val perluLogin = onlineSiap && emailOnline == null && !lewatiLogin
 
-    // senyap = sinkron latar (otomatis): tanpa kabar apa pun -
-    // laporan Achmad 2026-11-10 bahwa notifikasinya muncul terus
-    // setiap sinkron otomatis berjalan. Status tetap terlihat dari
-    // ikon awan di Beranda. Sinkron manual & saat masuk yang
-    // BERHASIL berkabar lewat lencana "Tersinkron" di atas-tengah;
-    // yang GAGAL tetap lewat snackbar.
+    // senyap = true menonaktifkan badge dan snackbar agar sync latar tidak mengganggu.
+    var antreSyncBerikutnya by remember { mutableStateOf(false) }
+    var antreSyncSenyap by remember { mutableStateOf(true) }
     fun jalankanSync(senyap: Boolean = false) {
-        if (!onlineSiap || emailOnline == null || statusSync == StatusSync.PROSES) return
+        if (!onlineSiap || emailOnline == null) return
+        if (statusSync == StatusSync.PROSES) {
+            antreSyncBerikutnya = true
+            if (!senyap) antreSyncSenyap = false
+            return
+        }
+        antreSyncBerikutnya = false
         statusSync = StatusSync.PROSES
         appScope.launch {
             when (val h = SyncManager(repoOnline).sinkronSekarang(context)) {
@@ -307,7 +276,6 @@ fun ApotekApp(isDark: Boolean, onToggleTheme: () -> Unit, appLang: String, onLan
                     statusSync = StatusSync.BERHASIL
                     syncTerakhir = System.currentTimeMillis()
                     onlinePrefs.edit().putLong("online_sync_terakhir", syncTerakhir).apply()
-                    // R12: naikkan nonce supaya timer lencana restart.
                     if (!senyap) { tampilLencanaSync = true; lencanaSyncKey++ }
                 }
                 is HasilSync.Gagal -> {
@@ -317,14 +285,23 @@ fun ApotekApp(isDark: Boolean, onToggleTheme: () -> Unit, appLang: String, onLan
                 HasilSync.BelumMasuk -> statusSync = StatusSync.BELUM_MASUK
                 HasilSync.BelumDikonfigurasi -> statusSync = StatusSync.NONAKTIF
             }
+            if (
+                antreSyncBerikutnya &&
+                emailGantiAkunLama == null &&
+                statusSync != StatusSync.BELUM_MASUK &&
+                statusSync != StatusSync.NONAKTIF
+            ) {
+                val senyapBerikutnya = antreSyncSenyap
+                antreSyncBerikutnya = false
+                antreSyncSenyap = true
+                if (!senyapBerikutnya || repoOnline.adaDataKotor()) {
+                    jalankanSync(senyap = senyapBerikutnya)
+                }
+            }
         }
     }
 
-    // Reset Semua Data (opsi B, permintaan Achmad 2026-11-10): hapus
-    // awan lebih dulu — bila awan gagal dibersihkan, lokal TIDAK
-    // dihapus karena datanya pasti turun lagi. Lokal dikosongkan
-    // sesudahnya, penanda backup + waktu sinkron terakhir dibersihkan,
-    // akun tetap masuk (yang dihapus datanya, bukan akunnya).
+    // Hapus data awan dulu sebelum mengosongkan Room agar sync berikutnya tidak menurunkan ulang data lama.
     fun aksiResetSemua() {
         appScope.launch {
             sibukReset = true
@@ -386,16 +363,13 @@ fun ApotekApp(isDark: Boolean, onToggleTheme: () -> Unit, appLang: String, onLan
     }
 
     LaunchedEffect(emailOnline) {
-        // Backup otomatis (G6): tegaskan jadwal tiap app dibuka, terlepas
-        // dari status masuk — cadangan lokal tidak butuh akun.
+        // Tegaskan jadwal auto-backup lokal setiap app dibuka, terlepas dari status akun.
         jadwalkanBackupOtomatis(context)
         if (emailOnline != null) {
             val emailSebelumnya = onlinePrefs.getString("online_email_terakhir", null)
             val gantiAkunBeda = emailSebelumnya != null && emailSebelumnya != emailOnline
             if (gantiAkunBeda && repoOnline.adaDataLokal()) {
-                // Tahan sinkron sampai pengguna memilih: kosongkan data lokal
-                // akun lama atau gabungkan ke akun baru, agar data akun lama
-                // tidak otomatis terunggah ke akun Google lain.
+                // Tahan sync saat ganti akun sampai pengguna memilih reset atau gabung data lokal.
                 emailGantiAkunLama = emailSebelumnya
             } else {
                 if (emailSebelumnya != emailOnline) {
@@ -413,31 +387,20 @@ fun ApotekApp(isDark: Boolean, onToggleTheme: () -> Unit, appLang: String, onLan
         }
     }
 
-    // Sinkron otomatis ±5 detik setelah data berubah selagi masuk.
-    // Awalnya Apotek hanya sinkron saat masuk, saat diketuk manual, dan
-    // lewat pekerja berkala 6 jam — jadi impor Excel dan perubahan lain
-    // terasa "tidak langsung tersinkron" (laporan Achmad 2026-11-10;
-    // KasBulanan sudah punya pemicu ini). Pengamat Room atas keenam
-    // tabel menangkap tulisan apa pun (catat, impor, hapus lunak); hasil
-    // tarikan sinkron sendiri bisa memicu satu putaran ekstra yang
-    // kosong, lalu berhenti.
+    // Pantau perubahan Room untuk memicu auto-sync ~5 detik setelah mutasi lokal saat sudah login.
     DisposableEffect(emailOnline) {
         if (!onlineSiap || emailOnline == null) {
             onDispose { }
         } else {
             var tunda: Job? = null
             val pengamat = object : InvalidationTracker.Observer(
-                // S14 (audit 2026-11-15): "suppliers" ikut diamati supaya
-                // tambah/ubah/hapus pemasok juga memicu auto-sync ±5 detik.
                 "medicines", "sales", "sale_items", "cash_entries", "purchases", "purchase_items", "suppliers"
             ) {
                 override fun onInvalidated(tables: Set<String>) {
                     tunda?.cancel()
                     tunda = appScope.launch {
                         delay(5000)
-                        // Hanya jalan bila memang ada data kotor: tulisan
-                        // dari sinkron itu sendiri tidak memicu putaran
-                        // kosong, dan sinkron otomatis berjalan senyap.
+                        // Jalankan sync latar hanya jika ada baris kotor agar pull sync tidak memicu echo.
                         if (emailGantiAkunLama == null && repoOnline.adaDataKotor()) jalankanSync(senyap = true)
                     }
                 }
@@ -455,9 +418,7 @@ fun ApotekApp(isDark: Boolean, onToggleTheme: () -> Unit, appLang: String, onLan
             pesanStatus = null
         }
     }
-    // R24 (audit 2026-11-15): query pencarian awal Stok saat dibuka dari
-    // Pengingat — nonce membuat ketukan pada obat yang sama dua kali tetap
-    // diterapkan (kunci LaunchedEffect di StokScreen harus berubah).
+    // Nonce memastikan navigasi berulang dari Pengingat dengan query obat yang sama tetap memicu filter Stok.
     var stokCariAwal by remember { mutableStateOf("") }
     var stokCariNonce by remember { mutableIntStateOf(0) }
     // Sub-menu yang ditumpuk di atas tab (dari Beranda/Lainnya) — dipakai
@@ -471,28 +432,15 @@ fun ApotekApp(isDark: Boolean, onToggleTheme: () -> Unit, appLang: String, onLan
         else -> 4 // Lainnya + sub-menunya
     }
     fun goToTab(route: String) {
-        // Kembali ke tab induk dari sub-menu (mis. Tentang -> Lainnya lewat
-        // bar bawah) harus POP: navigate() biasa memainkan transisi MAJU
-        // (sub-menu keluar hanya -1/4 ke kiri) sehingga terasa seperti
-        // membuka halaman baru, bukan kembali. popBackStack memainkan
-        // transisi mundur yang benar (sub-menu keluar penuh ke kanan).
-        // Bila tab tujuan tidak ada di tumpukan, popBackStack false dan
-        // alur navigate biasa di bawah yang berjalan.
+        // Gunakan popBackStack saat kembali ke tab induk dari sub-halaman agar memainkan transisi mundur.
         if (current in subRoutes && nav.popBackStack(route, false)) return
-        // saveState + restoreState (audit 2026-11-02, H1): state saveable
-        // tiap layar (keranjang Kasir, pencarian, metode bayar, dst.)
-        // disimpan saat tab ditinggalkan dan dipulihkan saat kembali —
-        // tanpa ini, popUpTo membuang SavedStateRegistry layar yang di-pop
-        // sehingga keranjang Kasir hilang setiap pindah tab.
+        // Pertahankan SavedStateRegistry tiap tab (mis. keranjang Kasir) lewat saveState/restoreState.
         nav.navigate(route) {
             popUpTo("beranda") { saveState = true }
             launchSingleTop = true
             restoreState = true
         }
     }
-    // (Swipe pindah tab DIHAPUS 2026-11-15 atas permintaan Achmad — pindah
-    // tab hanya lewat ketukan bar bawah. density di bawah tetap dipakai
-    // transisi S3 (geserSumbuX).)
     val density = LocalDensity.current
     if (perluLogin) {
         LayarLogin(
@@ -507,18 +455,6 @@ fun ApotekApp(isDark: Boolean, onToggleTheme: () -> Unit, appLang: String, onLan
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
-            // Bar bawah memakai komponen RESMI Material 3 Expressive
-            // (permintaan Achmad 2026-11-01, menggantikan dock liquid
-            // glass buatan tangan): ShortNavigationBar +
-            // ShortNavigationBarItem dari Material3 1.5.0-alpha08.
-            // Warna mengikuti bawaan komponen (wadah surfaceContainer,
-            // indikator primaryContainer) dan gerak indikator mengikuti
-            // MotionScheme expressive dari tema. Susunan EqualWeight
-            // sesuai anjuran dokumentasi untuk 3-5 tujuan di layar kecil.
-            // Label selalu tampil (bawaan komponen); ikon aktif filled,
-            // tidak aktif outlined. Tab "Lainnya" kini tujuan sungguhan
-            // (halaman petak besar A2) dan tampak terpilih di halamannya
-            // sendiri maupun di salah satu sub-menunya.
             if (current != "tentang") {
                 ShortNavigationBar(
                     arrangement = ShortNavigationBarArrangement.EqualWeight,
@@ -561,38 +497,15 @@ fun ApotekApp(isDark: Boolean, onToggleTheme: () -> Unit, appLang: String, onLan
         // Lebar konten dibatasi ~840.dp dan dipusatkan di layar lebar (tablet/landscape),
         // supaya daftar tidak merentang dari ujung ke ujung. Navigasi bawah tetap selebar layar.
         Box(modifier = Modifier.padding(padding).fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            // Transisi sub-halaman S3 SUMBU-X MATERIAL (pilihan Achmad
-            // 2026-11-12 dari demo S1-S6): kedelapan sub-halaman dari
-            // Lainnya (laba, pengingat, riwayat, backup, terlaris, pbf,
-            // tentang, tutupBuku) memakai pola shared axis resmi Material — kedua
-            // layar bergeser hanya 30dp berlawanan arah + memudar,
-            // 300ms FastOutSlowInEasing. Maju: halaman baru masuk dari
-            // +30dp, Lainnya keluar ke -30dp. Mundur (tombol Kembali /
-            // bar bawah): kebalikannya — sub-halaman keluar ke +30dp,
-            // Lainnya masuk dari -30dp. Transisi antar tab utama kini
-            // TB1 (pilihan Achmad 2026-11-18): pola S3 yang sama, arahnya
-            // mengikuti urutan tab (dihitung dari rute awal/tujuan).
+            // Transisi horizontal shared-axis 30dp (300ms); arah antar tab dihitung dinamis dari urutan tab.
             val geserSumbuX = with(density) { 30.dp.toPx().toInt() }
             val subEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = { slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { geserSumbuX } + fadeIn(tween(300)) }
             val subExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = { slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { -geserSumbuX } + fadeOut(tween(300)) }
             val subPopEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = { slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { -geserSumbuX } + fadeIn(tween(300)) }
             val subPopExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = { slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { geserSumbuX } + fadeOut(tween(300)) }
-            // TB1 (pilihan Achmad 2026-11-18): transisi antar tab = S3 yang
-            // sama dengan sub-halaman (geser 30dp + memudar, 300ms) — arah
-            // mengikuti urutan tab, dihitung dari rute awal/tujuan di dalam
-            // lambda (bukan navDirection: nilainya basi saat tombol Kembali
-            // sistem ditekan, jadi arahnya bisa terbalik). Dipakai default
-            // NavHost + cabang kondisional saat layar lawan adalah tab
-            // utama. Masuk: dari +30dp bila tujuan di kanan, dari -30dp
-            // bila di kiri; keluar kebalikannya.
+            // Hitung arah slide langsung dari initialState/targetState (state luar bisa basi saat tombol kembali).
             val tabMasuk: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = { slideInHorizontally(tween(300, easing = FastOutSlowInEasing)) { if (tabPosition(targetState.destination.route ?: "") >= tabPosition(initialState.destination.route ?: "")) geserSumbuX else -geserSumbuX } + fadeIn(tween(300)) }
             val tabKeluar: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = { slideOutHorizontally(tween(300, easing = FastOutSlowInEasing)) { if (tabPosition(targetState.destination.route ?: "") >= tabPosition(initialState.destination.route ?: "")) -geserSumbuX else geserSumbuX } + fadeOut(tween(300)) }
-            // Transisi kondisional (perbaikan 2026-11-15, TB1 2026-11-18):
-            // S3 300ms hanya bila layar lawan adalah Lainnya/sub-halaman;
-            // bila lawan tab utama, pakai TB1 300ms (arah dari rute).
-            // Tanpa ini, satu sisi selesai 150ms sementara sisi lain masih
-            // bergeser sampai 300ms — animasi buka/tutup terasa patah,
-            // terutama Kembali dari sub-halaman ke Lainnya.
             val diSubAtauLainnya = { route: String? -> route == "lainnya" || route in subRoutes }
             val subMasuk: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = { if (diSubAtauLainnya(initialState.destination.route)) subEnter() else tabMasuk() }
             val subKeluar: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = { if (diSubAtauLainnya(targetState.destination.route)) subExit() else tabKeluar() }
@@ -605,9 +518,6 @@ fun ApotekApp(isDark: Boolean, onToggleTheme: () -> Unit, appLang: String, onLan
             NavHost(
                 navController = nav,
                 startDestination = "beranda",
-                // Transisi antar tab = TB1 (pilihan Achmad 2026-11-18):
-                // pola S3 yang sama dengan sub-halaman — geser 30dp +
-                // memudar, 300ms, arah mengikuti urutan tab.
                 enterTransition = tabMasuk,
                 exitTransition = tabKeluar,
                 popEnterTransition = tabMasuk,
@@ -618,12 +528,7 @@ fun ApotekApp(isDark: Boolean, onToggleTheme: () -> Unit, appLang: String, onLan
                 composable("kasir") { KasirScreen() }
                 composable("stok") { StokScreen(cariAwal = stokCariAwal, cariNonce = stokCariNonce) }
                 composable("keuangan") { KeuanganScreen() }
-                // Petak Lainnya memakai navigate() biasa (tumpuk), BUKAN goToTab:
-                // goToTab me-popUpTo("beranda") sehingga halaman Lainnya ikut
-                // terbuang dari tumpukan dan tombol Kembali dari sub-menu
-                // mendarat di Beranda, bukan di Lainnya (laporan Achmad
-                // 2026-11-04). Dengan tumpukan biasa, Kembali dari
-                // Laba/Pengingat/dll. kembali ke halaman Lainnya.
+                // Sub-menu Lainnya memakai navigate() biasa (bukan goToTab) agar tombol Kembali kembali ke Lainnya.
                 composable("lainnya", enterTransition = lainnyaMasuk, exitTransition = lainnyaKeluar, popEnterTransition = lainnyaPopMasuk, popExitTransition = lainnyaPopKeluar) { LainnyaScreen(onGo = { route -> nav.navigate(route) { launchSingleTop = true } }, isDark = isDark, onToggleTheme = onToggleTheme, appLang = appLang, onLanguageChange = onLanguageChange, onlineSiap = onlineSiap, emailOnline = emailOnline, statusSync = statusSync, syncTerakhir = syncTerakhir, onSinkronTap = { aksiSinkronTap() }, onKeluarTap = { tampilKonfirmasiKeluar = true }, onResetTap = { tampilKonfirmasiReset = true }) }
                 composable("laba", enterTransition = subMasuk, exitTransition = subKeluar, popEnterTransition = subPopMasuk, popExitTransition = subPopKeluar) { LabaScreen() }
                 composable("pengingat", enterTransition = subMasuk, exitTransition = subKeluar, popEnterTransition = subPopMasuk, popExitTransition = subPopKeluar) { PengingatScreen(onGoStok = { nama -> stokCariAwal = nama; stokCariNonce++; goToTab("stok") }, onGoPbf = { goToTab("pbf") }) }
@@ -637,13 +542,7 @@ fun ApotekApp(isDark: Boolean, onToggleTheme: () -> Unit, appLang: String, onLan
             }
         }
     }
-    // Strip status bar solid (perbaikan 2026-11-16, laporan Achmad
-    // "tembus sampai status bar" + "tidak sampai status bar"): strip
-    // navy WarnaHeaderN2 setinggi status bar, digambar sendiri di atas
-    // layar. Android 15+ memaksa edge-to-edge (targetSdk 36) sehingga
-    // sistem tidak lagi menggambar latar status bar — strip ini yang
-    // memberi batas tegas di kedua mode. Konten Scaffold sudah dipadding
-    // di bawah status bar, jadi strip tidak menutupi apa pun.
+    // Strip status bar eksplisit untuk batas visual edge-to-edge Android 15+.
     Box(
         Modifier
             .align(Alignment.TopCenter)
@@ -651,12 +550,7 @@ fun ApotekApp(isDark: Boolean, onToggleTheme: () -> Unit, appLang: String, onLan
             .windowInsetsTopHeight(WindowInsets.statusBars)
             .background(WarnaHeaderN2)
     )
-    // Lencana sinkron S12: pil WarnaHeaderN2 melayang di atas-tengah,
-    // awan CloudDone cyan #40C4FF + teks "Tersinkron". Muncul 2,6 detik
-    // lalu hilang sendiri. PENEMPATAN (perbaikan 2026-11-12): lencana
-    // HARUS jadi anak langsung Box layar penuh ini — waktu masih di
-    // dalam lambda konten Scaffold, .align(TopCenter) tidak berlaku
-    // (Scaffold menaruhnya di kiri atas) meski kodenya terkompilasi.
+    // Badge sync harus menjadi anak langsung Box root agar Alignment.TopCenter berlaku.
     AnimatedVisibility(
         visible = tampilLencanaSync,
         enter = slideInVertically(tween(300)) { -it } + fadeIn(tween(300)),
@@ -848,11 +742,6 @@ private data class LainnyaTile(
     val icon: androidx.compose.ui.graphics.vector.ImageVector
 )
 
-// Baris menu berkelompok gaya KasBulanan untuk halaman Lainnya:
-// kotak ikon membulat + judul + subjudul + chevron (atau isi trailing lain).
-// N1 KOTAK SENADA 12DP (pilihan Achmad 2026-11-16): kotak ikon
-// primaryContainer + ikon onPrimaryContainer; bila warnaIkon diisi
-// (Keluar Akun = error) kotaknya errorContainer + onErrorContainer.
 @Composable
 private fun BarisGrupLainnya(
     ikon: androidx.compose.ui.graphics.vector.ImageVector,
@@ -881,8 +770,6 @@ private fun BarisGrupLainnya(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(judul, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Medium)
-            // A4: subjudul crossfade saat berganti (tema Aktif<->Nonaktif,
-            // bahasa English<->Bahasa Indonesia, status sinkronisasi).
             AnimatedContent(
                 targetState = sub,
                 transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(250)) },
@@ -905,12 +792,6 @@ private fun PemisahGrup() {
     )
 }
 
-// Halaman "Lainnya" — gaya L1 persis KasBulanan (pilihan Achmad
-// 2026-11-10, menggantikan petak besar A2): identitas tengah (cakram
-// logo + nama + pil versi), kartu status Mode Online, satu kartu grup
-// berisi enam menu tujuan sebagai baris, satu kartu grup pengaturan
-// (tema sebagai saklar, bahasa, sinkronisasi, keluar akun), kartu
-// Tentang, lalu Reset Semua Data paling bawah.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LainnyaScreen(
@@ -928,14 +809,14 @@ fun LainnyaScreen(
     onResetTap: () -> Unit
 ) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 16.dp)) {
-        KartuHeaderPremium(tr("Lainnya", "More"), Icons.Default.MoreHoriz)
+        KartuHeaderPremium(tr("Lainnya", "More"))
         Spacer(Modifier.height(SpaceM))
         // Status Mode Online/Offline (kartu info)
         val subStatus = when {
             emailOnline != null -> emailOnline + "\n" + (
                 if (syncTerakhir > 0) {
                     tr("Sinkron terakhir: ", "Last sync: ") +
-                        SimpleDateFormat("d MMM yyyy, HH.mm", Locale("id", "ID")).format(Date(syncTerakhir))
+                        SimpleDateFormat("d MMM yyyy, HH.mm", Locale("id", "ID")).apply { timeZone = JAKARTA_TZ }.format(Date(syncTerakhir))
                 } else {
                     tr("Belum pernah sinkron", "Never synced")
                 }
@@ -1076,25 +957,8 @@ fun LainnyaScreen(
     }
 }
 
-// ---- Gerbang login Mode Online: desain M2 GELAP PREMIUM (pilihan
-// Achmad 2026-11-10, menggantikan G2): latar nyaris hitam yang tetap
-// sama di kedua mode tema (seperti pita K3 yang selalu navy), logo di
-// dalam lingkaran putih bercincin cyan #40C4FF, garis aksen cyan, nama
-// ditumpuk APOTEK / LESTARI, tombol Google putih, Lewati berwarna cyan.
-// Sejak 2026-11-10 login HANYA Google (keputusan Achmad): formulir
-// email/kata sandi dihapus - akunnya memang akun Google, dan jalur
-// email hanya membuka risiko akun terbelah. Hanya tampil bila build
-// terkonfigurasi Firebase dan belum ada yang masuk.
+// Gerbang login Google Mode Online (hanya tampil saat Firebase aktif dan belum masuk).
 @OptIn(ExperimentalMaterial3Api::class)
-// LOGIN GATE L6 GELAP PREMIUM V2 (pilihan Achmad 2026-11-13 dari board
-// L1-L6, menggantikan M2): logo di ubin putih sudut membulat, "LESTARI"
-// cyan, aksen cyan di bawah nama, tombol Lewati jadi pil berbingkai cyan.
-// Tetap gelap premium di kedua tema; perilaku + string tr() tidak berubah.
-// L8 MINIMAL RATA (pilihan Achmad 2026-11-16, dari board L7-L9):
-// subjudul "Kasir Apotek" dihapus, jeda ke kalimat masuk 48dp -> 32dp,
-// pemisah "atau" antara tombol Google dan Lewati, Lewati selebar tombol
-// Google. Logo ASLI sudah dipakai sejak awal (rememberLogoBitmap di
-// LogoData.kt, JPG 512px) — bukan ikon generik.
 @Composable
 fun LayarLogin(
     googleSiap: Boolean,

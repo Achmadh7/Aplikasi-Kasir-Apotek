@@ -3,6 +3,44 @@ import { AlertTriangle, CheckCircle2, Info, RefreshCw, X, XCircle } from 'lucide
 
 export type ToastType = 'info' | 'success' | 'warning' | 'error' | 'loading';
 
+interface EscapeEntry {
+  id: number;
+  handler: () => void;
+}
+const escapeStack: EscapeEntry[] = [];
+let nextEscapeId = 1;
+let escapeListenerCount = 0;
+
+function onGlobalEscapeKeyDown(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || e.defaultPrevented || escapeStack.length === 0) return;
+  const top = escapeStack[escapeStack.length - 1];
+  e.preventDefault();
+  top.handler();
+}
+
+export function useEscapeLayer(active: boolean, onClose: () => void) {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!active) return;
+    const id = nextEscapeId++;
+    escapeStack.push({ id, handler: () => onCloseRef.current() });
+    if (escapeListenerCount === 0) {
+      window.addEventListener('keydown', onGlobalEscapeKeyDown);
+    }
+    escapeListenerCount++;
+    return () => {
+      const idx = escapeStack.findIndex((x) => x.id === id);
+      if (idx >= 0) escapeStack.splice(idx, 1);
+      escapeListenerCount--;
+      if (escapeListenerCount === 0) {
+        window.removeEventListener('keydown', onGlobalEscapeKeyDown);
+      }
+    };
+  }, [active]);
+}
+
 export interface NotifyOptions {
   key?: string;
   detail?: string;
@@ -134,20 +172,12 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     []
   );
 
-  useEffect(() => {
-    if (!confirmState) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setConfirmState(null);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [confirmState]);
+  useEscapeLayer(Boolean(confirmState), () => setConfirmState(null));
 
   return (
     <FeedbackContext.Provider value={{ notify, dismissByKey: dismissToast, askConfirm }}>
       {children}
 
-      {/* Unified Warm Paper Card Notifications (Opsi B) */}
       <div className="no-print fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-5 left-3 right-3 sm:left-auto sm:right-5 sm:w-[356px] max-w-full z-50 flex flex-col gap-2 pointer-events-none">
         {toasts.map((t) => {
           const tone = TOAST_TONES[t.type];
@@ -198,7 +228,6 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         })}
       </div>
 
-      {/* Confirm Modal */}
       {confirmState && (
         <div
           role="dialog"
@@ -207,7 +236,7 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           onClick={(e) => {
             if (e.target === e.currentTarget) setConfirmState(null);
           }}
-          className="no-print fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
+          className="no-print fixed inset-0 z-[60] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
         >
           <div className="bg-[#F6F4EF] border border-[#B7D6C3] rounded-2xl shadow-xl max-w-sm w-full p-5 space-y-4">
             <div className="flex items-start gap-3">

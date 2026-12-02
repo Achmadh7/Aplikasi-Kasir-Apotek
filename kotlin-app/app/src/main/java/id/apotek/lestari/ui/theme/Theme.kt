@@ -38,17 +38,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-// ---------------------------------------------------------------------------
-// Material 3 Expressive RESMI Google (Material3 1.5.0-alpha08). Sejak
-// 2026-11-01 (permintaan Achmad) aplikasi memakai bawaan resmi sepenuhnya:
-// tipografi dan bentuk bawaan MaterialExpressiveTheme, MotionScheme
-// expressive, dan skema warna yang digenerate algoritma resmi Google
-// (Material Color Utilities) dari warna biji — lihat SeedLightColors.
-// Palet biru medis, tipografi Poppins, dan bentuk kustom sebelumnya sudah
-// dihapus; warna di semua layar memakai peran colorScheme.
-// ---------------------------------------------------------------------------
+// Skema warna Material 3 Expressive dari SeedLightColors/SeedDarkColors.
 
-// Hijau semantik & aksen Forest Emerald (Mix Opsi 1 + Opsi 3).
 val ExpressiveGreen = Color(0xFF6EE7B7)
 val ForestMint = Color(0xFF6EE7B7)
 val ForestMintSoft = Color(0xFFA7F3D0)
@@ -170,26 +161,16 @@ fun <T> expressiveSpring() = spring<T>(
     stiffness = Spring.StiffnessMediumLow
 )
 
-// ---- Token desain: satu sistem kartu & jarak (revamp Achmad 2026-10-31) ----
-// Semua kartu konten memakai ExpressiveCard berbentuk shapes.extraLarge
-// resmi dari tema; padding isi kartu standar 16dp; jarak antar kartu dalam
-// daftar layar CardGap (Beranda memakai 20dp — pilihan Achmad dari
-// screenshot, pengecualian sadar).
+// Token kartu & jarak layar (Beranda memakai 20dp sebagai pengecualian dari CardGap).
 val CardGap = 16.dp
 
-// Skala spasi internal resmi: XS 4, S 8, M 12, L 16, XL 24 (dp). Spasi
-// vertikal layar & isi kartu memakai tangga ini; nilai lama di luar skala
-// (2/6/10/20) diselaraskan ke anak tangga terdekat.
+// Skala spasi vertikal internal: XS 4, S 8, M 12, L 16, XL 24 (dp).
 val SpaceXS = 4.dp
 val SpaceS = 8.dp
 val SpaceM = 12.dp
 val SpaceL = 16.dp
 val SpaceXL = 24.dp
 
-// ---- Material 3 Expressive penuh (tanpa kaca) ----
-// Kartu memakai permukaan tonal solid (surfaceContainer) dari colorScheme,
-// tanpa tembus pandang dan tanpa garis tepi — sesuai Material 3 Expressive.
-// Bentuk bawaan: shapes.extraLarge resmi dari tema.
 @Composable
 fun ExpressiveCard(
     modifier: Modifier = Modifier,
@@ -208,7 +189,7 @@ fun ExpressiveCard(
     )
 }
 
-// Palet Forest Emerald (Mix Opsi 1 + Opsi 3, senada web app Apotek Lestari).
+// Palet Forest Emerald senada web app Apotek Lestari.
 private val SeedLightColors = lightColorScheme(
     primary = Color(0xFF15803D),
     surfaceTint = Color(0xFF15803D),
@@ -313,12 +294,7 @@ private val SeedDarkColors = darkColorScheme(
 @Composable
 fun ApotikLestariTheme(darkTheme: Boolean = true, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalIsDarkTheme provides darkTheme) {
-        // Tema Expressive RESMI Google (Material3 1.5): MaterialExpressiveTheme
-        // + MotionScheme.expressive() — skema gerak pegas resmi berlaku ke
-        // seluruh komponen. Warna memakai skema hasil generate algoritma
-        // resmi dari warna biji (SeedLightColors/SeedDarkColors).
-        // Tipografi & bentuk TIDAK diisi supaya memakai bawaan resmi
-        // MaterialExpressiveTheme.
+        // Kosongkan typography/shapes untuk memakai bawaan MaterialExpressiveTheme + MotionScheme.expressive().
         MaterialExpressiveTheme(
             colorScheme = if (darkTheme) SeedDarkColors else SeedLightColors,
             typography = ApotikTypography,
@@ -328,10 +304,9 @@ fun ApotikLestariTheme(darkTheme: Boolean = true, content: @Composable () -> Uni
     }
 }
 
-fun formatIDR(n: Int): String = "Rp " + "%,d".format(java.util.Locale("id", "ID"), n).replace(',', '.')
+fun formatIDR(n: Int): String = formatIDR(n.toLong())
 
-// R44 (audit 2026-11-15): overload Long — total keranjang dihitung dengan
-// Long supaya harga x qty tidak meluber; pemakaian Int lama tidak berubah.
+// Overload Long untuk mencegah overflow perkalian total keranjang.
 fun formatIDR(n: Long): String = "Rp " + "%,d".format(java.util.Locale("id", "ID"), n).replace(',', '.')
 
 /** "100000" -> "100.000" — pemisah ribuan (titik) untuk input nominal. */
@@ -342,13 +317,7 @@ fun formatDecimal(digits: String): String {
     return clean.reversed().chunked(3).joinToString(".").reversed()
 }
 
-/**
- * Format nominal uang (pemisah ribuan) sambil menjaga posisi kursor tetap benar.
- * Dipakai di onValueChange input uang (Harga Beli/Jual, Jumlah kas).
- * Kalau hanya pakai formatDecimal() pada String biasa, kursor meloncat
- * (ke akhir / ke tengah angka) setiap kali "." ditambah atau dihapus,
- * sehingga sulit mengedit angka di tengah.
- */
+/** Format nominal ribuan pada TextFieldValue sambil menjaga posisi kursor tetap stabil saat '.' berubah. */
 fun formatDecimalFieldValue(value: TextFieldValue): TextFieldValue {
     val digits = value.text.filter { it.isDigit() }
     if (digits.isEmpty()) return TextFieldValue("", TextRange(0))
@@ -374,18 +343,8 @@ fun parseDecimal(formatted: String): Int {
 }
 
 /** "150rb" / "2,5jt" — nilai ringkas untuk label diagram. */
-fun formatCompactIDR(n: Int): String {
-    if (n == 0) return "0"
-    val abs = kotlin.math.abs(n)
-    val sign = if (n < 0) "-" else ""
-    if (abs < 1000) return "$sign$abs"
-    val (v, suffix) = if (abs < 1_000_000) abs / 1000.0 to "rb" else abs / 1_000_000.0 to "jt"
-    val s = String.format(java.util.Locale("id", "ID"), "%.1f", v).trimEnd('0').trimEnd(',')
-    return "$sign$s$suffix"
-}
+fun formatCompactIDR(n: Int): String = formatCompactIDR(n.toLong())
 
-// R44 (audit 2026-11-15): overload Long untuk selisih/kembalian yang
-// dihitung dari total Long (mis. pilihan nominal di sheet Kasir).
 fun formatCompactIDR(n: Long): String {
     if (n == 0L) return "0"
     val abs = kotlin.math.abs(n)
@@ -396,9 +355,17 @@ fun formatCompactIDR(n: Long): String {
     return "$sign$s$suffix"
 }
 
-// Aturan status stok — skala tetap (keputusan Achmad 2026-10-29, menggantikan
-// stok minimum): 0 Habis, 1-9 Rendah, 10-15 Sedang, 16+ Aman. Fungsi ini
-// dipakai bersama oleh Stok, Kasir, Beranda, dan Pengingat supaya konsisten.
+/** Opsi nominal cepat di checkout Kasir, disaring agar tidak melampaui batas `maxNominal` (Int.MAX_VALUE). */
+fun opsiNominalTunaiKasir(total: Long, maxNominal: Long = Int.MAX_VALUE.toLong()): List<Long> {
+    if (total <= 0L) return emptyList()
+    val cappedTotal = total.coerceAtMost(maxNominal)
+    val firstRoundUp = (cappedTotal / 50_000L + 1L) * 50_000L
+    return listOf(cappedTotal, firstRoundUp, firstRoundUp + 50_000L, firstRoundUp + 100_000L)
+        .filter { it in cappedTotal..maxNominal }
+        .distinct()
+}
+
+// Skala status stok bersama (0 Habis, 1-9 Rendah, 10-15 Sedang, 16+ Aman).
 fun stockLabel(stock: Int): String = when {
     stock <= 0 -> "Habis"
     stock < 10 -> "Rendah"
@@ -406,12 +373,7 @@ fun stockLabel(stock: Int): String = when {
     else -> "Aman"
 }
 
-// ---- Bahasa aplikasi (Indonesia / Inggris) ----
-// Pilihan bahasa dipilih dari sheet Lainnya (di bawah Mode Gelap/Terang),
-// tersimpan di SharedPreferences "apotek_prefs" kunci "app_language", dan
-// MainActivity menyalinnya ke AppLang.code saat aplikasi berjalan. Semua
-// teks tampilan mengambil string lewat tr() supaya ikut berubah seketika
-// saat bahasa diganti; format tanggal memakai appLocale().
+// State bahasa aplikasi (tersimpan di apotek_prefs, dibaca oleh tr() dan appLocale()).
 object AppLang {
     var code by mutableStateOf("id")
 }
@@ -422,9 +384,8 @@ fun tr(id: String, en: String): String = if (AppLang.code == "en") en else id
 /** Locale format tanggal sesuai bahasa aktif. */
 fun appLocale(): Locale = if (AppLang.code == "en") Locale.ENGLISH else ID_LOCALE
 
-// ---- Format tanggal Indonesia (Asia/Jakarta), seperti web app ----
 
-private val JAKARTA_TZ: TimeZone = TimeZone.getTimeZone("Asia/Jakarta")
+val JAKARTA_TZ: TimeZone = TimeZone.getTimeZone("Asia/Jakarta")
 private val ID_LOCALE: Locale = Locale("id", "ID")
 
 /** "Minggu, 25 Oktober 2026" — tanggal hari ini. */
@@ -445,10 +406,7 @@ fun parseISODate(s: String?): Date? {
     for (p in patterns) {
         try {
             val f = SimpleDateFormat(p, Locale.US)
-            // M7 (audit 2026-11-16): UTC untuk SEMUA pola — pola tanpa
-            // "T" (tanggal saja / jam tanpa T) sebelumnya memakai zona
-            // perangkat, jadi hasilnya bergeser bila zona perangkat
-            // bukan WIB. Semua tanggal di aplikasi ini UTC (lihat nowIso).
+            // Pastikan seluruh pola tanggal diparse dalam UTC agar tidak bergeser oleh timezone perangkat.
             f.timeZone = TimeZone.getTimeZone("UTC")
             f.isLenient = false
             return f.parse(value)

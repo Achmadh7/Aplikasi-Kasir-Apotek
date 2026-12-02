@@ -8,7 +8,8 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +39,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
@@ -65,9 +69,7 @@ val CATEGORIES = listOf("Umum","Obat Bebas","Obat Bebas Terbatas","Obat Keras","
 val UNITS = listOf("Strip","Botol","Vial","Ampul","Box","Tablet","Kapsul","Tube","Drop","Sachet","Pcs")
 
 
-// Kelas lebar jendela (HP/tablet, portrait/landscape) untuk layout adaptif.
-// Compact < 600dp, Medium 600-840dp, Expanded > 840dp. Nilai disediakan dari
-// MainActivity lewat CompositionLocal agar tidak mengubah signature screen.
+// WindowWidthSizeClass dari MainActivity untuk layout adaptif lintas layar.
 val LocalWindowWidthClass = compositionLocalOf { WindowWidthSizeClass.Compact }
 
 
@@ -87,36 +89,20 @@ fun adaptiveSheetMaxWidth() = when {
     LocalWindowWidthClass.current == WindowWidthSizeClass.Expanded -> 640.dp
     LocalWindowWidthClass.current == WindowWidthSizeClass.Medium &&
         LocalConfiguration.current.orientation != Configuration.ORIENTATION_LANDSCAPE -> 640.dp
-    // HP potret: sheet selebar layar (640dp = batas default Material 3,
-    // efektif selebar layar di HP) — 360dp terlalu ramping di HP yang
-    // layarnya lebih lebar dari 360dp.
+    // HP potret memakai 640dp (selebar layar) karena 360dp terlalu sempit.
     LocalWindowWidthClass.current == WindowWidthSizeClass.Compact &&
         LocalConfiguration.current.orientation != Configuration.ORIENTATION_LANDSCAPE -> 640.dp
     // HP lanskap: tetap 360dp supaya tidak terlalu lebar.
     else -> 360.dp
 }
 
-// ---------- Header nama layar N2 solid gelap premium (pilihan Achmad
-// 2026-11-10, menggantikan K3 gradasi) — MODE GELAP tetap: batang navy
-// nyaris hitam (satu keluarga dengan gerbang masuk M2), garis tepi
-// halus, ikon menu dalam kotak tonal navy #1B385C berikon biru muda
-// (I2, pilihan Achmad 2026-11-10), judul putih ExtraBold. MODE LIGHT
-// = H6 (pilihan Achmad 2026-11-12 dari papan H1-H6): kartu biru muda
-// #D3E3F3 tanpa garis tepi, judul navy #0B1526, subjudul #3D5A75,
-// kotak ikon putih berikon #2E5A88. Dipakai semua layar selain Beranda
-// (Beranda memakai varian logo + tombol awan sinkron, ikut H6) dan
-// Lainnya (identitas L1). -------
 
 /** Warna status bar & lencana sinkron (Forest Emerald gelap). */
 val WarnaHeaderN2 = ForestHeroLightStart
 
-// Header Forest Emerald bersih (Mix Opsi 1 + Opsi 3): judul 16sp ExtraBold putih,
-// tanpa subjudul & tanpa tombol kanan; tombol kembali opsional di kiri.
 @Composable
 fun KartuHeaderPremium(
     judul: String,
-    ikon: ImageVector,
-    subjudul: String? = null,
     onBack: (() -> Unit)? = null
 ) {
     val brush = forestHeroBrush()
@@ -155,20 +141,12 @@ fun KartuHeaderPremium(
 }
 
 
-// ---------- Animasi terpilih (dikembalikan Achmad 2026-11-10: angka,
-// centang sukses, denyut KRITIS; selebihnya aplikasi tanpa animasi) ----------
 
 
-/** Angka berhitung naik dari 0 tiap kali layar ditampilkan (dipakai Pemasukan Hari Ini, Saldo Kas &
- *  Masuk/Keluar Keuangan, Laba). maxLines/overflow opsional untuk angka
- *  di kotak sempit (Ellipsis seperti Text polos sebelumnya). */
+/** Animasi hitung naik angka saat komposisi pertama muncul. */
 @Composable
 fun AnimatedAmount(value: Int, style: TextStyle, color: Color, maxLines: Int = Int.MAX_VALUE, overflow: TextOverflow = TextOverflow.Clip, format: (Int) -> String = { formatIDR(it) }) {
-    // format HARUS tetap jadi param terakhir: LabaScreen memakai trailing
-    // lambda `{ "$it" }` untuk format — param baru ditaruh SEBELUM format.
-    // remember (bukan rememberSaveable): saat pindah tab komposisi layar
-    // dimusnahkan, jadi kembali ke tab ini `shown` mulai dari 0 lagi dan
-    // angka menghitung naik seperti awal (permintaan Achmad 2026-11-16).
+    // Biarkan format sebagai parameter terakhir agar pemanggil trailing lambda (LabaScreen) tetap valid.
     var shown by remember { mutableStateOf(0) }
     val animated by animateIntAsState(
         targetValue = shown,
@@ -179,30 +157,32 @@ fun AnimatedAmount(value: Int, style: TextStyle, color: Color, maxLines: Int = I
     Text(format(animated), color = color, style = style, fontWeight = FontWeight.SemiBold, maxLines = maxLines, overflow = overflow)
 }
 
-
-/** Skala tombol saat ditekan — selalu 1f sejak semua animasi dihapus
- *  (2026-11-10); fungsi dipertahankan supaya pemanggil tidak berubah. */
+/** Overload Long untuk agregasi Rupiah yang bisa melampaui Int.MAX_VALUE tanpa truncation. */
 @Composable
-fun pressBounceScale(interactionSource: MutableInteractionSource): Float = 1f
+fun AnimatedAmount(value: Long, style: TextStyle, color: Color, maxLines: Int = Int.MAX_VALUE, overflow: TextOverflow = TextOverflow.Clip, format: (Long) -> String = { formatIDR(it) }) {
+    var from by remember { mutableStateOf(0L) }
+    var target by remember { mutableStateOf(0L) }
+    val progress = remember { Animatable(1f) }
+    LaunchedEffect(value) {
+        from = if (progress.value >= 1f) target else (from + ((target - from).toDouble() * progress.value)).toLong()
+        target = value
+        progress.snapTo(0f)
+        progress.animateTo(1f, tween(durationMillis = 800, easing = FastOutSlowInEasing))
+    }
+    val displayed = if (progress.value >= 1f) target else (from + ((target - from).toDouble() * progress.value)).toLong()
+    Text(format(displayed), color = color, style = style, fontWeight = FontWeight.SemiBold, maxLines = maxLines, overflow = overflow)
+}
 
 
-/** Tombol stepper +/- Kasir dengan pantulan saat ditekan. */
 @Composable
-/** Tombol −/+ di keranjang: ringkas (32dp) supaya muat satu baris dengan nama, harga, dan hapus. */
 fun StepperButton(icon: ImageVector, description: String, onClick: () -> Unit) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val scale = pressBounceScale(interactionSource)
-    IconButton(onClick = onClick, interactionSource = interactionSource, modifier = Modifier.size(48.dp).graphicsLayer(scaleX = scale, scaleY = scale)) {
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
         Icon(icon, description, modifier = Modifier.size(20.dp))
     }
 }
 
 
-/** Chip penanda cara bayar di kartu pembelian Faktur PBF. Gaya lembut
- *  (soft tonal) — pilihan Achmad 2026-11-01 dari gambar pratinjau chip:
- *  wadah netral surfaceContainerHigh; "Cash" teks + ikon biru primer,
- *  "Kredit" teks + ikon jam tertiary supaya pembelian belum lunas
- *  langsung terlihat. */
+/** Chip status pembayaran PBF (Cash / Kredit). */
 @Composable
 fun PurchasePaymentChip(paymentType: String) {
     val kredit = paymentType == "KREDIT"
@@ -258,9 +238,7 @@ fun SalePaymentChip(paymentMethod: String) {
 }
 
 
-/** Sisa hari menuju tanggal jatuh tempo (negatif = sudah lewat); null bila
- *  tanggalnya kosong/rusak. Dihitung dari kunci hari "yyyy-MM-dd" via tengah
- *  malam UTC supaya tidak bergeser zona waktu. */
+/** Sisa hari menuju tanggal jatuh tempo berbasis tanggal WIB via tengah malam UTC. */
 fun dueDaysLeft(dueDate: String): Long? {
     val due = utcMidnightMillis(dueDate) ?: return null
     val today = utcMidnightMillis(dayKeyID(Date())) ?: return null
@@ -286,9 +264,7 @@ fun PriceModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 
-/** Centang sukses pembayaran: lingkaran membesar dengan pegas, centang
- *  tergambar. Ukuran bisa diperbesar (fase sukses pembayaran memakai
- *  120.dp); padding dan tebal garis diskalakan mengikuti ukuran. */
+/** Ikon centang sukses pembayaran beranimasi yang menskalakan padding dan ketebalan garis sesuai ukuran. */
 @Composable
 fun AnimatedCheckmark(size: Dp = 56.dp) {
     var started by remember { mutableStateOf(false) }
@@ -341,23 +317,82 @@ fun AnimatedCheckmark(size: Dp = 56.dp) {
 }
 
 
-/** Modifikator penanda kritis statis (tanpa loop berkedip terus-menerus). */
-@Composable
-fun Modifier.pulseKritis(): Modifier = this
-
-
-// Warna aksen layar memakai peran colorScheme resmi tema (lihat Theme.kt).
-// Satu pengecualian atas permintaan Achmad (2026-11-01): pilihan Kas
-// Masuk di sheet Catat Kas memakai biru tua pekat (peran skema terlalu
-// pucat di mode gelap untuk penanda masuk), dengan teks putih di atasnya.
-// Kas Keluar memakai colorScheme.error (R28, audit 2026-11-15 — unifikasi
-// merah #BA1A1A, 2026-11-14), bukan lagi merah hardcode.
 val KasMasukBlue = ForestStatusOnline
 
+@Composable
+fun rememberResumeTrigger(): MutableIntState {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val resumeKey = remember { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) resumeKey.intValue++
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    return resumeKey
+}
 
 @Composable
-fun DemoBanner() {
-    // Mode offline: semua data tersimpan di HP (Room), tidak ada banner demo.
+fun LoadErrorContent(title: String, detail: String?, boldTitle: Boolean = true, onRetry: () -> Unit) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = if (boldTitle) FontWeight.Bold else FontWeight.Normal,
+            color = MaterialTheme.colorScheme.error
+        )
+        Spacer(Modifier.height(SpaceS))
+        Text(detail.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(SpaceS))
+        Button(onClick = onRetry) { Text(tr("Coba lagi", "Try again")) }
+    }
+}
+
+@Composable
+fun LoadErrorCard(
+    title: String,
+    detail: String?,
+    boldTitle: Boolean = true,
+    useExtraLargeShape: Boolean = true,
+    onRetry: () -> Unit
+) {
+    ExpressiveCard(
+        shape = if (useExtraLargeShape) MaterialTheme.shapes.extraLarge else RoundedCornerShape(RadiusCard),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Box(Modifier.padding(16.dp)) {
+            LoadErrorContent(title = title, detail = detail, boldTitle = boldTitle, onRetry = onRetry)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppDatePickerDialog(
+    state: DatePickerState,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+    onClear: (() -> Unit)? = null
+) {
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text("OK") }
+        },
+        dismissButton = {
+            Row {
+                if (onClear != null) {
+                    TextButton(onClick = onClear) { Text(tr("Hapus", "Clear")) }
+                }
+                TextButton(onClick = onDismiss) { Text(tr("Batal", "Cancel")) }
+            }
+        }
+    ) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            DatePicker(state = state)
+        }
+    }
 }
 
 
@@ -372,12 +407,7 @@ fun StockBadge(stock: Int, showCount: Boolean = true, large: Boolean = false) {
         "Rendah" -> tr("Rendah", "Low")
         else -> tr("Habis", "Out of stock")
     }
-    // ST1 Kartu Baris (2026-11-13, pilihan Achmad dari papan ST1-ST6):
-    // pil SOLID berwarna status dengan teks putih — sesuai mock ST1.
-    // Warna dibuat tetap di kedua tema supaya kontras teks putih terjaga
-    // (error tema #BA1A1A di kedua mode); "Habis" memakai
-    // colorScheme.error (R28, audit 2026-11-15), bukan merah hardcode.
-    // Animasi pulseKritis saat stok habis tetap dipertahankan.
+    // Warna pil status dibuat tetap di kedua tema demi kontras teks putih.
     val bg = when (label) {
         "Aman" -> StockSafeBg
         "Sedang" -> StockMediumBg
@@ -410,18 +440,9 @@ fun StockBadge(stock: Int, showCount: Boolean = true, large: Boolean = false) {
     }
 }
 
-// ---------- Beranda ----------
 
 
-// Kolom cari (BasicTextField + decorationBox), dipakai Kasir & Stok.
-// V1 (pilihan Achmad 2026-11-16): kotak 20dp surfaceContainerHigh
-// tanpa garis tepi — senada kotak stat P3 / baris K1 / shortcut R1,
-// bukan lagi pill 22dp. Tombol X di kanan muncul saat ada teks,
-// untuk hapus pencarian. Tinggi 48dp.
-// OutlinedTextField tidak dipakai di sini karena tinggi paksa yang kecil
-// membuat teksnya terpotong — OutlinedTextField Material 3 mencadangkan
-// ruang untuk label dan tinggi minimalnya ~56dp. Dengan BasicTextField,
-// padding dan posisi teks diatur sendiri sehingga tidak ada yang terpotong.
+// Pakai BasicTextField alih-alih OutlinedTextField agar teks tidak terpotong di tinggi 48dp.
 @Composable
 fun SearchField(
     value: String,
@@ -493,4 +514,3 @@ fun SortToggle(sortAz: Boolean, onToggle: () -> Unit) {
     }
 }
 
-// ---------- Kasir ----------

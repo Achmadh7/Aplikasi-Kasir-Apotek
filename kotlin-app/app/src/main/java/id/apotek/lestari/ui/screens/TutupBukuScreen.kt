@@ -35,25 +35,15 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-// Layar Tutup Buku Bulanan (TB1, pilihan Achmad 2026-11-17): kunci bulan
-// yang sudah lewat supaya penjualan dan kasnya tidak bisa diubah lagi.
-// Data tetap tersimpan dan tiap bulan tertutup bisa diekspor ke Excel
-// (format J5 yang sama seperti ekspor Laba).
 
 @Composable
 fun TutupBukuScreen(onMintaSync: () -> Unit = {}) {
     val context = LocalContext.current
-    // am214: warna pill per tema (gelap = terang, terang = pekat).
-    val gelap = LocalIsDarkTheme.current
     val scope = rememberCoroutineScope()
     var msg by remember { mutableStateOf("") }
     var tutup by remember { mutableStateOf<List<ClosedMonthEntity>>(emptyList()) }
-    // S11 (audit 2026-11-17): bulan lampau yang terlewat (lebih tua dari
-    // bulan lalu, belum ditutup, ada penjualannya) — supaya bisa ditutup.
     var terlewat by remember { mutableStateOf<List<String>>(emptyList()) }
     var rekapPerBulan by remember { mutableStateOf<Map<String, RekapPenjualan>>(emptyMap()) }
-    // R17 (audit 2026-11-18): bulan yang rekapnya gagal dimuat — kartunya
-    // menampilkan galat + tombol coba lagi, bukan "Memuat…" selamanya.
     var gagalMuat by remember { mutableStateOf<Set<String>>(emptySet()) }
     var muatUlang by remember { mutableIntStateOf(0) }
     var konfirmasiTutup by remember { mutableStateOf<String?>(null) }
@@ -109,9 +99,6 @@ fun TutupBukuScreen(onMintaSync: () -> Unit = {}) {
                 is ApiResult.Success -> {
                     tutup = r.data
                     val tutupSetMuatan = r.data.map { it.bulan }.toSet()
-                    // S11: bulan lampau yang terlewat — mundur sampai 12
-                    // bulan dari bulan lalu; yang ada penjualannya ikut
-                    // dimuat supaya bisa ditutup/diekspor.
                     val kandidat = mutableListOf<String>()
                     var mundur = bulanSebelumnya(bulanLalu)
                     repeat(12) {
@@ -137,15 +124,7 @@ fun TutupBukuScreen(onMintaSync: () -> Unit = {}) {
     }
     // Muat ulang setiap kali layar kembali tampil (pola yang sama dengan
     // LabaScreen): penjualan dari Kasir ikut terhitung.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var resumeKey by remember { mutableIntStateOf(0) }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) resumeKey++
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    var resumeKey by rememberResumeTrigger()
     LaunchedEffect(muatUlang, resumeKey) { muat() }
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -154,7 +133,7 @@ fun TutupBukuScreen(onMintaSync: () -> Unit = {}) {
     ) {
         item {
             Column {
-                KartuHeaderPremium(tr("Tutup Buku", "Close Books"), Icons.Default.Lock)
+                KartuHeaderPremium(tr("Tutup Buku", "Close Books"))
                 Spacer(Modifier.height(SpaceL))
                 if (msg.isNotEmpty()) {
                     Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
@@ -183,7 +162,6 @@ fun TutupBukuScreen(onMintaSync: () -> Unit = {}) {
                     )
                     Spacer(Modifier.height(SpaceM))
                 }
-                // S11: bulan yang terlewat — bisa ditutup seperti bulan lalu.
                 if (terlewat.isNotEmpty()) {
                     Text(tr("Bulan yang terlewat", "Missed months"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(SpaceS))
@@ -260,10 +238,6 @@ fun TutupBukuScreen(onMintaSync: () -> Unit = {}) {
                             is ApiResult.Success -> {
                                 msg = awalanBerhasil + namaBulanIndonesia(bulan) + akhiranBuka
                                 muatUlang++
-                                // R1 (audit 2026-11-18): sinkronkan supaya
-                                // perubahan awan yang tertunda di bulan itu
-                                // (mis. tombstone penghapusan) langsung
-                                // diterapkan.
                                 onMintaSync()
                             }
                             is ApiResult.Error -> msg = r.message
@@ -295,7 +269,6 @@ private fun KartuBulanTutup(
 ) {
     ExpressiveCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column(Modifier.padding(12.dp)) {
-            // TB-R1: status jadi pill warna di kanan atas kartu.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(namaBulanIndonesia(bulan), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
@@ -310,7 +283,6 @@ private fun KartuBulanTutup(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            // R17: bila rekap gagal dimuat, beri tahu pengguna (bukan "Memuat…").
             if (gagalMuat) {
                 Spacer(Modifier.height(4.dp))
                 Text(tr("Gagal memuat rekap bulan ini.", "Failed to load this month's recap."), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
@@ -323,9 +295,6 @@ private fun KartuBulanTutup(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            // R17: tombol "Coba lagi" hanya saat rekap gagal dimuat;
-            // sebelumnya tombol itu tampil di semua kartu karena
-            // onMuatUlang selalu diisi (bug am195, diperbaiki am203).
             if (onTutup != null || onExcel != null || onBuka != null || (gagalMuat && onMuatUlang != null)) {
                 Spacer(Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

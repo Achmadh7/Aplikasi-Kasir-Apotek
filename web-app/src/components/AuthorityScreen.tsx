@@ -220,6 +220,7 @@ export const AuthorityScreen: React.FC = () => {
 
   const handleChangePin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isOwner || !unlocked) return;
     if (newPin.length < 4) {
       notify('PIN baru minimal 4 digit angka', 'error');
       return;
@@ -230,6 +231,7 @@ export const AuthorityScreen: React.FC = () => {
     }
     setSaving(true);
     try {
+      await reauthenticateOwnerWithGoogle();
       const saved = await saveAuthorityPin(newPin);
       setPinConfig(saved);
       setNewPin('');
@@ -376,7 +378,6 @@ export const AuthorityScreen: React.FC = () => {
 
     return (
       <div className="max-w-md mx-auto mt-2 sm:mt-6">
-        {/* Unified Single Vault Card (Opsi 2: Forest Header + Cream Body) */}
         <form
           onSubmit={isSettingPin ? handleSetupPin : handleUnlock}
           onAnimationEnd={() => setShaking(false)}

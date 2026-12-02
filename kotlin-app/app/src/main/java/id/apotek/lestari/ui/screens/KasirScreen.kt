@@ -85,22 +85,13 @@ import java.util.TimeZone
 
 class CartItem(val medicine: Medicine, qty: Int) {
     var qty by mutableStateOf(qty)
-    // Pilihan harga per item di keranjang: ecer (bawaan) atau grosir
-    // (permintaan Achmad 2026-10-29). Harga satuan yang berlaku dihitung
-    // dari pilihan ini; Repository.createSale menerapkan aturan yang sama
-    // saat harga disimpan ke penjualan.
     var useWholesale by mutableStateOf(false)
     val unitPrice: Int
         get() = if (useWholesale && medicine.wholesalePrice > 0) medicine.wholesalePrice else medicine.sellPrice
 }
 
 
-/**
- * Millis tengah malam UTC untuk tanggal "yyyy-MM-dd" — dipakai sebagai
- * initialSelectedDateMillis DatePicker. DatePicker memakai UTC, sedangkan
- * parseISODate memakai timezone default HP untuk pola "yyyy-MM-dd", sehingga
- * tanggal yang dipilih sebelumnya bisa geser 1 hari di zona WIB.
- */
+/** Konversi "yyyy-MM-dd" ke tengah malam UTC agar selaras dengan ekspektasi initialSelectedDateMillis DatePicker. */
 fun utcMidnightMillis(dateKey: String): Long? {
     if (dateKey.isBlank()) return null
     return try {
@@ -114,11 +105,7 @@ fun utcMidnightMillis(dateKey: String): Long? {
 }
 
 
-/** Pemilih tanggal maksimum hari ini — untuk tanggal yang tidak boleh dari
- * masa depan (tanggal entri Catat Kas & Tanggal Beli PBF; audit 2026-11-02,
- * M3: entri bertanggal depan terhitung di Saldo Kas tapi tak terlihat di
- * filter Hari Ini/Bulan Ini). Tanggal kedaluwarsa & jatuh tempo TIDAK
- * memakai ini karena memang berada di masa depan. */
+/** Batas SelectableDates maksimal hari ini untuk tanggal Catat Kas & Pembelian PBF. */
 object NoFutureDates : SelectableDates {
     override fun isSelectableDate(utcTimeMillis: Long): Boolean {
         val todayMillis = utcMidnightMillis(dayKeyID(Date())) ?: return true
@@ -139,8 +126,6 @@ fun dayKeyToIsoUtc(dayKey: String): String? {
 @Composable
 fun KasirScreen() {
     var medicines by remember { mutableStateOf<List<Medicine>>(emptyList()) }
-    // Pesan kegagalan muat (S11, audit 2026-11-15): tanpa ini, kegagalan
-    // muat diam-diam menampilkan daftar obat kosong.
     var loadError by remember { mutableStateOf<String?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
     var sortAz by remember { mutableStateOf(true) }
@@ -155,22 +140,13 @@ fun KasirScreen() {
     var payCount by remember { mutableIntStateOf(0) }
     var isPaying by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    // Fase sukses besar setelah Bayar (varian 1 pilihan Achmad 2026-11-04):
-    // sheet menampilkan centang besar di tengah sebelum struk muncul,
-    // menggantikan baris centang kecil lama yang gampang terlewat.
     var successPhase by remember { mutableStateOf(false) }
     var successMethod by remember { mutableStateOf("") }
     var successTotal by remember { mutableIntStateOf(0) }
     var successChange by remember { mutableIntStateOf(0) }
-    // Struk terakhir disimpan sebagai id saja, lalu dimuat ulang dari repo.
-    // Deklarasi ini SENGAJA di atas blok animasi struk: LaunchedEffect di
-    // bawah membaca lastSale, dan Kotlin 2.4 menolak referensi ke variabel
-    // yang deklarasinya masih di bawah (build 2026-11-04: "Unresolved
-    // reference 'lastSale'"). Jangan pindahkan kembali ke bawah.
+    // Deklarasikan di atas LaunchedEffect animasi struk karena Kotlin melarang referensi maju lokal.
     var lastSaleId by rememberSaveable { mutableIntStateOf(0) }
     var lastSale by remember { mutableStateOf<Sale?>(null) }
-    // Pratinjau struk di sheet dilipat secara bawaan (desain K1, pilihan
-    // Achmad 2026-11-04) supaya tombol Bayar selalu terlihat tanpa gulir.
     var showReceiptPreview by remember { mutableStateOf(false) }
     var showSheet by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -179,22 +155,13 @@ fun KasirScreen() {
     // cart sendiri dibangun ulang dari daftar obat begitu tersedia.
     var savedCart by rememberSaveable { mutableStateOf<List<Int>>(emptyList()) }
     val cart = remember { mutableStateListOf<CartItem>() }
-    // R16 (audit 2026-11-15): bersihkan pesan keranjang basi begitu isi
-    // keranjang berubah (tambah/kurang/hapus/bayar); pesan batas stok
-    // sendiri tidak mengubah keranjang, jadi tidak ikut terhapus.
     LaunchedEffect(cart.size, cart.sumOf { it.qty }) { cartMsg = "" }
-    // Penanda pemulihan awal keranjang sudah selesai (daftar obat pertama
-    // kali tersedia). Selama false, penulisan savedCart ditahan supaya data
-    // tersimpan tidak tertimpa keranjang kosong sebelum sempat dipulihkan.
+    // Tahan penulisan savedCart sampai pemulihan awal keranjang dari daftar obat selesai.
     var cartInitialized by remember { mutableStateOf(false) }
     // Obat yang jumlahnya sedang diubah lewat dialog ketik angka (null = dialog tutup).
     var qtyEditTarget by remember { mutableStateOf<CartItem?>(null) }
     val scope = rememberCoroutineScope()
-    // Menutup sheet Kasir DENGAN animasi: sheetState.hide() menganimasikan
-    // sheet turun terlebih dahulu, baru sheet dilepas dari komposisi.
-    // Menyetel showSheet = false secara langsung membuat sheet hilang
-    // sekejap tanpa animasi (dilaporkan Achmad 2026-11-01 pada tombol
-    // Tutup setelah pembayaran selesai).
+    // Panggil sheetState.hide() sebelum showSheet = false agar animasi tutup berjalan penuh.
     val closeSheet: () -> Unit = {
         scope.launch { sheetState.hide() }.invokeOnCompletion {
             if (!sheetState.isVisible) showSheet = false
@@ -202,13 +169,7 @@ fun KasirScreen() {
     }
     // Supaya field Uang Diterima otomatis tergulir ke atas keyboard saat diketuk.
     val amountBringIntoView = remember { BringIntoViewRequester() }
-    // Animasi "terbang ke keranjang": saat obat ditambahkan, ikon obat melayang
-    // dari kartu obat yang diketuk ke bar keranjang. Posisi dicatat dalam
-    // koordinat window lalu diubah ke koordinat lokal Box root (dikurangi
-    // posisi window Box root). cardCenters = pusat kartu obat per id obat.
-    // Posisi-posisi ini HANYA dibaca di click handler — disimpan di holder
-    // biasa (bukan state), supaya onGloballyPositioned saat scroll tidak
-    // menulis snapshot di tiap frame (jitter).
+    // Simpan koordinat window di holder non-state agar onGloballyPositioned tidak memicu rekomposisi saat scroll.
     val layoutPos = remember { LayoutPos() }
     var flyFrom by remember { mutableStateOf<Offset?>(null) }
     var flyTo by remember { mutableStateOf(Offset.Zero) }
@@ -216,18 +177,7 @@ fun KasirScreen() {
     // Density dibaca di sini (saat komposisi) supaya bisa dipakai di dalam
     // handler klik untuk menghitung posisi fallback target.
     val flyDensity = LocalDensity.current
-    // Muat ulang setiap kali layar kembali tampil (ON_RESUME) — pola yang
-    // sama seperti Laba/Obat Terlaris/Pengingat/Faktur PBF, supaya data
-    // selalu segar setelah ada perubahan dari menu lain.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var resumeKey by remember { mutableStateOf(0) }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) resumeKey++
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    var resumeKey by rememberResumeTrigger()
     LaunchedEffect(resumeKey) {
         when (val r = repo.listMedicines()) {
             is ApiResult.Success -> { medicines = r.data.medicines; loadError = null }
@@ -235,9 +185,6 @@ fun KasirScreen() {
             is ApiResult.Loading -> Unit
         }
     }
-    // Pulihkan keranjang dari data tersimpan, sekali saja, begitu daftar
-    // obat pertama kali tersedia. Sesudah itu cartInitialized menyala dan
-    // penulisan savedCart di bawah mengambil alih.
     LaunchedEffect(medicines) {
         if (medicines.isNotEmpty() && !cartInitialized) {
             if (cart.isEmpty() && savedCart.isNotEmpty()) {
@@ -255,13 +202,7 @@ fun KasirScreen() {
             cartInitialized = true
         }
     }
-    // Simpan isi keranjang (id + qty + pilihan grosir) setiap kali berubah —
-    // TERMASUK saat kosong, supaya keranjang yang dikosongkan manual tidak
-    // bangkit lagi setelah rotasi atau pindah tab (audit 2026-11-02, M1:
-    // sebelumnya penulisan diskip saat kosong, jadi isi lama bertahan di
-    // savedCart dan dipulihkan lagi). Pilihan grosir ikut disimpan (audit
-    // N2, 2026-10-30): tanpa itu, item yang dipulihkan diam-diam kembali ke
-    // harga Ecer dan total berubah sementara isian Uang Diterima tetap.
+    // Simpan juga state keranjang kosong ke savedCart agar reset keranjang bertahan saat rotasi.
     val cartSnapshot = cart.map { Triple(it.medicine.id, it.qty, it.useWholesale) }
     LaunchedEffect(cartSnapshot, cartInitialized) {
         if (cartInitialized) {
@@ -282,20 +223,13 @@ fun KasirScreen() {
             lastSale = (repo.getSaleById(lastSaleId) as? ApiResult.Success)?.data
         }
     }
-    // Filter+urut HANYA dihitung ulang saat data/pencarian/urutan berubah
-    // (bukan tiap recomposition — mis. tiap ketuk + di keranjang).
     val filtered by remember {
         derivedStateOf { medicines.filter { search.isBlank() || it.name.contains(search, true) || it.category.contains(search, true) || (it.barcode?.contains(search) == true) } }
     }
     val sorted by remember {
         derivedStateOf { if (sortAz) filtered.sortedBy { it.name.lowercase() } else filtered.sortedByDescending { it.name.lowercase() } }
     }
-    // R44 (audit 2026-11-15): total dihitung dengan Long supaya harga x qty
-    // tidak meluber diam-diam menjadi negatif; repo (dan entity Room) tetap
-    // Int, jadi total di atas Int.MAX_VALUE ditolak lewat canPay.
-    // R18 (audit 2026-11-18): harga diambil dari daftar obat TERKINI,
-    // bukan snapshot saat obat masuk keranjang — supaya total yang tampil
-    // sama dengan yang ditagih createSale (yang membaca harga dari DB).
+    // Hitung total pakai Long dari harga obat terkini (sama seperti createSale) sebelum guard Int.MAX_VALUE.
     val total = cart.sumOf { item ->
         val terbaru = medicines.firstOrNull { it.id == item.medicine.id }
         val harga = terbaru?.let { if (item.useWholesale && it.wholesalePrice > 0) it.wholesalePrice else it.sellPrice } ?: item.unitPrice
@@ -312,19 +246,13 @@ fun KasirScreen() {
                 layoutPos.rootSize = it.size
             }
     ) {
-        // Daftar obat memenuhi layar; keranjang & pembayaran pindah ke bottom sheet.
-        // S12 (audit 2026-11-15): LazyColumn menggantikan Column+verticalScroll
-        // supaya daftar panjang tidak dirender sekaligus.
         LazyColumn(
             Modifier.fillMaxSize().imePadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-        KartuHeaderPremium(tr("Kasir", "Cashier"), Icons.Default.PointOfSale)
+        KartuHeaderPremium(tr("Kasir", "Cashier"))
         Spacer(Modifier.height(SpaceL))
-        DemoBanner()
-        // A-Z di samping search (pilihan Achmad 2026-11-16): satu baris,
-        // search weight 1f + tombol urut 36dp rata tengah vertikal.
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             SearchField(
                 value = search, onValueChange = { search = it },
@@ -337,23 +265,16 @@ fun KasirScreen() {
             Spacer(Modifier.height(SpaceS))
             Text(cartMsg, style = MaterialTheme.typography.bodySmall)
         }
-        // S11: kartu galat muat + tombol coba lagi (pola Beranda S10).
         if (loadError != null) {
             Spacer(Modifier.height(SpaceS))
-            ExpressiveCard(shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(tr("Gagal memuat daftar obat.", "Failed to load the medicine list."), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.height(SpaceS))
-                    Text(loadError ?: "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(SpaceS))
-                    Button(onClick = { loadError = null; resumeKey++ }) { Text(tr("Coba lagi", "Try again")) }
-                }
+            LoadErrorCard(tr("Gagal memuat daftar obat.", "Failed to load the medicine list."), loadError) {
+                loadError = null
+                resumeKey++
             }
         }
             }
             itemsIndexed(sorted, key = { _, m -> m.id }) { _, m ->
                 val out = m.stock <= 0 || m.sellPrice <= 0
-                // K1 (pilihan Achmad 2026-11-16): kotak 20dp senada P3.
                 ExpressiveCard(
                     shape = RoundedCornerShape(20.dp),
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -368,11 +289,7 @@ fun KasirScreen() {
                             lastSaleId = 0
                             payMsg = ""
                             if (ex != null) ex.qty++ else cart.add(CartItem(m, 1))
-                            // Picu animasi terbang ke keranjang: dari pusat kartu
-                            // obat ini ke pusat bar keranjang (koordinat lokal Box).
-                            // Kalau posisi bar keranjang belum tercatat (keranjang
-                            // masih kosong saat obat pertama ditambah), pakai
-                            // perkiraan tengah-bawah layar sebagai target.
+                            // Pakai posisi perkiraan bawah layar bila bar keranjang belum terukur pada item pertama.
                             val start = layoutPos.cardCenters[m.id]
                             if (start != null) {
                                 val fallbackTarget = Offset(
@@ -386,13 +303,6 @@ fun KasirScreen() {
                         }
                     }
                 ) {
-                    // KR1 (2026-11-13, pilihan Achmad dari papan KR1-KR6,
-                    // TANPA tombol + atas permintaannya): baris dua baris —
-                    // nama + pil status solid (ala ST1), lalu kategori +
-                    // harga. J1 (2026-11-13): pil membawa angka stok
-                    // ("Stok 24 • Aman") via showCount = true. Ketuk kartu
-                    // tetap menambah ke keranjang & animasi terbang tidak
-                    // berubah; batas stok tetap dijaga saat menambah.
                     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
@@ -432,7 +342,6 @@ fun KasirScreen() {
             exit = ExitTransition.None,
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
-            // K1: bar keranjang ikut kotak 20dp senada P3.
             ExpressiveCard(
                 shape = RoundedCornerShape(20.dp),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -471,15 +380,7 @@ fun KasirScreen() {
         }
 
 
-        // Overlay animasi terbang ke keranjang: ikon obat melayang dari kartu
-        // yang diketuk ke bar keranjang, mengecil & memudar. Overlay ini tidak
-        // menghalangi sentuhan (tidak ada clickable di dalamnya).
-        // Posisi dianimasikan lewat progress 0f -> 1f + lerp manual, bukan
-        // Animatable<Offset> — Offset.VectorConverter tidak ter-resolve di
-        // versi Compose ini (itu penyebab error build). coroutineScope
-        // menunggu ketiga animasi selesai dulu sebelum overlay dihapus —
-        // tanpa itu, flyFrom = null langsung jalan dan overlay hilang
-        // sebelum animasi terlihat.
+        // Animasikan lerp lewat progress Float (hindari Offset.VectorConverter) dan tunggu sebelum reset flyFrom.
         if (flyFrom != null) {
             key(flyId) {
                 val start = checkNotNull(flyFrom)
@@ -535,8 +436,6 @@ fun KasirScreen() {
             sheetMaxWidth = adaptiveSheetMaxWidth(),
             shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         ) {
-            // KT1 Tombol Bayar Menempel: isi sheet dibatasi tingginya dan
-            // bergulir sendiri; tombol Bayar menempel di footer bawah.
             val tinggiLayar = LocalConfiguration.current.screenHeightDp.dp
             Column(Modifier.heightIn(max = tinggiLayar * 0.7f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -605,13 +504,10 @@ fun KasirScreen() {
                             Spacer(Modifier.height(SpaceL))
                             Text(tr("Uang diterima", "Cash received"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Spacer(Modifier.height(SpaceS))
-                            val firstRoundUp = (total / 50000 + 1) * 50000
-                            val nominalOptions = listOf(total, firstRoundUp, firstRoundUp + 50000, firstRoundUp + 100000)
+                            val nominalOptions = opsiNominalTunaiKasir(total)
                             nominalOptions.chunked(2).forEach { rowOptions ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(SpaceS)) {
                                     rowOptions.forEach { amount ->
-                                        // R44: amount Long — bandingkan sebagai
-                                        // Long (Int == Long selalu false).
                                         val selectedCard = paid.toLong() == amount
                                         Surface(
                                             onClick = {
@@ -672,11 +568,6 @@ fun KasirScreen() {
                 }
 
                     cart.forEachIndexed { index, ci ->
-                        // Dua baris per item: (nama | total baris), lalu
-                        // (pilihan Ecer/Grosir | stepper jumlah | hapus | harga
-                        // satuan). Pilihan harga ditaruh persis di samping tombol
-                        // -/+ jumlah, dan ikon hapus di sebelah kanan tombol +
-                        // (keduanya sesuai permintaan Achmad 2026-10-29).
                         Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(ci.medicine.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -710,8 +601,6 @@ fun KasirScreen() {
                                 }
                                 StepperButton(Icons.Default.Add, tr("Tambah", "Increase")) {
                                     if (ci.qty < ci.medicine.stock) ci.qty++
-                                    // R16: beri tahu saat sudah di batas stok
-                                    // (sebelumnya ketukan diam tanpa pesan).
                                     else cartMsg = tr("Stok ${ci.medicine.name} hanya ${ci.medicine.stock}, tidak bisa ditambah lagi", "Only ${ci.medicine.stock} of ${ci.medicine.name} in stock, can't add more")
                                 }
                                 Spacer(Modifier.width(8.dp))
@@ -728,14 +617,8 @@ fun KasirScreen() {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
-                // Pratinjau struk sebelum bayar — kasir bisa cek isi, total,
-                // metode, dan kembalian dulu; ikut berubah saat keranjang,
-                // metode, atau uang diterima diubah.
                 if (cart.isNotEmpty()) {
                     Spacer(Modifier.height(SpaceL))
-                    // Desain K1: pratinjau dilipat di balik tombol Lihat —
-                    // dibuka hanya saat kasir mau memeriksa isi struk.
-                    // Tanpa AnimatedVisibility (aturan anti-jitter sheet).
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(tr("Pratinjau struk", "Receipt preview"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
                         TextButton(onClick = { showReceiptPreview = !showReceiptPreview }) {
@@ -754,19 +637,12 @@ fun KasirScreen() {
                         )
                     }
                 }
-                // R44: total di atas Int.MAX_VALUE tidak bisa diproses
-                // (entity Room tetap Int; repo juga menolaknya) — beri tahu
-                // pengguna, jangan cuma menonaktifkan tombol Bayar.
                 if (total > Int.MAX_VALUE) {
                     Text(tr("Total terlalu besar untuk diproses (melebihi batas Rp 2,1 miliar).", "The total is too large to process (over the Rp 2.1 billion limit)."), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.height(SpaceS))
                 }
                 }
-                // Struk muncul dengan animasi (2026-11-18, permintaan
-                // Achmad): memudar + naik dari bawah selama 300ms, selaras
-                // dengan animasi tab TB1 dan form Catat Kas AK2. Dipilih
-                // slide+fade (bukan expandVertically) supaya tinggi layout
-                // tidak ikut beranimasi dan sheet tidak bergetar.
+                // Gunakan slide+fade (bukan expandVertically) agar tinggi sheet tidak bergetar.
                 AnimatedVisibility(
                     visible = !successPhase && lastSale != null,
                     enter = fadeIn(animationSpec = tween(300)) + slideInVertically(
@@ -791,28 +667,21 @@ fun KasirScreen() {
                     }
                 }
             }
-            // Footer menempel (KT1): tombol Bayar + pesan galat selalu
-            // terlihat saat isi sheet digulir.
             if (cart.isNotEmpty()) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 24.dp).imePadding()) {
-                    val bayarInteraction = remember { MutableInteractionSource() }
-                    val bayarScale = pressBounceScale(bayarInteraction)
                     Button(
                         onClick = {
                             if (isPaying) return@Button
                             isPaying = true
                             scope.launch {
                                 try {
-                                    // R44: amt Long -> Int; aman karena canPay
-                                    // menjamin total <= Int.MAX_VALUE (paid pun Int).
                                     val amt = (if (method == "Tunai") paid.toLong() else total).toInt()
                                     val result = repo.createSale(
                                         CreateSaleArgs(cart.map { CreateSaleItemArgs(it.medicine.id, it.qty, it.useWholesale) }, method, amt),
                                         context = context
                                     )
                                     if (result is ApiResult.Success) {
-                                        // Masuk fase sukses besar: tangkap rincian
-                                        // pembayaran SEBELUM keranjang dikosongkan.
+                                        // Tangkap rincian sukses sebelum keranjang dikosongkan.
                                         successMethod = method
                                         successTotal = total.toInt()
                                         successChange = change.toInt()
@@ -827,9 +696,7 @@ fun KasirScreen() {
                                         lastSale = (repo.getSaleById(result.data.id) as? ApiResult.Success)?.data
                                         lastSaleId = result.data.id
                                     } else {
-                                        // Gagal: keranjang & uang diterima dibiarkan utuh supaya
-                                        // kasir bisa mencoba lagi tanpa mengulang input; muat ulang
-                                        // stok bila server menolak karena stok berubah di kasir lain.
+                                        // Muat ulang stok saat gagal agar sinkron bila ditolak karena perubahan stok server.
                                         val refreshed = (repo.listMedicines() as? ApiResult.Success)?.data?.medicines
                                         if (refreshed != null) medicines = refreshed
                                         payMsg = tr("Pembayaran gagal: ", "Payment failed: ") + ((result as? ApiResult.Error)?.message ?: tr("tidak diketahui", "unknown"))
@@ -840,20 +707,16 @@ fun KasirScreen() {
                             }
                         },
                         enabled = canPay && !isPaying,
-                        interactionSource = bayarInteraction,
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
                         shape = RoundedCornerShape(28.dp),
-                        modifier = Modifier.fillMaxWidth().height(52.dp).graphicsLayer(scaleX = bayarScale, scaleY = bayarScale)
+                        modifier = Modifier.fillMaxWidth().height(52.dp)
                     ) {
                         Text(
                             if (isPaying) tr("Memproses...", "Processing...") else tr("Bayar (${formatIDR(total)})", "Pay (${formatIDR(total)})"),
                             style = MaterialTheme.typography.titleMedium
                         )
                     }
-                    // Pesan galat pembayaran saja (keberhasilan sekarang lewat
-                    // fase sukses besar di atas). Sengaja TANPA AnimatedVisibility:
-                    // animasi mengembangnya bertabrakan dengan animasi tinggi
-                    // sheet (pegas draggable) sehingga gerak sheet terasa jitter.
+                    // Tanpa AnimatedVisibility agar perubahan tinggi sheet draggable tidak jitter.
                     if (payMsg.isNotEmpty()) {
                         Column {
                             Spacer(Modifier.height(SpaceS))
@@ -864,10 +727,6 @@ fun KasirScreen() {
             }
         }
     }
-    // Dialog ubah jumlah langsung: ketuk angka jumlah di keranjang, lalu ketik
-    // angka pasti — tidak perlu mengetuk + berulang kali. Jumlah 0 mengeluarkan
-    // obat dari keranjang (sama seperti − saat jumlah 1); jumlah di atas stok
-    // dijepit ke stok (sama seperti tombol +).
     if (qtyEditTarget != null) {
         val target = checkNotNull(qtyEditTarget)
         var qtyText by remember { mutableStateOf("${target.qty}") }
@@ -914,7 +773,6 @@ fun KasirScreen() {
     }
 }
 
-// ---------- Stok Obat ----------
 
 // Holder posisi layout tanpa snapshot: hanya dibaca dari event handler
 // (animasi terbang ke keranjang), jadi tidak perlu memicu recomposition.

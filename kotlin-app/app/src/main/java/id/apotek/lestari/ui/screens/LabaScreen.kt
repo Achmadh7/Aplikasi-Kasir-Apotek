@@ -10,7 +10,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,17 +57,12 @@ import java.util.TimeZone
 @Composable
 fun LabaScreen() {
     var report by remember { mutableStateOf<ProfitReport?>(null) }
-    // Pesan kegagalan muat (audit 2026-11-02, M2): tanpa ini, kegagalan
-    // laporan membuat LoadingIndicator berputar selamanya.
     var loadError by remember { mutableStateOf<String?>(null) }
     var period by rememberSaveable { mutableStateOf("today") }
-    // Rekap penjualan Excel (J5): pesan hasil + file yang menunggu dipilih
-    // lewat SAF. Pola launcher sama seperti Export Stok (StokScreen).
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var msg by remember { mutableStateOf("") }
     var pendingRekap by remember { mutableStateOf<ByteArray?>(null) }
-    // Dialog pilih periode export (am222): Hari Ini atau Semua.
     var tampilPilihExport by remember { mutableStateOf(false) }
     val rekapLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ExcelHelper.MIME_XLSX)) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -82,9 +80,6 @@ fun LabaScreen() {
     }
     fun exportRekap(periode: String) {
         scope.launch {
-            // R31 (audit 2026-11-15): pembuatan byte Excel (POI) dulu tidak
-            // terlindungi — exception lolos tanpa pesan. Seluruh badan export
-            // kini di-runCatching dan kegagalan dilaporkan lewat msg.
             runCatching {
                 when (val r = repo.getRekapPenjualan(periode)) {
                     is ApiResult.Success -> {
@@ -104,9 +99,6 @@ fun LabaScreen() {
                             ExcelHelper.rekapPenjualanBytes(r.data, label)
                         }
                         pendingRekap = bytes
-                        // R32: stempel nama file di zona Asia/Jakarta seperti
-                        // semua logika periode/hari lainnya (bukan zona
-                        // default perangkat).
                         val stamp = SimpleDateFormat("yyyy-MM-dd", Locale("id", "ID")).apply { timeZone = TimeZone.getTimeZone("Asia/Jakarta") }.format(Date())
                         rekapLauncher.launch("Rekap-Penjualan-$slug-$stamp.xlsx")
                     }
@@ -118,19 +110,7 @@ fun LabaScreen() {
             }
         }
     }
-    // Muat ulang laporan setiap kali layar Laba kembali tampil (ON_RESUME),
-    // supaya penjualan terbaru dari Kasir ikut terhitung — bukan hanya saat
-    // periode berubah. Sebelumnya laporan hanya dimuat saat periode berubah,
-    // jadi penjualan yang dibuat setelah layar Laba dibuka tidak masuk.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var resumeKey by remember { mutableStateOf(0) }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) resumeKey++
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    var resumeKey by rememberResumeTrigger()
     LaunchedEffect(period, resumeKey) {
         when (val r = repo.getProfitReport(period)) {
             is ApiResult.Success -> { report = r.data; loadError = null }
@@ -148,9 +128,8 @@ fun LabaScreen() {
         item {
             
             Column {
-            KartuHeaderPremium(tr("Laba", "Profit"), Icons.Default.TrendingUp)
+            KartuHeaderPremium(tr("Laba", "Profit"))
             Spacer(Modifier.height(SpaceL))
-            DemoBanner()
             Row(horizontalArrangement = Arrangement.spacedBy(SpaceS), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 listOf("today" to tr("Hari Ini", "Today"), "month" to tr("Bulan Ini", "This Month"), "last30" to tr("30 Hari", "Last 30 Days"), "all" to tr("Semua", "All")).forEach { (k, l) ->
                     FilterChip(selected = period == k, onClick = { period = k }, label = { Text(l) })
@@ -176,14 +155,6 @@ fun LabaScreen() {
         report?.let { r ->
             item {
                 
-                // Desain LP4 (pilihan Achmad 2026-11-04): DUA kartu hero
-                // sejajar, biru primer dan hijau. Kartu biru PENJUALAN;
-                // kartu hijau LABA BERSIH = Laba Kotor - Biaya
-                // Operasional, dengan Laba Kotor = Penjualan - HPP (HPP
-                // kembali 2026-11-15). Angka formatIDR penuh lewat
-                // AnimatedAmount (titleLarge supaya muat sampai ~Rp 99 jt;
-                // maxLines = 1 + Ellipsis sebagai guard — N2 2026-11-16).
-                // Bentuk 12dp senada P3/R1/K1 (B1, pilihan Achmad 2026-11-16).
                 val netMarginPct = if (r.revenue > 0) r.netProfit * 100.0 / r.revenue else 0.0
                 val bersihBg = netProfitBg()
                 val bersihOn = netProfitOn()
@@ -215,10 +186,6 @@ fun LabaScreen() {
                 
                 ExpressiveCard(shape = RoundedCornerShape(20.dp), containerColor = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
-                        // Rincian (B1, 2026-11-16): baris label-nilai (HPP,
-                        // Laba Kotor, Biaya Operasional). Penjualan tidak
-                        // diulang di sini, sudah ada di kartu hero biru;
-                        // Laba Bersih sudah naik ke kartu hero hijau.
                         val detailRows = listOf(
                             tr("HPP", "Cost of Goods Sold") to formatIDR(r.hpp),
                             tr("Laba Kotor", "Gross Profit") to formatIDR(r.grossProfit),
@@ -260,70 +227,60 @@ fun LabaScreen() {
                         } else {
                             val maxProfit = daily.maxOf { it.profit }.coerceAtLeast(1)
                             val todayIndex = daily.lastIndex
-                            // Grafik mengikuti periode: <= 7 batang memenuhi lebar
-                            // kartu; lebih dari itu bisa digulir horizontal supaya
-                            // tiap batang tetap terbaca (kolom tetap 44dp).
                             val scrollable = daily.size > 7
+                            val useLazy = daily.size > 14
                             val chartScroll = rememberScrollState()
-                            if (scrollable) {
-                                // Buka grafik pada ujung terbaru (kanan) begitu
-                                // periode berubah (tunggu satu frame supaya
-                                // maxValue sudah terukur).
+                            val chartLazyState = rememberLazyListState()
+                            val chartGrow = remember { Animatable(0f) }
+                            LaunchedEffect(period, daily.size) {
+                                chartGrow.snapTo(0f)
+                                chartGrow.animateTo(1f, tween(durationMillis = 650, easing = FastOutSlowInEasing))
+                            }
+                            if (useLazy) {
+                                LaunchedEffect(period, daily.size) {
+                                    if (daily.isNotEmpty()) chartLazyState.scrollToItem(daily.lastIndex)
+                                }
+                            } else if (scrollable) {
                                 LaunchedEffect(period, daily.size) {
                                     withFrameNanos { }
                                     chartScroll.scrollTo(chartScroll.maxValue)
                                 }
                             }
                             Column {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().then(if (scrollable) Modifier.horizontalScroll(chartScroll) else Modifier),
-                                    horizontalArrangement = Arrangement.spacedBy(SpaceXS),
-                                    verticalAlignment = Alignment.Bottom
-                                ) {
-                                    daily.forEachIndexed { barIndex, day ->
-                                        val isMax = day.profit == maxProfit && day.profit > 0
-                                        val isToday = barIndex == todayIndex
-                                        Column(
-                                            modifier = if (scrollable) Modifier.width(44.dp) else Modifier.weight(1f),
-                                            horizontalAlignment = Alignment.CenterHorizontally
-                                        ) {
-                                            Text(
-                                                formatCompactIDR(day.profit),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = if (isMax) FontWeight.Bold else FontWeight.Medium,
-                                                color = when {
-                                                    day.profit < 0 -> MaterialTheme.colorScheme.error
-                                                    isMax -> MaterialTheme.colorScheme.primary
-                                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                                },
-                                                maxLines = 1
+                                if (useLazy) {
+                                    LazyRow(
+                                        state = chartLazyState,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(SpaceXS),
+                                        verticalAlignment = Alignment.Bottom
+                                    ) {
+                                        itemsIndexed(daily, key = { idx, _ -> idx }) { barIndex, day ->
+                                            LabaBarColumn(
+                                                label = day.label,
+                                                profit = day.profit,
+                                                isMax = day.profit == maxProfit && day.profit > 0,
+                                                isToday = barIndex == todayIndex,
+                                                maxProfit = maxProfit,
+                                                growValue = chartGrow.value,
+                                                modifier = Modifier.width(44.dp)
                                             )
-                                            Spacer(Modifier.height(SpaceXS))
-                                            key(period) {
-                                                // Grafik tumbuh dari 0 tiap kali layar
-                                                // ditampilkan (seperti awal).
-                                                val grow = remember { Animatable(0f) }
-                                                // Jepit jeda animasi supaya grafik panjang
-                                                // tidak butuh waktu lama untuk selesai tumbuh.
-                                                LaunchedEffect(period) { grow.animateTo(1f, tween(durationMillis = 600, delayMillis = (barIndex * 70).coerceAtMost(500), easing = FastOutSlowInEasing)) }
-                                                // R15 (audit 2026-11-18): hari rugi digambar sebagai
-                                                // batang merah pendek, bukan 0 seperti hari tanpa laba.
-                                                val barH = ((110f * day.profit / maxProfit * grow.value).coerceIn(0f, 110f)).let { when { day.profit > 0 -> it.coerceAtLeast(4f); day.profit < 0 -> 4f; else -> 0f } }
-                                                Box(
-                                                    Modifier.width(28.dp).height(barH.dp)
-                                                        .background(
-                                                            if (day.profit < 0) MaterialTheme.colorScheme.error else if (isMax) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
-                                                            RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)
-                                                        )
-                                                )
-                                            }
-                                            Spacer(Modifier.height(SpaceS))
-                                            Text(
-                                                day.label,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
-                                                color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1
+                                        }
+                                    }
+                                } else {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth().then(if (scrollable) Modifier.horizontalScroll(chartScroll) else Modifier),
+                                        horizontalArrangement = Arrangement.spacedBy(SpaceXS),
+                                        verticalAlignment = Alignment.Bottom
+                                    ) {
+                                        daily.forEachIndexed { barIndex, day ->
+                                            LabaBarColumn(
+                                                label = day.label,
+                                                profit = day.profit,
+                                                isMax = day.profit == maxProfit && day.profit > 0,
+                                                isToday = barIndex == todayIndex,
+                                                maxProfit = maxProfit,
+                                                growValue = chartGrow.value,
+                                                modifier = if (scrollable) Modifier.width(44.dp) else Modifier.weight(1f)
                                             )
                                         }
                                     }
@@ -345,14 +302,9 @@ fun LabaScreen() {
         } ?: item {
             val err = loadError
             if (err != null) {
-                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(tr("Gagal memuat laporan laba.", "Failed to load the profit report."), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.height(SpaceS))
-                    Text(err, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(SpaceS))
-                    // R20 (audit 2026-11-15): tombol coba lagi seperti
-                    // Beranda, jangan suruh pengguna keluar-masuk menu.
-                    Button(onClick = { loadError = null; resumeKey++ }) { Text(tr("Coba lagi", "Try again")) }
+                LoadErrorContent(tr("Gagal memuat laporan laba.", "Failed to load the profit report."), err, boldTitle = false) {
+                    loadError = null
+                    resumeKey++
                 }
             } else {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { LoadingIndicator() }
@@ -360,14 +312,6 @@ fun LabaScreen() {
         }
     }
 
-    // Dialog pilih periode export (am222, permintaan Achmad
-    // 2026-11-18): sebelum file dibuat, tanyakan dulu mau export
-    // penjualan Hari Ini atau Semua — tombol Export sebelumnya
-    // langsung mengekspor periode pil yang sedang aktif tanpa
-    // memberi tahu.
-    // am224: dipindah ke dalam LabaScreen — sebelumnya nyangkut di
-    // ObatTerlarisScreen sehingga tampilPilihExport/exportRekap
-    // tidak ketemu (build gagal).
     if (tampilPilihExport) {
         AlertDialog(
             onDismissRequest = { tampilPilihExport = false },
@@ -394,14 +338,9 @@ fun LabaScreen() {
 }
 
 
-// ---------- Obat Terlaris ----------
 
 
-/** Pangsa tiap irisan donat dalam persen bulat; jumlahnya tepat 100
- *  (largest remainder). Dipakai hero donat Terlaris (TL1).
- *  R27 (audit 2026-11-15): daftar kosong atau semua qty nol -> semua
- *  pangsa nol (bukan 100% yang dibagikan rata secara fiktif); pemanggil
- *  menyembunyikan donat bila totalQty == 0. */
+/** Hitung persentase bulat tiap irisan donat agar berjumlah 100 lewat largest remainder; kembalikan nol semua jika kosong. */
 private fun pangsaDonat(qtys: List<Int>): List<Int> {
     if (qtys.isEmpty()) return emptyList()
     val total = qtys.sum()
@@ -422,21 +361,11 @@ private fun pangsaDonat(qtys: List<Int>): List<Int> {
 @Composable
 fun ObatTerlarisScreen() {
     var sellers by remember { mutableStateOf<List<BestSeller>?>(null) }
-    // Pesan kegagalan muat (audit 2026-11-02, M2): tanpa ini, kegagalan
-    // tampil sebagai daftar kosong tanpa penjelasan.
     var loadError by remember { mutableStateOf<String?>(null) }
     var period by rememberSaveable { mutableStateOf("today") }
     // Muat ulang setiap kali layar kembali tampil (ON_RESUME), supaya
     // penjualan terbaru dari Kasir ikut terhitung.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var resumeKey by remember { mutableStateOf(0) }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) resumeKey++
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    var resumeKey by rememberResumeTrigger()
     LaunchedEffect(period, resumeKey) {
         when (val r = repo.getBestSellers(period)) {
             is ApiResult.Success -> { sellers = r.data; loadError = null }
@@ -450,9 +379,8 @@ fun ObatTerlarisScreen() {
         verticalArrangement = Arrangement.spacedBy(SpaceL)
     ) {
         item {
-            KartuHeaderPremium(tr("Terlaris", "Best Sellers"), Icons.Default.Leaderboard)
+            KartuHeaderPremium(tr("Terlaris", "Best Sellers"))
             Spacer(Modifier.height(SpaceL))
-            DemoBanner()
             Row(horizontalArrangement = Arrangement.spacedBy(SpaceS), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 listOf("today" to tr("Hari Ini", "Today"), "month" to tr("Bulan Ini", "This Month"), "last30" to tr("30 Hari", "Last 30 Days"), "all" to tr("Semua", "All")).forEach { (k, l) ->
                     FilterChip(selected = period == k, onClick = { period = k }, label = { Text(l) })
@@ -462,16 +390,9 @@ fun ObatTerlarisScreen() {
         val sellersError = loadError
         if (sellers == null && sellersError != null) {
             item {
-                ExpressiveCard(shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(tr("Gagal memuat data terlaris.", "Failed to load best-seller data."), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
-                        Spacer(Modifier.height(SpaceS))
-                        Text(sellersError, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(SpaceS))
-                        // R20 (audit 2026-11-15): tombol coba lagi seperti
-                        // Beranda, jangan suruh pengguna keluar-masuk menu.
-                        Button(onClick = { loadError = null; resumeKey++ }) { Text(tr("Coba lagi", "Try again")) }
-                    }
+                LoadErrorCard(tr("Gagal memuat data terlaris.", "Failed to load best-seller data."), sellersError, boldTitle = false) {
+                    loadError = null
+                    resumeKey++
                 }
             }
         }
@@ -489,15 +410,9 @@ fun ObatTerlarisScreen() {
             } else {
                 val totalQty = list.sumOf { it.qty }
                 val maxQty = list.maxOf { it.qty }.coerceAtLeast(1)
-                // Donat TL1: 3 obat teratas + gabungan "Lainnya" bila daftar
-                // lebih panjang; pangsa dihitung largest remainder supaya
-                // jumlahnya tepat 100%.
-                // R27: donat disembunyikan bila tidak ada item terjual
                 if (totalQty > 0) {
                     item {
-                        // N12 (2026-11-16): irisan dihitung di dalam item{ }
-                        // (bukan di scope LazyColumn) — tr() hanya sah di
-                        // konteks composable.
+                        // Hitung di dalam item{} karena tr() memerlukan konteks composable.
                         val irisanQty = if (list.size > 3) {
                             list.take(3).map { it.qty } + list.drop(3).sumOf { it.qty }
                         } else {
@@ -588,8 +503,6 @@ fun ObatTerlarisScreen() {
                                         }
                                     }
                                     Spacer(Modifier.width(12.dp))
-                                    // Jumlah item terjual kini di kanan menggantikan
-                                    // nominal omzet (permintaan Achmad 2026-11-01).
                                     Text(tr("${s.qty} item terjual", "${s.qty} items sold"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                 }
                                 if (index < list.lastIndex) {
@@ -606,4 +519,54 @@ fun ObatTerlarisScreen() {
     }
 }
 
-// ---------- Pengingat ----------
+@Composable
+private fun LabaBarColumn(
+    label: String,
+    profit: Int,
+    isMax: Boolean,
+    isToday: Boolean,
+    maxProfit: Int,
+    growValue: Float,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            formatCompactIDR(profit),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (isMax) FontWeight.Bold else FontWeight.Medium,
+            color = when {
+                profit < 0 -> MaterialTheme.colorScheme.error
+                isMax -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            maxLines = 1
+        )
+        Spacer(Modifier.height(SpaceXS))
+        val barH = ((110.0 * profit / maxProfit * growValue).toFloat().coerceIn(0f, 110f)).let {
+            when {
+                profit > 0 -> it.coerceAtLeast(4f)
+                profit < 0 -> 4f
+                else -> 0f
+            }
+        }
+        Box(
+            Modifier.width(28.dp).height(barH.dp)
+                .background(
+                    if (profit < 0) MaterialTheme.colorScheme.error else if (isMax) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+                    RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)
+                )
+        )
+        Spacer(Modifier.height(SpaceS))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal,
+            color = if (isToday) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
+        )
+    }
+}
+

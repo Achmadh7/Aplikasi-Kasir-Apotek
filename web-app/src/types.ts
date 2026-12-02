@@ -114,7 +114,6 @@ export interface Supplier extends BaseEntity {
   createdAt: string;
 }
 
-// ---- SyncLogic.kt LWW conflict resolution ----
 export function remoteMenang(
   remoteUpdatedAt: number,
   remoteTerhapus: boolean,
@@ -137,7 +136,6 @@ export function genRemoteId(prefix: string): string {
   return `${prefix}-${uuid}`;
 }
 
-// ---- Currency & Stock Helpers (Theme.kt) ----
 const ID_INT_FMT = new Intl.NumberFormat('id-ID');
 
 export function formatIDR(n: number): string {
@@ -165,7 +163,6 @@ export function stockLabel(stock: number): 'Habis' | 'Rendah' | 'Sedang' | 'Aman
   return 'Aman';
 }
 
-// ---- WIB (Asia/Jakarta) Date & Time Helpers ----
 const WIB_TZ = 'Asia/Jakarta';
 const WIB_DAY_FMT = new Intl.DateTimeFormat('en-CA', {
   timeZone: WIB_TZ,
@@ -197,6 +194,10 @@ let cachedWibTomorrowStart = 0;
 
 export function nowIso(): string {
   return new Date().toISOString();
+}
+
+export function formatLocaleDateTimeWIB(d: Date = new Date()): string {
+  return d.toLocaleString('id-ID', { timeZone: WIB_TZ });
 }
 
 export function dayKeyID(d: Date = new Date()): string {
@@ -268,7 +269,6 @@ export function dueDaysLeft(dueDate?: string | null): number | null {
   return daysUntilExpiry(dueDate);
 }
 
-// ---- TutupBukuLogic.kt equivalents ----
 export function bulanValid(bulan: string): boolean {
   if (!/^\d{4}-\d{2}$/.test(bulan)) return false;
   const m = parseInt(bulan.slice(5, 7), 10);
@@ -413,4 +413,48 @@ export function formatAuthError(err: unknown): AuthErrorInfo {
     message: 'Terjadi kendala saat masuk dengan Google. Silakan coba lagi.',
     tone: 'error',
   };
+}
+
+export const MAX_INT32 = 2_147_483_647;
+
+export function isWithinInt32Range(value: number, min = 0): boolean {
+  return (
+    Number.isFinite(value) &&
+    Number.isInteger(value) &&
+    value >= min &&
+    value <= MAX_INT32
+  );
+}
+
+export function assertInt32Range(value: number, label: string, min = 0): void {
+  if (!isWithinInt32Range(value, min)) {
+    throw new Error(
+      `${label} harus berupa bilangan bulat antara ${min.toLocaleString('id-ID')} dan ${MAX_INT32.toLocaleString('id-ID')}`
+    );
+  }
+}
+
+export function mergeClosedIntoPastMonths(
+  baseMonths: string[],
+  closedMonths: string[],
+  currentMonth: string = monthKeyID()
+): string[] {
+  const extras = closedMonths.filter(
+    (b) => bulanValid(b) && b < currentMonth && !baseMonths.includes(b)
+  );
+  return Array.from(new Set([...baseMonths, ...extras])).sort().reverse();
+}
+
+export function cleanNumericDigits(raw: string): string {
+  return raw.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+}
+
+export function formatThousandID(raw: string): string {
+  const digits = cleanNumericDigits(raw);
+  return digits ? digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '';
+}
+
+export function parseThousandID(formatted: string): number {
+  const digits = formatted.replace(/\D/g, '');
+  return digits ? parseInt(digits, 10) : 0;
 }

@@ -26,15 +26,8 @@ import java.util.TimeZone
 import java.util.UUID
 
 /**
- * Repository — satu-satunya pintu data untuk UI.
- *
- * MODE OFFLINE: semua data tersimpan di HP dalam database lokal Room
- * (SQLite, file "apotek-lestari.db"). Tidak ada server, tidak butuh
- * internet, dan data tetap ada setelah aplikasi ditutup/dibuka lagi.
- * Aplikasi mulai KOSONG — pengguna menambah obat dulu lewat Stok,
- * sama seperti versi web. Logika bisnis (dashboard, laba/HPP, batas
- * tanggal) mengikuti server/src/actions.ts di web app, dengan semua
- * batas hari/bulan dihitung dalam zona Asia/Jakarta (WIB).
+ * Titik masuk data tunggal antara UI dan Room/Firestore.
+ * Seluruh batas hari/bulan dihitung dalam zona Asia/Jakarta (WIB).
  */
 class Repository {
 
@@ -48,7 +41,6 @@ class Repository {
         ApiResult.Error(e.message ?: "Terjadi kesalahan", e)
     }
 
-    // ---- Waktu: semua batas hari/bulan dalam Asia/Jakarta (WIB) ----
 
     /** Waktu sekarang sebagai string ISO UTC, sama seperti fmtDate() di web. */
     private fun nowIso(): String =
@@ -88,8 +80,7 @@ class Repository {
             timeZone = TimeZone.getTimeZone("UTC")
         }.format(Date(startMillis - 86_400_000L))
 
-    /** M8 (audit 2026-11-16): yyyy-MM-dd ketat — bentuk 4-2-2 digit dan
-     *  tanggal kalender yang benar (menolak 2026-02-30, 2026-13-01). */
+    /** Validasi tanggal kalender ketat berformat yyyy-MM-dd (menolak misalnya 2026-02-30). */
     private fun tanggalValid(s: String): Boolean {
         if (!Regex("""\d{4}-\d{2}-\d{2}""").matches(s)) return false
         return try {
@@ -102,8 +93,7 @@ class Repository {
     /** Identitas awan acak untuk baris baru (awalan menandai tabelnya). */
     private fun genRemoteId(awalan: String): String = awalan + "-" + UUID.randomUUID().toString()
 
-    /** Barcode cocok bila keduanya kosong, atau sama setelah trim dan
-     *  abaikan huruf besar/kecil (S2, audit 2026-11-15). */
+    /** Cocokkan barcode (kosong setara kosong, atau sama case-insensitive setelah trim). */
     private fun barcodeCocok(a: String?, b: String?): Boolean {
         val na = a?.trim()?.lowercase()?.ifBlank { null }
         val nb = b?.trim()?.lowercase()?.ifBlank { null }
@@ -118,7 +108,6 @@ class Repository {
     private fun dayDateLabelID(date: Date): String =
         SimpleDateFormat("d MMM", Locale("id", "ID")).apply { timeZone = jakarta }.format(date)
 
-    // ---- Pemetaan Entity -> Model UI ----
 
     private fun MedicineEntity.toModel() = Medicine(
         id, name, category, unit, buyPrice, sellPrice, wholesalePrice, stock, expiryDate, barcode, createdAt
@@ -128,7 +117,6 @@ class Repository {
         id, type, category, description, amount, source, createdAt
     )
 
-    // ---- Obat ----
 
     suspend fun getDashboard(): ApiResult<Dashboard> = call {
         val db = DatabaseProvider.db
@@ -146,9 +134,7 @@ class Repository {
         val medById = meds.associateBy { it.id }
 
         fun instantOf(iso: String): Long? = parseISODate(iso)?.time
-        // M5 (audit 2026-11-16): jumlahkan uang sebagai Long supaya total
-        // di atas Rp 2,1 miliar tidak meluber diam-diam (pola R1);
-        // dijepit ke Int saat Dashboard dibuat di bawah.
+        // Akumulasi sebagai Long sebelum dijepit ke Int untuk menghindari overflow di atas Int.MAX_VALUE.
         var todayIn = 0L
         var yesterdayIn = 0L
         var todayOut = 0L
@@ -156,9 +142,7 @@ class Repository {
         var monthOut = 0L
         for (e in entries) {
             val t = instantOf(e.createdAt) ?: continue
-            // Pemasukan hanya dari penjualan (source "sale") — kas masuk manual
-            // (mis. tambah modal) tidak ikut, supaya tidak nyampur dengan hasil
-            // penjualan. Kas masuk manual tetap tercatat di Saldo Kas (Keuangan).
+            // Pemasukan Beranda hanya menghitung source "sale"; kas masuk manual hanya masuk Saldo Kas.
             if (t in startToday until endToday) {
                 if (e.type == "in" && e.source == "sale") todayIn += e.amount
                 else if (e.type == "out") todayOut += e.amount
@@ -175,11 +159,10 @@ class Repository {
         // Stok perlu perhatian: Habis (0) + Rendah (1-9) pada skala status
         // stok yang baru — dipakai Beranda sebagai penanda ada stok mendesak.
         val lowStockCount = meds.count { it.stock < 10 }
-        // Kadaluarsa: semua obat yang kedaluwarsa maupun akan kedaluwarsa
-        // dalam 30 hari ke depan (WIB) — tanpa batas bawah, supaya obat yang
-        // SUDAH kedaluwarsa ikut terhitung.
+        // Sertakan obat yang sudah lewat tanggal maupun akan kedaluwarsa dalam 30 hari ke depan (WIB).
         val expiringCount = meds.count {
-            it.expiryDate != null && it.expiryDate <= in30Key
+            val exp = it.expiryDate
+            !exp.isNullOrBlank() && exp <= in30Key
         }
         val todaySales = salesRows.filter { (instantOf(it.createdAt) ?: -1) in startToday until endToday }
         val monthSales = salesRows.filter { (instantOf(it.createdAt) ?: -1) in startMonth until endToday }
@@ -233,8 +216,6 @@ class Repository {
     suspend fun createMedicine(args: MedicineArgs): ApiResult<IdResponse> = call {
         if (args.name.isBlank()) throw IllegalArgumentException(tr("Nama obat tidak boleh kosong", "Medicine name must not be empty"))
         if (args.sellPrice < 0) throw IllegalArgumentException(tr("Harga jual tidak boleh negatif", "Sell price must not be negative"))
-        // R52 (audit 2026-11-15): stok/harga grosir negatif tidak pernah
-        // valid — tolak di sini supaya tidak masuk lewat jalur tulis mana pun.
         if (args.stock < 0) throw IllegalArgumentException(tr("Stok tidak boleh negatif", "Stock must not be negative"))
         if (args.wholesalePrice < 0) throw IllegalArgumentException(tr("Harga grosir tidak boleh negatif", "Wholesale price must not be negative"))
         if (args.buyPrice < 0) throw IllegalArgumentException(tr("Harga beli tidak boleh negatif", "Buy price must not be negative"))
@@ -246,9 +227,7 @@ class Repository {
                 throw IllegalStateException("Barcode $barcode sudah dipakai untuk ${dup.name}")
             }
             if (dup != null) {
-                // Barcode milik obat yang sudah dihapus (tombstone): indeks
-                // unik barcode melarang baris baru, jadi obat lama
-                // dihidupkan lagi dengan data formulir ini.
+                // Hidupkan ulang tombstone jika barcode sama agar tidak menabrak indeks unik SQLite.
                 dao.update(
                     dup.copy(
                         name = args.name, category = args.category, unit = args.unit,
@@ -278,16 +257,13 @@ class Repository {
     suspend fun updateMedicine(args: UpdateMedicineArgs): ApiResult<OkResponse> = call {
         if (args.name.isBlank()) throw IllegalArgumentException(tr("Nama obat tidak boleh kosong", "Medicine name must not be empty"))
         if (args.sellPrice < 0) throw IllegalArgumentException(tr("Harga jual tidak boleh negatif", "Sell price must not be negative"))
-        // R52 (audit 2026-11-15): lihat createMedicine.
         if (args.stock < 0) throw IllegalArgumentException(tr("Stok tidak boleh negatif", "Stock must not be negative"))
         if (args.wholesalePrice < 0) throw IllegalArgumentException(tr("Harga grosir tidak boleh negatif", "Wholesale price must not be negative"))
         if (args.buyPrice < 0) throw IllegalArgumentException(tr("Harga beli tidak boleh negatif", "Buy price must not be negative"))
         val dao = DatabaseProvider.db.medicineDao()
         val barcode = args.barcode?.trim().orEmpty().ifBlank { null }
         if (barcode != null) {
-            // S6 (audit 2026-11-15): pakai findByBarcodeAny supaya
-            // barcode milik tombstone baris LAIN juga ditolak — bukan
-            // menabrak indeks unik SQLite saat update.
+            // Cek findByBarcodeAny agar tidak bentrok dengan indeks unik barcode milik baris tombstone lain.
             val dup = dao.findByBarcodeAny(barcode)
             if (dup != null && dup.id != args.id) {
                 throw IllegalStateException("Barcode $barcode sudah dipakai untuk ${dup.name}")
@@ -318,6 +294,20 @@ class Repository {
         OkResponse(true)
     }
 
+    suspend fun restoreMedicines(ids: List<Int>): ApiResult<Int> = call {
+        if (ids.isEmpty()) return@call 0
+        val db = DatabaseProvider.db
+        val dao = db.medicineDao()
+        val now = nowMillis()
+        var restored = 0
+        db.withTransaction {
+            for (chunk in ids.distinct().chunked(500)) {
+                restored += dao.restoreByIds(chunk, now)
+            }
+        }
+        restored
+    }
+
     suspend fun bulkImport(args: BulkImportArgs): ApiResult<BulkImportResponse> = call {
         val db = DatabaseProvider.db
         val dao = db.medicineDao()
@@ -334,8 +324,6 @@ class Repository {
                     skipped++
                     continue
                 }
-                // R52 (audit 2026-11-15): baris impor dengan stok/harga
-                // grosir/harga beli negatif dilewati, bukan disimpan.
                 if (item.stock < 0 || item.wholesalePrice < 0 || item.buyPrice < 0) {
                     skipped++
                     continue
@@ -344,15 +332,9 @@ class Repository {
                 // Baris tanpa barcode: cocokkan juga via nama (+ kategori/satuan,
                 // case-insensitive) supaya impor ulang tidak menggandakan obat.
                 val existing = if (barcode != null) {
-                    // S5 (audit 2026-11-15): findByBarcodeAny supaya
-                    // barcode milik tombstone ditemukan dan dihidupkan
-                    // lagi, bukan disisipkan baru menabrak indeks unik.
                     dao.findByBarcodeAny(barcode)
                 } else {
-                    // OPT (2026-11-17): cocokkan di SQL — dulu getAll()
-                    // memuat SEMUA obat per baris impor lalu firstOrNull
-                    // di Kotlin. Urutan id DESC dipertahankan supaya baris
-                    // yang dipilih sama persis dengan sebelumnya.
+                    // Cocokkan langsung di SQL berdasar id DESC.
                     dao.cariDuplikatPerIdDesc(item.name, item.category, item.unit)
                 }
                 if (existing != null) {
@@ -360,23 +342,11 @@ class Repository {
                         existing.copy(
                             name = item.name, category = item.category, unit = item.unit,
                             sellPrice = if (item.sellPrice > 0) item.sellPrice else existing.sellPrice,
-                            // Harga grosir dari file dipakai bila terisi (> 0);
-                            // file lama tanpa kolom itu / sel kosong TIDAK
-                            // menghapus harga grosir yang sudah tersimpan.
+                            // Pertahankan nilai grosir/beli/kadaluarsa/barcode lama bila sel impor kosong.
                             wholesalePrice = if (item.wholesalePrice > 0) item.wholesalePrice else existing.wholesalePrice,
-                            // Harga beli dari file dipakai bila terisi (> 0);
-                            // file lama tanpa kolom itu / sel kosong TIDAK
-                            // menghapus harga beli yang sudah tersimpan.
                             buyPrice = if (item.buyPrice > 0) item.buyPrice else existing.buyPrice,
                             stock = item.stock,
-                            // Baris impor tanpa barcode: pertahankan barcode lama
-                            // (jangan ditimpa null — obat jadi tidak bisa dipindai).
-                            // M6 (audit 2026-11-16): baris impor tanpa tanggal
-                            // kadaluarsa TIDAK menghapus tanggal yang sudah
-                            // tersimpan (seperti penjaga harga di atas).
                             expiryDate = item.expiryDate ?: existing.expiryDate, barcode = barcode ?: existing.barcode,
-                            // S5: hidupkan lagi bila yang cocok adalah
-                            // tombstone (tanpa ini baris tetap terhapus).
                             terhapus = 0,
                             updatedAt = nowMillis(), kotor = 1
                         )
@@ -406,24 +376,18 @@ class Repository {
     suspend fun downloadExport(): ApiResult<DownloadResponse> =
         ApiResult.Error("Export tidak tersedia di mode offline")
 
-    // ---- Penjualan ----
 
     suspend fun createSale(args: CreateSaleArgs, context: Context? = null): ApiResult<CreateSaleResponse> = call {
-        // TB1: penjualan selalu "sekarang" — bulan berjalan tidak bisa
-        // ditutup (aturan tutup), jadi cek ini mustahil terpicu; tetap
-        // ada sebagai jaring pengaman bila aturan berubah.
+        // Guard pengaman bila bulan berjalan suatu saat bisa ditutup.
         if (bulanTerkunci(bulanKeyDariMillis(nowMillis()))) throw IllegalStateException(tr("Bulan ini sudah ditutup, penjualan tidak bisa ditambah", "This month is closed, sales cannot be added"))
-        // R7 (audit 2026-11-18): cara bayar wajib salah satu yang dikenal —
-        // seperti validasi type kas; metode tak dikenal membuat uangnya hilang
-        // dari ringkasan per metode (MB1) tapi tetap masuk total.
+        // Validasi metode bayar agar agregasi ringkasan tidak kehilangan nominal.
         if (args.paymentMethod !in setOf("Tunai", "QRIS", "Transfer")) throw IllegalArgumentException(tr("Cara bayar tidak dikenal: ${args.paymentMethod}", "Unknown payment method: ${args.paymentMethod}"))
         val db = DatabaseProvider.db
         if (args.items.isEmpty()) throw IllegalArgumentException(tr("Keranjang kosong", "The cart is empty"))
         for (item in args.items) {
             if (item.qty <= 0) throw IllegalArgumentException(tr("Jumlah obat harus lebih dari 0", "Quantity must be more than 0"))
         }
-        // Agregasi qty per obat dulu (D19): keranjang bisa berisi obat yang
-        // sama dua kali, jadi cek stok harus atas total qty gabungan.
+        // Gabungkan qty per obat lebih dulu sebelum validasi stok untuk keranjang duplikat.
         val qtyById = args.items.groupBy { it.medicineId }
             .mapValues { (_, list) -> list.sumOf { it.qty } }
         var total = 0L
@@ -431,31 +395,22 @@ class Repository {
         val lines = args.items.map { item ->
             val med = db.medicineDao().getById(item.medicineId)
                 ?: throw IllegalStateException("Obat tidak ditemukan")
-            // Harga satuan yang berlaku: grosir bila dipilih DAN harga grosir
-            // obat itu sudah diatur (> 0); selain itu harga jual ecer biasa.
-            // Jenisnya disimpan juga (priceType) untuk keterangan di invoice.
+            // Gunakan harga grosir hanya jika dipilih dan wholesalePrice > 0.
             val wholesale = item.useWholesale && med.wholesalePrice > 0
             val unitPrice = if (wholesale) med.wholesalePrice else med.sellPrice
             if (unitPrice <= 0) throw IllegalArgumentException(tr("Harga jual ${med.name} belum diatur", "Sell price for ${med.name} is not set"))
-            // R1 (audit 2026-11-15): kalikan sebagai Long supaya harga x qty
-            // tidak meluber diam-diam menjadi negatif.
             val subtotal = unitPrice.toLong() * item.qty
             total += subtotal
             Line(med, item.qty, unitPrice, if (wholesale) "GROSIR" else "ECER", subtotal)
         }
-        // R1: total di atas Int.MAX_VALUE ditolak dengan pesan jelas, bukan
-        // disimpan negatif (entity Room dan response tetap Int).
+        // Tolak total > Int.MAX_VALUE secara eksplisit karena kolom entity Room bertipe Int.
         if (total > Int.MAX_VALUE) throw IllegalArgumentException(tr("Total penjualan terlalu besar", "The sale total is too large"))
         // Kurang bayar ditolak sebagai Error (bukan lunas dengan kembalian 0).
         if (args.amountPaid < total) throw IllegalArgumentException(tr("Uang dibayar kurang dari total", "The amount paid is less than the total"))
         val change = args.amountPaid - total
         val now = Date()
         val nowMs = nowMillis()
-        // Format nomor invoice: "INV - dd/MM/yy" (mis. "INV - 01/11/26"),
-        // tanpa nomor urut supaya pendek (permintaan Achmad 2026-11-01).
-        // Konsekuensi yang disadari: semua penjualan di hari yang sama
-        // berbagi nomor invoice yang sama; data penjualan sendiri tetap
-        // terpisah per ID internal.
+        // Format invoice "INV - dd/MM/yy" sengaja dibagi semua transaksi pada tanggal yang sama.
         val invoiceNo = "INV - " + SimpleDateFormat("dd/MM/yy", Locale("id", "ID")).apply {
             timeZone = jakarta
         }.format(now)
@@ -485,10 +440,7 @@ class Repository {
             medById[medicineId]?.let { ItemCheckoutAtomik(it, qty) }
         }
 
-        // Jalur online atomik (2 kasir aman): kurangi stok + tulis nota di
-        // Firestore runTransaction dulu. Jika stok di server kurang/dihapus,
-        // perbarui stok lokal & tolak bayar. Jika offline/gangguan jaringan,
-        // jatuh kembali mulus ke jalur lokal Room (kotor = 1).
+        // Jalankan checkout atomik di Firestore bila online; fallback ke Room lokal jika offline/timeout.
         val stokCloud = if (context != null) {
             try {
                 OnlineCheckout.bayarAtomik(
@@ -532,19 +484,9 @@ class Repository {
         }
     }
 
-    // Tanpa batas bawaan (audit 2026-11-02, M6): getAll() memang sudah
-    // memuat semua baris, jadi take(200) sebelumnya hanya memotong
-    // tampilan Riwayat secara diam-diam — penjualan lama seolah hilang
-    // padahal Laba tetap menghitungnya.
     suspend fun listSales(limit: Int = Int.MAX_VALUE): ApiResult<ListSalesResponse> = call {
         val db = DatabaseProvider.db
-        // R45 (audit 2026-11-15): dulu N+1 — satu getItemsForSale per
-        // penjualan. Sekarang item diambil sekali lalu dikelompokkan per
-        // saleId (pola yang sama seperti getProfitReport).
-        // OPT (2026-11-17): jendela + item dibatasi di SQL — dulu getAll()
-        // memuat SEMUA penjualan dan getAllItems() SEMUA item, baru
-        // .take(limit) di Kotlin. Hasilnya sama persis, hanya yang dibaca
-        // berkurang (Riwayat memakai limit 50+1).
+        // Muat jendela penjualan + itemnya dalam satu query SQL (hindari N+1).
         val saleRows = db.saleDao().getRecent(limit)
         val itemRows = if (saleRows.isEmpty()) emptyList() else db.saleDao().getItemsForSales(saleRows.map { it.id })
         val itemsBySale = itemRows.groupBy { it.saleId }
@@ -557,11 +499,7 @@ class Repository {
         ListSalesResponse(sales)
     }
 
-    // OPT (2026-11-17): satu penjualan by id — dulu Kasir memuat SEMUA
-    // penjualan lewat listSales() hanya untuk mencari satu struk terakhir
-    // (restore rotasi + sesudah bayar). getByIdAny tidak menyaring
-    // terhapus, jadi tombstone disaring di sini supaya hasilnya sama
-    // persis dengan listSales() (yang hanya memuat terhapus = 0).
+    // Saring tombstone di sini karena getByIdAny tidak memfilter terhapus.
     suspend fun getSaleById(id: Int): ApiResult<Sale?> = call {
         val db = DatabaseProvider.db
         val s = db.saleDao().getByIdAny(id)
@@ -574,45 +512,32 @@ class Repository {
         }
     }
 
-    // MB1 (pilihan Achmad 2026-11-16): total penjualan BULAN INI per cara
-    // bayar untuk ringkasan di atas layar Riwayat. Dihitung dari SEMUA
-    // penjualan di DB (bukan jendela 50 baris listSales) supaya total
-    // tidak terpotong saat penjualan sebulan melebihi limit layar.
-    // Batas bulan mengikuti WIB seperti getProfitReport.
+    // Total penjualan bulan ini per metode dari seluruh DB (bukan hanya halaman listSales).
     suspend fun getMonthSalesByMethod(): ApiResult<Map<String, Long>> = call {
         val startMonth = jakartaMonthStartMillis()
         val endToday = jakartaDayStartMillis(1)
         val hasil = agregatPenjualanPerMetode(DatabaseProvider.db.saleDao().getSince(sqlWindowStart(startMonth)), startMonth, endToday)
-        // M4: metode tak dikenal dilewati agregasi, bukan diam-diam —
-        // catat supaya salah eja / metode baru ketahuan di log.
         if (hasil.metodeTakDikenal.isNotEmpty()) {
             Log.w("Repository", "MB1: ${hasil.metodeTakDikenal.size} penjualan bulan ini metodenya tak dikenal dan tidak masuk ringkasan: ${hasil.metodeTakDikenal.distinct().take(5)}")
         }
         hasil.totals
     }
 
-    // ---- Kas ----
 
-    // Bawaan: muat SEMUA entri (bukan 200 teratas). Keuangan menyaring per
-    // periode di UI dari daftar ini dan Saldo Kas dihitung dari data lengkap,
-    // jadi daftar yang terpotong membuat daftar dan saldo tidak cocok.
+    // Muat seluruh entri kas agar perhitungan Saldo Kas selalu lengkap.
     suspend fun listCashEntries(limit: Int = Int.MAX_VALUE): ApiResult<ListCashResponse> = call {
         val entries = DatabaseProvider.db.cashDao().getAll().take(limit).map { it.toModel() }
         ListCashResponse(entries)
     }
 
     suspend fun createCashEntry(args: CreateCashEntryArgs): ApiResult<IdResponse> = call {
-        // R2 (audit 2026-11-15): validasi seperti createMedicine — jangan
-        // simpan entri kas bertipe/angka/tanggal sembarangan.
         if (args.type != "in" && args.type != "out")
             throw IllegalArgumentException(tr("Jenis kas harus \"in\" atau \"out\"", "Cash type must be \"in\" or \"out\""))
         if (args.amount < 0)
             throw IllegalArgumentException(tr("Jumlah kas tidak boleh negatif", "Cash amount must not be negative"))
         if (args.createdAt != null && parseISODate(args.createdAt) == null)
             throw IllegalArgumentException(tr("Tanggal kas tidak valid", "Invalid cash date"))
-        // TB1: entri kas bertanggal di bulan yang sudah ditutup ditolak —
-        // kas adalah bagian dari laporan bulan itu. Tanpa tanggal berarti
-        // "sekarang" (bulan berjalan, tidak bisa ditutup).
+        // Tolak entri kas bila tanggalnya jatuh di bulan yang sudah ditutup.
         val bulanKasBaru = args.createdAt?.let { bulanKeyDariIso(it) }
         if (bulanKasBaru != null && bulanTerkunci(bulanKasBaru))
             throw IllegalArgumentException(tr("Bulan $bulanKasBaru sudah ditutup, entri kas tidak bisa ditambah", "Month $bulanKasBaru is closed, cash entries cannot be added"))
@@ -631,7 +556,6 @@ class Repository {
         // laporan tidak lagi cocok dengan riwayat penjualan.
         val entry = DatabaseProvider.db.cashDao().getById(id)
         if (entry?.source == "sale") throw IllegalStateException("Kas penjualan tidak bisa dihapus")
-        // TB1: entri kas di bulan yang sudah ditutup tidak bisa dihapus.
         val bulanKasHapus = entry?.createdAt?.let { bulanKeyDariIso(it) }
         if (bulanKasHapus != null && bulanTerkunci(bulanKasHapus)) throw IllegalStateException(tr("Bulan $bulanKasHapus sudah ditutup, entri kas tidak bisa dihapus", "Month $bulanKasHapus is closed, cash entries cannot be deleted"))
         val deleted = DatabaseProvider.db.cashDao().deleteById(id, nowMillis())
@@ -639,7 +563,6 @@ class Repository {
         OkResponse(true)
     }
 
-    // ---- Laporan Laba (dihitung dari data lokal, seperti computeProfit di web) ----
 
     suspend fun getProfitReport(period: String = "month"): ApiResult<ProfitReport> = call {
         val db = DatabaseProvider.db
@@ -670,28 +593,18 @@ class Repository {
         val periodSaleIds = periodSales.map { it.id }.toSet()
         val periodItems = items.filter { it.saleId in periodSaleIds }
 
-        // HPP kembali (permintaan Achmad 2026-11-15): tiap item penjualan
-        // membawa snapshot Harga Beli saat transaksi, jadi HPP periode =
-        // jumlah (qty x Harga Beli snapshot). Laba Kotor = Penjualan - HPP;
-        // Laba Bersih = Laba Kotor - Biaya Operasional. Penjualan lama
-        // (snapshot-nya di-nol-kan 2026-11-10) tetap ber-HPP 0.
-        // M5 (audit 2026-11-16): jumlahkan sebagai Long lalu jepit (pola R1).
+        // HPP = sum(qty * buyPrice snapshot); akumulasi sebagai Long lalu jepit ke Int.
         val revenue = periodItems.sumOf { it.subtotal.toLong() }.toIntClamped()
         val itemsSold = periodItems.sumOf { it.qty }
-        // Jumlah qty x Harga Beli sebagai Long supaya tidak meluber
-        // diam-diam sebelum dijepit ke Int (pola R1).
         val hpp = periodItems.sumOf { it.qty.toLong() * it.buyPrice.toLong() }.toIntClamped()
 
         val periodOut = entries.filter { it.type == "out" && inPeriod(it.createdAt) }
-        // S7 (audit 2026-11-17): jumlahkan sebagai Long lalu jepit (pola M5/R1).
         val operationalExpense = periodOut.filter { !it.category.trim().equals("Beli Stok", ignoreCase = true) }.sumOf { it.amount.toLong() }.toIntClamped()
         val stockPurchaseExpense = periodOut.filter { it.category.trim().equals("Beli Stok", ignoreCase = true) }.sumOf { it.amount.toLong() }.toIntClamped()
         val laba = hitungLaba(revenue, hpp, operationalExpense)
         val netProfit = laba.netProfit
         val marginPct = laba.marginPct
 
-        // S8 (audit 2026-11-17): revenue sebagai Long (pola M5) supaya
-        // tidak meluber di periode panjang; dijepit saat model dibangun.
         data class Agg(var qty: Int = 0, var revenue: Long = 0)
         val medAgg = linkedMapOf<Int, Agg>()
         val medName = mutableMapOf<Int, String>()
@@ -714,11 +627,7 @@ class Repository {
             ProfitByCategory(category, a.qty, a.revenue.toIntClamped())
         }.sortedByDescending { it.revenue }
 
-        // Laba harian untuk grafik: mengikuti periode, kecuali "Hari Ini" yang
-        // tetap 7 hari terakhir supaya jelas (1 batang saja tidak memberi konteks
-        // tren). "Semua" memakai hari penjualan pertama; dibatasi 365 hari supaya
-        // grafik tidak meledak bila data sudah bertahun-tahun. Total laba/
-        // revenue/HPP di atas grafik tetap mengikuti periode yang dipilih.
+        // Mode "Hari Ini" tetap menampilkan grafik 7 hari terakhir; mode "Semua" dibatasi 365 hari.
         val saleById = salesRows.associateBy { it.id }
         val firstDayStart = when (period) {
             "today" -> jakartaDayStartMillis(-6)
@@ -734,12 +643,7 @@ class Repository {
             else -> startToday
         }
         val dayCount = ((endToday - firstDayStart) / (24L * 60 * 60 * 1000)).toInt().coerceAtLeast(1).coerceAtMost(365)
-        // R46 (audit 2026-11-15): dulu grafik harian O(hari x item) — setiap
-        // hari memindai semua item penjualan dan entri kas. Sekarang satu
-        // pemindaian: item dan entri dikelompokkan per kunci hari dulu, lalu
-        // tiap hari tinggal membaca bucket-nya (hasil agregasi sama, karena
-        // kunci hari dihitung di zona Asia/Jakarta seperti batas harinya).
-        // R46: bucket revenue harian — S8: sebagai Long (pola M5).
+        // Kelompokkan item dan kas per kunci hari WIB dalam sekali pindai (O(N), pakai Long).
         val revByDay = mutableMapOf<String, Long>()
         for (it in items) {
             val sale = saleById[it.saleId] ?: continue
@@ -755,13 +659,11 @@ class Repository {
             val key = dayKeyID(Date(t))
             opxByDay[key] = (opxByDay[key] ?: 0L) + e.amount.toLong()
         }
-        // R46: bucket HPP harian dengan pola yang sama (satu pemindaian).
         val hppByDay = mutableMapOf<String, Int>()
         for (it in items) {
             val sale = saleById[it.saleId] ?: continue
             val t = parseISODate(sale.createdAt)?.time ?: continue
             val key = dayKeyID(Date(t))
-            // M5: jumlahkan sebagai Long lalu jepit per hari (pola R1).
             hppByDay[key] = ((hppByDay[key] ?: 0).toLong() + it.qty.toLong() * it.buyPrice.toLong()).toIntClamped()
         }
         val daily = (dayCount - 1 downTo 0).map { offset ->
@@ -771,9 +673,6 @@ class Repository {
             val rev = (revByDay[key] ?: 0L).toIntClamped()
             val opx = (opxByDay[key] ?: 0L).toIntClamped()
             val hppDay = hppByDay[key] ?: 0
-            // Label tanggal ("27 Okt") supaya tidak ambigu bila grafik panjang
-            // (nama hari saja berulang); Keuangan tetap pakai dayLabelID.
-            // S8: laba harian sebagai Long lalu jepit (pola M5).
             ProfitDaily(key, dayDateLabelID(date), rev, (rev.toLong() - hppDay - opx).toIntClamped())
         }
 
@@ -789,11 +688,8 @@ class Repository {
         )
     }
 
-    // ---- Rekap Penjualan Excel (J5) ----
 
-    /** Rekap penjualan per periode untuk diekspor ke Excel: harian +
-     *  per obat. Agregasinya murni di [agregatRekapPenjualan] supaya bisa
-     *  diuji unit tanpa database. */
+    /** Rekap penjualan untuk ekspor Excel; agregasinya delegasi ke [agregatRekapPenjualan]. */
     suspend fun getRekapPenjualan(period: String = "month"): ApiResult<RekapPenjualan> = call {
         val db = DatabaseProvider.db
         val startToday = jakartaDayStartMillis(0)
@@ -816,10 +712,8 @@ class Repository {
         agregatRekapPenjualan(salesRows, items, medById, start, end, period)
     }
 
-    // ---- Tutup Buku Bulanan (TB1) ----
 
-    /** Benar bila bulan ("yyyy-MM") sudah ditutup. Dipakai guard di atas
-     *  dan guard dorong di OnlineSync (S1) — karena itu publik. */
+    /** True jika bulan ("yyyy-MM") terkunci; dipakai juga oleh guard sync OnlineSync. */
     suspend fun bulanTerkunci(bulan: String): Boolean =
         DatabaseProvider.db.closedMonthDao().getByBulan(bulan) != null
 
@@ -845,8 +739,7 @@ class Repository {
         OkResponse(true)
     }
 
-    /** Rekap penjualan satu bulan ("yyyy-MM") untuk kartu ringkasan dan
-     *  ekspor Excel bulan tertutup — memakai agregat yang sama dengan J5. */
+    /** Rekap penjualan satu bulan ("yyyy-MM") untuk Tutup Buku dan ekspor Excel. */
     suspend fun getRekapPenjualanBulan(bulan: String): ApiResult<RekapPenjualan> = call {
         val (start, end) = rentangBulan(bulan)
             ?: throw IllegalArgumentException(tr("Bulan tidak valid: $bulan", "Invalid month: $bulan"))
@@ -858,7 +751,6 @@ class Repository {
         agregatRekapPenjualan(salesRows, items, medById, start, end, bulan)
     }
 
-    // ---- Obat Terlaris (diurutkan jumlah terjual, terbanyak dulu) ----
 
     suspend fun getBestSellers(period: String = "month"): ApiResult<List<BestSeller>> = call {
         val db = DatabaseProvider.db
@@ -895,11 +787,7 @@ class Repository {
     suspend fun getWebAppManifest(): ApiResult<ManifestResponse> =
         ApiResult.Error("Manifest web tidak tersedia di mode offline")
 
-    // ================= PEMBELIAN DARI PBF (catatan saja) =================
-    // Keputusan Achmad 2026-10-29: fitur PBF MURNI catatan pembelian —
-    // TIDAK menambah stok, TIDAK membuat entri kas, TIDAK mengubah harga
-    // beli obat. Gunanya menjawab "hari ini belanja di PBF mana saja dan
-    // uang keluar berapa" lewat riwayat per hari.
+    // Pembelian PBF bersifat catatan saja (tidak mengubah stok, saldo kas, atau harga beli obat).
 
     private fun PurchaseItemEntity.toModel() =
         PurchaseItem(medicineName, qty, unit, buyPrice, subtotal)
@@ -932,20 +820,11 @@ class Repository {
             if (it.qty <= 0) throw IllegalArgumentException(tr("Jumlah obat harus lebih dari 0", "Quantity must be more than 0"))
             if (it.buyPrice <= 0) throw IllegalArgumentException(tr("Harga beli harus lebih dari 0", "Buy price must be more than 0"))
         }
-        // PPN ikut divalidasi (audit 2026-11-02, M5): PPN negatif menggerus
-        // total pembelian sampai di bawah jumlah subtotal itemnya.
         if (args.ppn < 0) throw IllegalArgumentException(tr("PPN tidak boleh negatif", "PPN/VAT must not be negative"))
-        // R7: jenis pembayaran PBF wajib CASH/KREDIT (alasan sama seperti di atas).
         if (args.paymentType !in setOf("CASH", "KREDIT")) throw IllegalArgumentException(tr("Jenis pembayaran PBF tidak dikenal: ${args.paymentType}", "Unknown PBF payment type: ${args.paymentType}"))
-        // M8 (audit 2026-11-16): tanggal beli wajib yyyy-MM-dd yang
-        // valid — tanggal cacat membuat catatan hilang dari Pengingat /
-        // riwayat tanpa penjelasan (jatuh tempo cacat juga tidak pernah
-        // muncul). Jatuh tempo hanya divalidasi untuk Kredit yang isinya
-        // tidak kosong ("" berarti tanpa jatuh tempo).
+        // Validasi format yyyy-MM-dd untuk tanggal beli dan jatuh tempo Kredit (jika terisi).
         if (!tanggalValid(args.date)) throw IllegalArgumentException(tr("Tanggal beli tidak valid (format yyyy-MM-dd)", "Purchase date is invalid (yyyy-MM-dd format)"))
         if (args.paymentType == "KREDIT" && args.dueDate.isNotBlank() && !tanggalValid(args.dueDate)) throw IllegalArgumentException(tr("Tanggal jatuh tempo tidak valid (format yyyy-MM-dd)", "Due date is invalid (yyyy-MM-dd format)"))
-        // TB1 (audit 2026-11-17, S2): faktur bertanggal di bulan yang
-        // sudah ditutup ditolak — PBF adalah bagian dari laporan bulan itu.
         val bulanBeli = bulanKeyDariIso(args.date)
         if (bulanBeli != null && bulanTerkunci(bulanBeli))
             throw IllegalArgumentException(tr("Bulan $bulanBeli sudah ditutup, faktur PBF tidak bisa ditambah", "Month $bulanBeli is closed, PBF invoices cannot be added"))
@@ -953,11 +832,7 @@ class Repository {
         val dao = db.purchaseDao()
         var newId = 0
         db.withTransaction {
-            // R1 (audit 2026-11-15): hitung dengan Long supaya qty x harga
-            // tidak meluber diam-diam menjadi negatif.
             val total = args.items.sumOf { it.qty.toLong() * it.buyPrice } + args.ppn
-            // R1: total di atas Int.MAX_VALUE ditolak dengan pesan jelas,
-            // bukan disimpan negatif (entity Room tetap Int).
             if (total > Int.MAX_VALUE) throw IllegalArgumentException(tr("Total pembelian terlalu besar", "The purchase total is too large"))
             newId = dao.insert(
                 PurchaseEntity(
@@ -1054,7 +929,6 @@ class Repository {
     suspend fun deletePurchase(id: Int): ApiResult<OkResponse> = call {
         val db = DatabaseProvider.db
         val dao = db.purchaseDao()
-        // TB1 (S2): faktur di bulan tertutup tidak bisa dihapus.
         val ada = dao.getByIdAny(id) ?: throw IllegalStateException("Catatan pembelian tidak ditemukan")
         val bulanHapus = bulanKeyDariIso(ada.date)
         if (bulanHapus != null && bulanTerkunci(bulanHapus)) throw IllegalStateException(tr("Bulan $bulanHapus sudah ditutup, faktur PBF tidak bisa dihapus", "Month $bulanHapus is closed, PBF invoices cannot be deleted"))
@@ -1070,7 +944,6 @@ class Repository {
     /** Tandai pembelian Kredit sebagai lunas: paymentType diubah ke CASH,
      *  sehingga nominalnya masuk ringkasan belanja (sesuai tanggal belinya). */
     suspend fun markPurchasePaid(id: Int): ApiResult<OkResponse> = call {
-        // TB1 (S2): pelunasan mengubah ringkasan bulan faktur itu.
         val ada = DatabaseProvider.db.purchaseDao().getByIdAny(id) ?: throw IllegalStateException("Catatan pembelian tidak ditemukan")
         val bulanLunas = bulanKeyDariIso(ada.date)
         if (bulanLunas != null && bulanTerkunci(bulanLunas)) throw IllegalStateException(tr("Bulan $bulanLunas sudah ditutup, status faktur tidak bisa diubah", "Month $bulanLunas is closed, invoice status cannot be changed"))
@@ -1079,17 +952,9 @@ class Repository {
         OkResponse(true)
     }
 
-    /** Atur/ubah tanggal jatuh tempo pembelian Kredit yang SUDAH tercatat
-     *  (permintaan Achmad 2026-11-04) — sebelumnya tanggal hanya bisa diisi
-     *  dari formulir pembelian baru, jadi catatan lama tidak pernah bisa
-     *  muncul di Pengingat. "" berarti hapus tanggalnya. Hanya menyentuh
-     *  kolom dueDate; tanggal disimpan apa adanya (pemanggil memastikan
-     *  hanya untuk Kredit). */
+    /** Ubah atau hapus ("") dueDate pada pembelian Kredit tercatat. */
     suspend fun setPurchaseDueDate(id: Int, dueDate: String): ApiResult<OkResponse> = call {
-        // M8 (audit 2026-11-16): jatuh tempo wajib yyyy-MM-dd yang valid;
-        // "" berarti hapus tanggalnya (tetap diizinkan).
         if (dueDate.isNotBlank() && !tanggalValid(dueDate)) throw IllegalArgumentException(tr("Tanggal jatuh tempo tidak valid (format yyyy-MM-dd)", "Due date is invalid (yyyy-MM-dd format)"))
-        // TB1 (S2): jatuh tempo faktur di bulan tertutup tidak bisa diubah.
         val ada = DatabaseProvider.db.purchaseDao().getByIdAny(id) ?: throw IllegalStateException("Catatan pembelian tidak ditemukan")
         val bulanTempo = bulanKeyDariIso(ada.date)
         if (bulanTempo != null && bulanTerkunci(bulanTempo)) throw IllegalStateException(tr("Bulan $bulanTempo sudah ditutup, jatuh tempo tidak bisa diubah", "Month $bulanTempo is closed, due date cannot be changed"))
@@ -1098,11 +963,7 @@ class Repository {
         OkResponse(true)
     }
 
-    // ================= DAFTAR PEMASOK PBF (G5) =================
-    // Nama + kontak pemasok yang tersimpan supaya formulir Faktur PBF
-    // tinggal memilih dari daftar. Nama pemasok harus unik (tanpa
-    // memperhatikan huruf besar/kecil) supaya daftar tidak berisi nama
-    // yang sama dua kali dengan ejaan berbeda.
+    // Direktori pemasok PBF dengan pengecekan keunikan nama case-insensitive.
 
     suspend fun listSuppliers(): ApiResult<ListSuppliersResponse> = call {
         val suppliers = DatabaseProvider.db.supplierDao().getAll()
@@ -1149,7 +1010,6 @@ class Repository {
         OkResponse(true)
     }
 
-    // ---- Backup & Restore (semua data lokal dalam satu file JSON) ----
 
     /** Seluruh isi database (obat, penjualan, item, kas) sebagai string JSON. */
     suspend fun exportBackup(): ApiResult<String> = call {
@@ -1162,17 +1022,12 @@ class Repository {
             purchases = db.purchaseDao().getAll(),
             purchaseItems = db.purchaseDao().getAllItems(),
             suppliers = db.supplierDao().getAll(),
-            // S3: kunci bulan ikut backup supaya tidak hilang saat restore.
             closedMonths = db.closedMonthDao().getAll().map { it.bulan }
         )
         BackupHelper.buildJson(data)
     }
 
-    /**
-     * Pratinjau restore (Paket 1+2, 2026-11-04): baca + validasi file backup
-     * dan muat data saat ini untuk dibandingkan, TANPA mengubah apa pun.
-     * Mengembalikan pasangan (isi file, data sekarang).
-     */
+    /** Baca dan validasi JSON backup untuk pratinjau tanpa mengubah database lokal. */
     suspend fun previewBackup(json: String): ApiResult<Pair<BackupData, BackupData>> = call {
         val fileData = BackupHelper.parseJson(json) // melempar kalau format bukan backup
         val db = DatabaseProvider.db
@@ -1188,12 +1043,7 @@ class Repository {
         fileData to current
     }
 
-    /**
-     * Pulihkan data dari file backup JSON. MENGGANTI seluruh data saat ini
-     * dengan isi backup (ID dipertahankan supaya relasi penjualan-item utuh).
-     * Dijalankan dalam satu transaksi — kalau ada yang gagal, tidak ada
-     * data yang berubah.
-     */
+    /** Ganti seluruh data lokal dari backup JSON secara atomik (mempertahankan ID relasi). */
     suspend fun importBackup(json: String): ApiResult<String> = call {
         val data = BackupHelper.parseJson(json) // melempar kalau format bukan backup
         val db = DatabaseProvider.db
@@ -1222,9 +1072,7 @@ class Repository {
             )
             data.suppliers.map { it.copy(remoteId = it.remoteId.ifBlank { genRemoteId("pemasok") }, updatedAt = maxOf(it.updatedAt, restoreAt), kotor = 1) }
                 .forEach { db.supplierDao().insert(it) }
-            // S3: pulihkan kunci bulan sebagai gabungan (union) — bulan
-            // yang sudah tertutup tidak pernah terbuka diam-diam karena
-            // restore; bulan dari backup yang belum ada ikut dikunci.
+            // Gabungkan kunci tutup buku agar bulan yang sudah ditutup lokal tetap terkunci.
             data.closedMonths.filter { bulanValid(it) }.forEach { bulan ->
                 if (db.closedMonthDao().getByBulan(bulan) == null) {
                     db.closedMonthDao().insert(ClosedMonthEntity(bulan = bulan, ditutupPada = nowMillis()))
@@ -1235,9 +1083,6 @@ class Repository {
         tr("Dipulihkan: ${data.medicines.size} obat, ${data.sales.size} penjualan, ${data.saleItems.size} item, ${data.cashEntries.size} kas, ${data.purchases.size} pembelian PBF.", "Restored: ${data.medicines.size} medicines, ${data.sales.size} sales, ${data.saleItems.size} items, ${data.cashEntries.size} cash entries, ${data.purchases.size} PBF purchases.")
     }
 
-    // ================= SINKRONISASI MODE ONLINE =================
-    // Primitif untuk SyncManager (data/OnlineSync.kt). Semua fungsi ini
-    // bekerja pada Entity langsung (termasuk tombstone) — bukan jalur UI.
 
     suspend fun obatKotor(): List<MedicineEntity> = DatabaseProvider.db.medicineDao().getKotor()
     suspend fun penjualanKotor(): List<SaleEntity> = DatabaseProvider.db.saleDao().getKotor()
@@ -1247,10 +1092,7 @@ class Repository {
     suspend fun itemPbfKotor(): List<PurchaseItemEntity> = DatabaseProvider.db.purchaseDao().getKotorItems()
     suspend fun pemasokKotor(): List<SupplierEntity> = DatabaseProvider.db.supplierDao().getKotor()
 
-    /** True bila masih ada baris bertanda kotor di tabel mana pun —
-     *  dipakai pemicu sinkron otomatis agar putaran gema dari tulisan
-     *  sinkron sendiri (tandai bersih / tarikan) tidak menjadwalkan
-     *  sinkron kosong. */
+    /** True jika ada baris kotor di tabel mana pun; mencegah putaran sync kosong. */
     /** Kosongkan semua tabel lokal (Reset Semua Data). */
     suspend fun hapusSemuaDataLokal() {
         withContext(Dispatchers.IO) { DatabaseProvider.db.clearAllTables() }
@@ -1309,13 +1151,7 @@ class Repository {
             kasKotor().isNotEmpty() || pbfKotor().isNotEmpty() || itemPbfKotor().isNotEmpty() ||
             pemasokKotor().isNotEmpty()
 
-    /** Konsolidasi ganti akun (2026-11-10): tandai SEMUA baris kotor
-     * supaya sinkron berikutnya menaikkan seluruh isi lokal ke pohon
-     * awan akun yang baru masuk. Tanpa ini, baris yang sudah bersih di
-     * akun lama tidak pernah naik ke akun baru dan data awan terbelah
-     * mengikuti akun. updatedAt SENGAJA tidak diubah: adu mutakhir
-     * (last-write-wins) harus tetap jujur terhadap suntingan yang lebih
-     * baru dari perangkat lain di akun tujuan. */
+    /** Tandai semua baris kotor saat pindah akun; pertahankan updatedAt agar LWW tetap akurat. */
     suspend fun tandaiSemuaKotor() {
         DatabaseProvider.db.medicineDao().tandaiSemuaKotor()
         DatabaseProvider.db.saleDao().tandaiSemuaKotor()
@@ -1329,9 +1165,7 @@ class Repository {
     suspend fun obatByRemoteId(remoteId: String): MedicineEntity? =
         DatabaseProvider.db.medicineDao().getByRemoteId(remoteId)
 
-    /** Cari obat hidup dari identitas nama+kategori+satuan (dipakai
-     *  fallback tarik item penjualan saat remoteId obatnya sudah tidak
-     *  dikenal lagi, S3). */
+    /** Cari obat aktif berdasar identitas untuk fallback relasi item saat pull. */
     suspend fun obatByNama(nama: String, kategori: String, satuan: String): MedicineEntity? =
         DatabaseProvider.db.medicineDao().cariDuplikat(nama, kategori, satuan)
 
@@ -1350,12 +1184,7 @@ class Repository {
     suspend fun pembelianByIdSync(id: Int): PurchaseEntity? =
         DatabaseProvider.db.purchaseDao().getByIdAny(id)
 
-    /** Terapkan satu baris obat dari awan: sisipkan bila belum ada, timpa
-     *  bila versi awan menang (last-write-wins), tandai bersih.
-     *  Bila remoteId belum dikenal tapi ada obat lokal dengan identitas
-     *  nama+kategori+satuan+barcode yang sama, gabungkan ke baris itu
-     *  (bukan sisipkan duplikat) dan kembalikan remoteId dokumen awan
-     *  yang digabung, supaya pemanggil menghapus dokumennya. */
+    /** Terapkan baris obat LWW dari awan dan gabungkan duplikat beridentitas sama; kembalikan remoteId duplikat bila ada. */
     suspend fun terapkanRemoteObat(e: MedicineEntity): String? {
         val dao = DatabaseProvider.db.medicineDao()
         val ada = dao.getByRemoteId(e.remoteId)
@@ -1363,31 +1192,21 @@ class Repository {
             if (SyncLogic.remoteMenang(e.updatedAt, e.terhapus == 1, ada.updatedAt, ada.terhapus == 1)) {
                 dao.update(e.copy(id = ada.id, kotor = 0))
             } else if (e.updatedAt < ada.updatedAt && ada.kotor == 0) {
-                // Versi lokal lebih baru tapi awan masih menyimpan versi
-                // lama (mis. pernah tertimpa dorongan buta, S4): tandai
-                // kotor supaya versi yang menang naik kembali.
+                // Versi lokal lebih baru dari awan; tandai kotor agar terunggah kembali.
                 dao.update(ada.copy(kotor = 1))
             }
             return null
         }
-        // S2 (audit 2026-11-15): identitas dedup dipersempit — nama+
-        // kategori+satuan saja tidak cukup; barcode juga harus cocok
-        // (keduanya kosong, atau sama setelah trim/ignoreCase). Bila
-        // barcode berbeda, jangan gabung: sisipkan baris baru.
+        // Jangan sisipkan tombstone baru dari awan bila tidak ada baris lokalnya.
+        if (e.terhapus == 1) return null
+        // Dedup sinkron mensyaratkan nama, kategori, satuan, dan barcode cocok.
         val calonKembar = dao.cariDuplikat(e.name, e.category, e.unit)
         val kembar = if (calonKembar != null && barcodeCocok(e.barcode, calonKembar.barcode)) calonKembar else null
         if (kembar == null) {
-            // R4 (audit 2026-11-15): tombstone awan tanpa baris lokal —
-            // jangan sisipkan sebagai tombstone lokal baru; purge()
-            // akan membuangnya lalu tarikan berikutnya menyisipkannya
-            // lagi tanpa henti.
-            if (e.terhapus == 1) return null
             val bc = e.barcode
             val tabrak = if (bc != null) dao.findByBarcodeAny(bc) else null
             if (tabrak != null && tabrak.remoteId != e.remoteId) {
-                // Barcode unik sudah dipakai baris lokal lain: terapkan
-                // tanpa barcode supaya indeks unik tidak menabrak.
-                // R7 (audit 2026-11-15): jangan buang diam-diam.
+                // Kosongkan barcode saat terjadi konflik indeks unik dengan baris lokal lain.
                 Log.w("Repository", "terapkanRemoteObat: barcode ${e.barcode} sudah dipakai ${tabrak.name} (remoteId ${e.remoteId}), disisipkan tanpa barcode")
                 dao.insert(e.copy(id = 0, barcode = null, kotor = 0))
             } else {
@@ -1395,45 +1214,31 @@ class Repository {
             }
             return null
         }
-        // Kembaran lokal ditemukan: gabungkan ke baris itu dan pertahankan
-        // remoteId lokal. Bila versi awan lebih baru, ambil isinya dan
-        // tandai kotor supaya hasil gabungan naik ke awan.
+        // Gabungkan ke kembaran lokal dengan mempertahankan remoteId lokal.
         if (SyncLogic.remoteMenang(e.updatedAt, e.terhapus == 1, kembar.updatedAt, kembar.terhapus == 1)) {
             var barcodeBaru = e.barcode
             if (barcodeBaru != null) {
                 val pemilik = dao.findByBarcodeAny(barcodeBaru)
                 if (pemilik != null && pemilik.remoteId != kembar.remoteId) {
-                    // R7 (audit 2026-11-15): jangan buang diam-diam.
                     Log.w("Repository", "terapkanRemoteObat: barcode $barcodeBaru sudah dipakai ${pemilik.name}, dibuang saat gabung ke ${kembar.name}")
                     barcodeBaru = null
                 }
             }
-            // Rekonsiliasi stok (S1): kurangi stok versi awan dengan
-            // penjualan yang tercatat pada baris lokal kembar — penjualan
-            // itu belum tercermin di stok awan.
-            val terjualLokal = DatabaseProvider.db.saleDao().totalQtyTerjual(kembar.id)
+            // Kurangi stok awan dengan penjualan lokal yang terjadi setelah timestamp versi awan.
+            val terjualLokal = DatabaseProvider.db.saleDao().totalQtyTerjualSetelah(kembar.id, e.updatedAt)
             val stokGabungan = (e.stock - terjualLokal).coerceAtLeast(0)
             dao.update(e.copy(id = kembar.id, remoteId = kembar.remoteId, barcode = barcodeBaru, stock = stokGabungan, kotor = 1))
         }
         return e.remoteId
     }
 
-    /** Gabungkan obat duplikat lokal (identitas nama+kategori+satuan+
-     *  barcode sama — mis. dari sinkron dua akun): pertahankan baris
-     *  terbaru (updatedAt terbesar, seri = id terkecil), alihkan item
-     *  penjualan ke baris itu, lalu hapus fisik baris lainnya.
-     *  Mengembalikan remoteId baris yang dihapus supaya SyncManager bisa
-     *  menghapus dokumen awannya. Idempotent — tanpa duplikat, list kosong. */
+    /** Gabungkan obat duplikat lokal dan alihkan itemnya; kembalikan daftar remoteId terhapus untuk dibersihkan di awan. */
     suspend fun gabungkanObatDuplikat(): List<String> {
         val db = DatabaseProvider.db
         val dihapus = mutableListOf<String>()
         val sekarang = nowMillis()
         db.withTransaction {
             val grup = db.medicineDao().getAll().groupBy {
-                // S2 (audit 2026-11-15): identitas dedup dipersempit —
-                // barcode ikut jadi pembeda (ternormalisasi; null =
-                // kunci sendiri), jadi obat berbarcode berbeda tidak
-                // digabung walau nama+kategori+satuan sama.
                 Pair(
                     Triple(it.name.trim().lowercase(), it.category.trim().lowercase(), it.unit.trim().lowercase()),
                     it.barcode?.trim()?.lowercase()?.ifBlank { null }
@@ -1446,11 +1251,7 @@ class Repository {
                 var stokBerubah = false
                 for (lain in baris) {
                     if (lain.id == dipertahankan.id) continue
-                    // S5 (audit 2026-11-17): jangan ubah item penjualan
-                    // di bulan tertutup — bila satu saja item baris kalah
-                    // ada di bulan tertutup, lewati penggabungan baris
-                    // ini sepenuhnya (duplikat dibiarkan sampai bulannya
-                    // dibuka lagi).
+                    // Lewati penggabungan jika obat kalah dipakai oleh item di bulan tertutup.
                     val saleIds = db.saleDao().saleIdsForMedicine(lain.id)
                     var adaTertutup = false
                     for (sid in saleIds) {
@@ -1459,15 +1260,7 @@ class Repository {
                         if (bulan != null && bulanTerkunci(bulan)) { adaTertutup = true; break }
                     }
                     if (adaTertutup) continue
-                    // Rekonsiliasi stok (S1): penjualan pada baris kalah
-                    // belum tentu tercermin di stok baris yang
-                    // dipertahankan. Kurangkan seluruh penjualan baris
-                    // kalah dari stok berjalan (dibatasi >= 0). Bila
-                    // baris kalah adalah baris aslinya, penjualan
-                    // sebelum duplikasi ikut terkurang — stok bisa lebih
-                    // rendah dari fisik; itu arah yang aman (lebih baik
-                    // menampilkan stok menipis daripada menjual stok kosong).
-                    val terjualKalah = db.saleDao().totalQtyTerjual(lain.id)
+                    val terjualKalah = db.saleDao().totalQtyTerjualSetelah(lain.id, dipertahankan.updatedAt)
                     val stokBaru = (stokBerjalan - terjualKalah).coerceAtLeast(0)
                     if (stokBaru != stokBerjalan) {
                         stokBerjalan = stokBaru
@@ -1486,8 +1279,7 @@ class Repository {
     }
 
     suspend fun terapkanRemotePenjualan(e: SaleEntity) {
-        // TB1: perubahan awan untuk penjualan di bulan tertutup dilewati
-        // (log saja, preseden M3) — kunci bulan tidak boleh ditembus sinkronisasi.
+        // Tolak pembaruan awan jika masuk atau memindahkan keluar dari bulan tertutup.
         val bulanJual = bulanKeyDariIso(e.createdAt)
         if (bulanJual != null && bulanTerkunci(bulanJual)) {
             Log.w("TutupBuku", "Lewati penjualan awan di bulan tertutup $bulanJual")
@@ -1495,8 +1287,6 @@ class Repository {
         }
         val dao = DatabaseProvider.db.saleDao()
         val ada = dao.getByRemoteId(e.remoteId)
-        // R9 (audit 2026-11-18): versi awan tidak boleh memindahkan baris
-        // KELUAR dari bulan tertutup — periksa juga bulan baris lokal.
         if (ada != null) {
             val bulanLokal = bulanKeyDariIso(ada.createdAt)
             if (bulanLokal != null && bulanTerkunci(bulanLokal)) {
@@ -1505,33 +1295,21 @@ class Repository {
             }
         }
         if (ada == null) {
-            // R4 (audit 2026-11-15): tombstone awan tanpa baris lokal —
-            // jangan sisipkan; lihat terapkanRemoteObat.
             if (e.terhapus == 1) return
             dao.insert(e.copy(id = 0, kotor = 0))
         }
         else if (SyncLogic.remoteMenang(e.updatedAt, e.terhapus == 1, ada.updatedAt, ada.terhapus == 1)) {
             dao.update(e.copy(id = ada.id, kotor = 0))
-            // M9 (audit 2026-11-16): tombstone penjualan yang menang
-            // menandai juga item-itemnya terhapus — tanpa ini item yatim
-            // tidak pernah ter-purge dan mengendap selamanya. Pakai cap
-            // tombstone yang sama supaya last-write-wins tetap konsisten;
-            // kotor = 1 supaya tombstone item ikut terdorong ke awan
-            // (pola deleteItemsForPurchase).
+            // Tombstone induk ikut menandai itemnya terhapus dan kotor agar tidak tersisa yatim di awan.
             if (e.terhapus == 1) dao.deleteItemsForSale(ada.id, e.updatedAt)
         } else if (e.updatedAt < ada.updatedAt && ada.kotor == 0) {
-            // Versi lokal lebih baru tapi awan masih menyimpan versi lama
-            // (mis. pernah tertimpa dorongan buta, S4): tandai kotor
-            // supaya versi yang menang naik kembali.
+            // Versi lokal lebih baru dari awan; tandai kotor agar terunggah kembali.
             dao.update(ada.copy(kotor = 1))
         }
     }
 
     suspend fun terapkanRemoteItemJual(e: SaleItemEntity) {
-        // TB1: item mengikuti induknya — bila penjualan induk bertanggal
-        // di bulan tertutup, item dilewati juga.
-        // R8 (audit 2026-11-18): item tanpa induk yang dikenal dilewati —
-        // pemanggil (OnlineSync) sudah memastikan induknya ada secara lokal.
+        // Lewati item jika induknya belum ada secara lokal atau berada di bulan tertutup.
         val dao = DatabaseProvider.db.saleDao()
         val induk = dao.getByIdAny(e.saleId)
         if (induk == null) {
@@ -1545,24 +1323,18 @@ class Repository {
         }
         val ada = dao.getItemByRemoteId(e.remoteId)
         if (ada == null) {
-            // R4 (audit 2026-11-15): tombstone awan tanpa baris lokal —
-            // jangan sisipkan; lihat terapkanRemoteObat.
             if (e.terhapus == 1) return
             dao.insertItems(listOf(e.copy(id = 0, kotor = 0)))
         }
         else if (SyncLogic.remoteMenang(e.updatedAt, e.terhapus == 1, ada.updatedAt, ada.terhapus == 1)) {
             dao.updateItem(e.copy(id = ada.id, kotor = 0))
         } else if (e.updatedAt < ada.updatedAt && ada.kotor == 0) {
-            // Versi lokal lebih baru tapi awan masih menyimpan versi lama
-            // (mis. pernah tertimpa dorongan buta, S4): tandai kotor
-            // supaya versi yang menang naik kembali.
+            // Versi lokal lebih baru dari awan; tandai kotor agar terunggah kembali.
             dao.updateItem(ada.copy(kotor = 1))
         }
     }
 
     suspend fun terapkanRemoteKas(e: CashEntryEntity) {
-        // TB1: sama seperti penjualan — perubahan awan untuk kas di bulan
-        // tertutup dilewati (log saja, preseden M3).
         val bulanKasAwan = bulanKeyDariIso(e.createdAt)
         if (bulanKasAwan != null && bulanTerkunci(bulanKasAwan)) {
             Log.w("TutupBuku", "Lewati kas awan di bulan tertutup $bulanKasAwan")
@@ -1570,7 +1342,6 @@ class Repository {
         }
         val dao = DatabaseProvider.db.cashDao()
         val ada = dao.getByRemoteId(e.remoteId)
-        // R9: seperti penjualan — periksa juga bulan baris lokal.
         if (ada != null) {
             val bulanLokal = bulanKeyDariIso(ada.createdAt)
             if (bulanLokal != null && bulanTerkunci(bulanLokal)) {
@@ -1579,24 +1350,18 @@ class Repository {
             }
         }
         if (ada == null) {
-            // R4 (audit 2026-11-15): tombstone awan tanpa baris lokal —
-            // jangan sisipkan; lihat terapkanRemoteObat.
             if (e.terhapus == 1) return
             dao.insert(e.copy(id = 0, kotor = 0))
         }
         else if (SyncLogic.remoteMenang(e.updatedAt, e.terhapus == 1, ada.updatedAt, ada.terhapus == 1)) {
             dao.update(e.copy(id = ada.id, kotor = 0))
         } else if (e.updatedAt < ada.updatedAt && ada.kotor == 0) {
-            // Versi lokal lebih baru tapi awan masih menyimpan versi lama
-            // (mis. pernah tertimpa dorongan buta, S4): tandai kotor
-            // supaya versi yang menang naik kembali.
+            // Versi lokal lebih baru dari awan; tandai kotor agar terunggah kembali.
             dao.update(ada.copy(kotor = 1))
         }
     }
 
     suspend fun terapkanRemotePbf(e: PurchaseEntity) {
-        // TB1 (S2, audit 2026-11-17): perubahan awan untuk PBF di bulan
-        // tertutup dilewati (log saja, preseden M3) — seperti penjualan dan kas.
         val bulanPbf = bulanKeyDariIso(e.date)
         if (bulanPbf != null && bulanTerkunci(bulanPbf)) {
             Log.w("TutupBuku", "Lewati PBF awan di bulan tertutup $bulanPbf")
@@ -1604,7 +1369,6 @@ class Repository {
         }
         val dao = DatabaseProvider.db.purchaseDao()
         val ada = dao.getByRemoteId(e.remoteId)
-        // R9: seperti penjualan — periksa juga bulan baris lokal.
         if (ada != null) {
             val bulanLokal = bulanKeyDariIso(ada.date)
             if (bulanLokal != null && bulanTerkunci(bulanLokal)) {
@@ -1613,28 +1377,19 @@ class Repository {
             }
         }
         if (ada == null) {
-            // R4 (audit 2026-11-15): tombstone awan tanpa baris lokal —
-            // jangan sisipkan; lihat terapkanRemoteObat.
             if (e.terhapus == 1) return
             dao.insert(e.copy(id = 0, kotor = 0))
         }
         else if (SyncLogic.remoteMenang(e.updatedAt, e.terhapus == 1, ada.updatedAt, ada.terhapus == 1)) {
             dao.update(e.copy(id = ada.id, kotor = 0))
-            // S4 (audit 2026-11-17): tombstone PBF yang menang menandai
-            // juga item-itemnya terhapus — cermin M9 untuk penjualan.
             if (e.terhapus == 1) dao.deleteItemsForPurchase(ada.id, e.updatedAt)
         } else if (e.updatedAt < ada.updatedAt && ada.kotor == 0) {
-            // Versi lokal lebih baru tapi awan masih menyimpan versi lama
-            // (mis. pernah tertimpa dorongan buta, S4): tandai kotor
-            // supaya versi yang menang naik kembali.
+            // Versi lokal lebih baru dari awan; tandai kotor agar terunggah kembali.
             dao.update(ada.copy(kotor = 1))
         }
     }
 
     suspend fun terapkanRemoteItemPbf(e: PurchaseItemEntity) {
-        // TB1 (S2): item mengikuti induknya — bila faktur induk
-        // bertanggal di bulan tertutup, item dilewati juga.
-        // R8: seperti item jual — tanpa induk yang dikenal, item dilewati.
         val dao = DatabaseProvider.db.purchaseDao()
         val induk = dao.getByIdAny(e.purchaseId)
         if (induk == null) {
@@ -1648,17 +1403,13 @@ class Repository {
         }
         val ada = dao.getItemByRemoteId(e.remoteId)
         if (ada == null) {
-            // R4 (audit 2026-11-15): tombstone awan tanpa baris lokal —
-            // jangan sisipkan; lihat terapkanRemoteObat.
             if (e.terhapus == 1) return
             dao.insertItems(listOf(e.copy(id = 0, kotor = 0)))
         }
         else if (SyncLogic.remoteMenang(e.updatedAt, e.terhapus == 1, ada.updatedAt, ada.terhapus == 1)) {
             dao.updateItem(e.copy(id = ada.id, kotor = 0))
         } else if (e.updatedAt < ada.updatedAt && ada.kotor == 0) {
-            // Versi lokal lebih baru tapi awan masih menyimpan versi lama
-            // (mis. pernah tertimpa dorongan buta, S4): tandai kotor
-            // supaya versi yang menang naik kembali.
+            // Versi lokal lebih baru dari awan; tandai kotor agar terunggah kembali.
             dao.updateItem(ada.copy(kotor = 1))
         }
     }
@@ -1667,17 +1418,13 @@ class Repository {
         val dao = DatabaseProvider.db.supplierDao()
         val ada = dao.getByRemoteId(e.remoteId)
         if (ada == null) {
-            // R4 (audit 2026-11-15): tombstone awan tanpa baris lokal —
-            // jangan sisipkan; lihat terapkanRemoteObat.
             if (e.terhapus == 1) return
             dao.insert(e.copy(id = 0, kotor = 0))
         }
         else if (SyncLogic.remoteMenang(e.updatedAt, e.terhapus == 1, ada.updatedAt, ada.terhapus == 1)) {
             dao.update(e.copy(id = ada.id, kotor = 0))
         } else if (e.updatedAt < ada.updatedAt && ada.kotor == 0) {
-            // Versi lokal lebih baru tapi awan masih menyimpan versi lama
-            // (mis. pernah tertimpa dorongan buta, S4): tandai kotor
-            // supaya versi yang menang naik kembali.
+            // Versi lokal lebih baru dari awan; tandai kotor agar terunggah kembali.
             dao.update(ada.copy(kotor = 1))
         }
     }
@@ -1711,12 +1458,7 @@ class Repository {
     }
 
     /** Buang fisik tombstone yang sudah terkirim ke awan. */
-    /** M3 (audit 2026-11-16): rekonsiliasi silang setelah tarik —
-     *  penjualan yang totalnya tidak sama dengan jumlah subtotal
-     *  itemnya dicatat di log (data awan korup / diedit tangan).
-     *  Penjualan itu TIDAK dihapus: menghapusnya lokal akan mendorong
-     *  tombstone ke awan dan merusak satu-satunya salinan. Kembalikan
-     *  jumlah penjualan yang tidak cocok. */
+    /** Catat di log jika total penjualan awan tidak sama dengan subtotal item tanpa menghapus datanya. */
     suspend fun rekonsiliasiPenjualanDitarik(): Int {
         val dao = DatabaseProvider.db.saleDao()
         val itemsBySale = dao.getAllItems().groupBy { it.saleId }
@@ -1759,8 +1501,7 @@ data class HasilLaba(
 
 /** Laba Kotor = Penjualan - HPP; Laba Bersih = Laba Kotor - Biaya Operasional. */
 fun hitungLaba(revenue: Int, hpp: Int, operationalExpense: Int): HasilLaba {
-    // S7: kurangi sebagai Long lalu jepit — Int murni membungkus bila
-    // selisihnya melewati Int.MAX (mis. laba kotor negatif besar).
+    // Kurangi sebagai Long lalu jepit ke rentang Int agar laba negatif besar tidak overflow.
     val grossProfit = (revenue.toLong() - hpp).toIntClamped()
     val netProfit = (grossProfit.toLong() - operationalExpense).toIntClamped()
     return HasilLaba(
@@ -1777,20 +1518,13 @@ private fun Long.toIntClamped(): Int =
     coerceIn(Int.MIN_VALUE.toLong(), Int.MAX_VALUE.toLong()).toInt()
 
 
-/** W2 (2026-11-16) + M20 (audit 2026-11-16): predikat tanggal
- *  kadaluarsa wajib — tanggal terisi, atau centang "Tidak ada tanggal
- *  kadaluarsa". Murni, bisa diuji unit tanpa database; dipakai guard
- *  Simpan di formulir obat. */
+/** Validasi tanggal kadaluarsa wajib diisi atau ditandai tidak punya kadaluarsa. */
 fun isExpiryValid(expiry: String, noExpiry: Boolean): Boolean = noExpiry || expiry.isNotBlank()
 
-/** Hasil agregasi MB1: total per cara bayar + metode tak dikenal yang
- *  dilewati (supaya pemanggil bisa mencatatnya, bukan diam-diam). */
+/** Hasil agregasi total penjualan per cara bayar beserta daftar metode tak dikenal. */
 data class HasilAgregatMetode(val totals: Map<String, Long>, val metodeTakDikenal: List<String>)
 
-/** MB1 (M4/M21, audit 2026-11-16): agregasi murni total penjualan per
- *  cara bayar dalam [start, end) — tanpa database, bisa diuji unit.
- *  Cara bayar dinormalisasi (trim + abaikan huruf besar/kecil);
- *  metode tak dikenal dilewati dan dilaporkan di metodeTakDikenal. */
+/** Hitung total penjualan per cara bayar dalam rentang [start, end) WIB secara murni. */
 fun agregatPenjualanPerMetode(sales: List<SaleEntity>, start: Long, end: Long): HasilAgregatMetode {
     val totals = mutableMapOf("Tunai" to 0L, "QRIS" to 0L, "Transfer" to 0L)
     val takDikenal = mutableListOf<String>()
@@ -1813,10 +1547,7 @@ fun agregatPenjualanPerMetode(sales: List<SaleEntity>, start: Long, end: Long): 
     return HasilAgregatMetode(totals, takDikenal)
 }
 
-/** Agregasi murni rekap penjualan (J5) — tanpa database, bisa diuji unit.
- *  Hanya penjualan dalam [start, end) yang dihitung; hari tanpa penjualan
- *  tidak muncul di daftar harian. Nama/kategori obat diambil dari stok saat
- *  ini, jatuh kembali ke snapshot item bila obatnya sudah dihapus. */
+/** Bangun rekap penjualan harian dan per obat dalam [start, end) WIB untuk ekspor Excel. */
 fun agregatRekapPenjualan(
     sales: List<SaleEntity>,
     items: List<SaleItemEntity>,
@@ -1834,7 +1565,6 @@ fun agregatRekapPenjualan(
     val periodItems = items.filter { it.saleId in periodSaleIds }
     val saleById = periodSales.associateBy { it.id }
 
-    // S8: revenue harian sebagai Long (pola M5); dijepit saat RekapHarian dibuat.
     data class AggHarian(var transactions: Int = 0, var itemsSold: Int = 0, var revenue: Long = 0, var hpp: Long = 0)
     val harian = linkedMapOf<String, AggHarian>()
     for (s in periodSales) {
@@ -1847,19 +1577,14 @@ fun agregatRekapPenjualan(
         val a = harian.getOrPut(key) { AggHarian() }
         a.itemsSold += it.qty
         a.revenue += it.subtotal.toLong()
-        // HPP harian: qty * buyPrice snapshot per item (0 untuk item lama).
-        // M5: jumlahkan sebagai Long (pola R1), dijepit saat RekapHarian dibuat.
         a.hpp += it.qty.toLong() * it.buyPrice.toLong()
     }
     val daily = harian.entries.sortedBy { it.key }.map { (date, a) ->
         RekapHarian(date, a.transactions, a.itemsSold, a.revenue.toIntClamped(), a.hpp.toIntClamped())
     }
 
-    // S8: revenue/HPP per obat sebagai Long (pola M5); dijepit saat model dibuat.
     data class Agg(var qty: Int = 0, var revenue: Long = 0, var hpp: Long = 0)
-    // R30 (audit 2026-11-15): kelompokkan per (medicineId, nama tampil) —
-    // dulu hanya per medicineId, jadi semua item medicineId == 0 (atau dua
-    // nama berbeda yang berbagi satu id) runtuh jadi satu baris salah label.
+    // Kunci grup memakai pasangan (medicineId, nama tampil) agar item id 0 berbeda nama tidak menyatu.
     val medAgg = linkedMapOf<Pair<Int, String>, Agg>()
     val medCategory = mutableMapOf<Pair<Int, String>, String>()
     for (it in periodItems) {

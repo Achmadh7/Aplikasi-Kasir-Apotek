@@ -38,10 +38,8 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 
 /**
- * Lapisan online opsional (pola yang sama dengan KasBulanan, docs/ONLINE.md).
- * Semua akses Firebase dijaga: tanpa google-services.json Firebase tidak
- * pernah terinisialisasi dan lapisan ini diam — aplikasi berjalan offline
- * persis seperti sebelumnya.
+ * Lapisan sinkronisasi Firebase opsional; tetap nonaktif bila google-services.json
+ * tidak tersedia sehingga aplikasi berjalan offline penuh.
  */
 object FirebaseKit {
     fun siap(context: Context): Boolean = FirebaseApp.getApps(context).isNotEmpty()
@@ -64,13 +62,7 @@ object FirebaseKit {
         auth()?.signOut()
     }
 
-    /**
-     * Login Google hanya mungkin bila google-services.json memuat web
-     * client id (muncul setelah provider Google diaktifkan dan sidik
-     * jari SHA-1 didaftarkan — lihat docs/ONLINE.md). Dicek lewat
-     * resource yang dibangkitkan plugin, bukan referensi langsung,
-     * supaya kode tetap terkompilasi saat file-nya belum memuatnya.
-     */
+    /** Cek ketersediaan web client id via getIdentifier agar modul tetap terkompilasi saat offline. */
     fun googleSiap(context: Context): Boolean =
         context.resources.getIdentifier(
             "default_web_client_id", "string", context.packageName
@@ -121,27 +113,16 @@ sealed interface HasilSync {
 }
 
 /**
- * Sinkronisasi dua arah Room <-> Firestore: dorong baris kotor (induk
- * dulu, baru itemnya), lalu tarik semua dokumen dan terapkan yang
- * menang menurut last-write-wins. Struktur server di bawah
- * users/{uid}/: obat, penjualan, penjualan_item, kas, pbf, pbf_item,
- * pemasok — satu dokumen per baris, dikunci remoteId-nya.
+ * Sinkronisasi dua arah Room <-> Firestore (last-write-wins) di bawah users/{uid}/,
+ * dengan urutan push induk sebelum item.
  */
 class SyncManager(private val repository: Repository) {
 
-    // R50 (audit 2026-11-15): cache updatedAt per koleksi untuk satu
-    // putaran sinkron. awanLebihBaru() dulu melakukan satu get() Firestore
-    // per baris kotor (N+1 read + latensi per sinkron). Sekarang tiap
-    // koleksi diambil sekali — malas, hanya bila ada baris kotor di
-    // koleksi itu — dan guard membaca peta. Semantik LWW tidak berubah:
-    // yang dibandingkan tetap updatedAt dokumen yang sama. Instans
-    // SyncManager selalu dibuat baru per sinkron; cache juga dibersihkan
-    // di awal sinkronSekarang supaya peta basi tidak pernah dipakai.
+    // Cache updatedAt per koleksi selama satu siklus sync untuk menghindari query N+1 ke Firestore.
     private val cacheAwan = mutableMapOf<String, Map<String, Long>>()
 
     private suspend fun petaAwan(akar: DocumentReference, koleksi: String): Map<String, Long> {
-        // getOrPut tidak bisa dipakai di sini: lambdanya bukan suspend,
-        // jadi await() di dalamnya tidak compile.
+        // Pakai lookup manual karena lambda getOrPut bukan fungsi suspend.
         cacheAwan[koleksi]?.let { return it }
         val peta = akar.collection(koleksi).get().await().documents.associate { doc ->
             doc.id to (doc.getLong("updatedAt") ?: 0L)
@@ -150,9 +131,7 @@ class SyncManager(private val repository: Repository) {
         return peta
     }
 
-    /** True bila dokumen awan untuk baris ini lebih baru daripada baris
-     *  lokal (S4): dorongan harus dilewati supaya data awan yang lebih
-     *  baru tidak tertimpa. Dokumen yang tidak ada = tidak lebih baru. */
+    /** True jika versi awan lebih baru agar push tidak menimpa data terbaru di server. */
     private suspend fun awanLebihBaru(
         akar: DocumentReference,
         koleksi: String,
@@ -170,9 +149,7 @@ class SyncManager(private val repository: Repository) {
         return remoteUpdatedAt > lokalUpdatedAt
     }
 
-    /** R2 (audit 2026-11-18): galat permanen — retry tidak akan pernah
-     *  berhasil (aturan Firestore menolak, kredensial tidak sah, argumen
-     *  tidak valid). Selain itu dianggap transient dan boleh retry. */
+    /** True untuk galat permanen Firestore yang tidak perlu dicoba ulang. */
     private fun galatSyncPermanen(e: Exception): Boolean {
         val firestore = e as? FirebaseFirestoreException ?: return false
         return firestore.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
@@ -212,14 +189,31 @@ class SyncManager(private val repository: Repository) {
                 prefs.edit().putLong("last_reset_seen_at", remoteResetAt).apply()
             }
 
-            // 0) Gabungkan obat duplikat lokal, lalu hapus dokumen awan dalam batch
-            for (potongan in repository.gabungkanObatDuplikat().chunked(400)) {
-                val batch = fs.batch()
-                for (remoteId in potongan) batch.delete(akar.collection("obat").document(remoteId))
-                batch.commit().await()
+            suspend fun tombstoneObatAwan(remoteIds: List<String>, minUpdatedAt: Long = 0L) {
+                if (remoteIds.isEmpty()) return
+                val deletedAt = maxOf(System.currentTimeMillis(), minUpdatedAt)
+                for (potongan in remoteIds.chunked(400)) {
+                    val batch = fs.batch()
+                    for (remoteId in potongan) {
+                        batch.set(
+                            akar.collection("obat").document(remoteId),
+                            mapOf(
+                                "remoteId" to remoteId,
+                                "terhapus" to true,
+                                "updatedAt" to deletedAt,
+                                "syncedAt" to FieldValue.serverTimestamp()
+                            ),
+                            SetOptions.merge()
+                        )
+                    }
+                    batch.commit().await()
+                }
             }
 
-            // 1) Dorong baris kotor dalam batch 400 (induk dulu, lalu item).
+            // Gabungkan obat duplikat lokal lalu tandai tombstone di awan.
+            tombstoneObatAwan(repository.gabungkanObatDuplikat())
+
+            // Push baris kotor per batch 400 (induk dulu, lalu item).
             suspend fun <T> dorongKoleksi(
                 koleksi: String,
                 rows: List<T>,
@@ -263,6 +257,14 @@ class SyncManager(private val repository: Repository) {
                 }
             }
 
+            suspend fun bolehDorongIso(koleksi: String, iso: String): Boolean {
+                val b = bulanKeyDariIso(iso)
+                val terkunci = b != null && repository.bulanTerkunci(b)
+                val boleh = SyncLogic.bolehDorongBulanTertutup(terkunci, pendingRestoreAt)
+                if (!boleh) Log.w("TutupBuku", "Lewati dorong $koleksi di bulan tertutup $b")
+                return boleh
+            }
+
             dorongKoleksi(
                 "obat",
                 repository.obatKotor(),
@@ -276,13 +278,7 @@ class SyncManager(private val repository: Repository) {
                 repository.penjualanKotor(),
                 { it.remoteId },
                 { it.updatedAt },
-                bolehDorong = { e ->
-                    val b = bulanKeyDariIso(e.createdAt)
-                    if (b != null && repository.bulanTerkunci(b)) {
-                        Log.w("TutupBuku", "Lewati dorong penjualan di bulan tertutup $b")
-                        false
-                    } else true
-                },
+                bolehDorong = { bolehDorongIso("penjualan", it.createdAt) },
                 petaOf = { SyncLogic.penjualanKePeta(it) },
                 tandaiBersih = { rid, uAt -> repository.tandaiBersihPenjualan(rid, uAt) }
             )
@@ -291,13 +287,7 @@ class SyncManager(private val repository: Repository) {
                 repository.pbfKotor(),
                 { it.remoteId },
                 { it.updatedAt },
-                bolehDorong = { e ->
-                    val b = bulanKeyDariIso(e.date)
-                    if (b != null && repository.bulanTerkunci(b)) {
-                        Log.w("TutupBuku", "Lewati dorong PBF di bulan tertutup $b")
-                        false
-                    } else true
-                },
+                bolehDorong = { bolehDorongIso("pbf", it.date) },
                 petaOf = { SyncLogic.pbfKePeta(it) },
                 tandaiBersih = { rid, uAt -> repository.tandaiBersihPbf(rid, uAt) }
             )
@@ -306,13 +296,7 @@ class SyncManager(private val repository: Repository) {
                 repository.kasKotor(),
                 { it.remoteId },
                 { it.updatedAt },
-                bolehDorong = { e ->
-                    val b = bulanKeyDariIso(e.createdAt)
-                    if (b != null && repository.bulanTerkunci(b)) {
-                        Log.w("TutupBuku", "Lewati dorong kas di bulan tertutup $b")
-                        false
-                    } else true
-                },
+                bolehDorong = { bolehDorongIso("kas", it.createdAt) },
                 petaOf = { SyncLogic.kasKePeta(it) },
                 tandaiBersih = { rid, uAt -> repository.tandaiBersihKas(rid, uAt) }
             )
@@ -331,16 +315,10 @@ class SyncManager(private val repository: Repository) {
                 { it.updatedAt },
                 petaOf = { e ->
                     val induk = repository.penjualanByIdSync(e.saleId)
-                    if (induk == null) null
+                    if (induk == null || !bolehDorongIso("penjualan_item", induk.createdAt)) null
                     else {
-                        val b = bulanKeyDariIso(induk.createdAt)
-                        if (b != null && repository.bulanTerkunci(b)) {
-                            Log.w("TutupBuku", "Lewati dorong item jual di bulan tertutup $b")
-                            null
-                        } else {
-                            val obat = repository.obatByIdSync(e.medicineId)
-                            SyncLogic.itemJualKePeta(e, induk.remoteId, obat?.remoteId ?: "")
-                        }
+                        val obat = repository.obatByIdSync(e.medicineId)
+                        SyncLogic.itemJualKePeta(e, induk.remoteId, obat?.remoteId ?: "")
                     }
                 },
                 tandaiBersih = { rid, uAt -> repository.tandaiBersihItemJual(rid, uAt) }
@@ -352,20 +330,13 @@ class SyncManager(private val repository: Repository) {
                 { it.updatedAt },
                 petaOf = { e ->
                     val induk = repository.pembelianByIdSync(e.purchaseId)
-                    if (induk == null) null
-                    else {
-                        val b = bulanKeyDariIso(induk.date)
-                        if (b != null && repository.bulanTerkunci(b)) {
-                            Log.w("TutupBuku", "Lewati dorong item PBF di bulan tertutup $b")
-                            null
-                        } else SyncLogic.itemPbfKePeta(e, induk.remoteId)
-                    }
+                    if (induk == null || !bolehDorongIso("pbf_item", induk.date)) null
+                    else SyncLogic.itemPbfKePeta(e, induk.remoteId)
                 },
                 tandaiBersih = { rid, uAt -> repository.tandaiBersihItemPbf(rid, uAt) }
             )
 
-            // 2) Tarik dokumen (delta query bila sudah pernah sinkron penuh,
-            //    atau koleksi penuh saat pertama kali / restore / reset awan).
+            // Pull dokumen via delta query atau muat penuh bila sinkron awal/restore/reset.
             val aktifIds = if (pendingRestoreAt > 0L) repository.remoteIdsAktif() else null
 
             suspend fun bacaDanBersihkan(
@@ -409,14 +380,18 @@ class SyncManager(private val repository: Repository) {
                 return hasil
             }
 
+            val duplikatObatAwan = mutableListOf<String>()
+            var maxDupUpdatedAt = 0L
             for (data in bacaDanBersihkan("obat", aktifIds?.obat)) {
                 val e = SyncLogic.obatDariPeta(data) ?: continue
                 val digabung = repository.terapkanRemoteObat(e)
                 if (digabung != null) {
-                    akar.collection("obat").document(digabung).delete().await()
+                    duplikatObatAwan.add(digabung)
+                    if (e.updatedAt >= maxDupUpdatedAt) maxDupUpdatedAt = e.updatedAt + 1L
                 }
                 ditarik++
             }
+            tombstoneObatAwan(duplikatObatAwan, maxDupUpdatedAt)
             for (data in bacaDanBersihkan("penjualan", aktifIds?.penjualan)) {
                 val e = SyncLogic.penjualanDariPeta(data) ?: continue
                 repository.terapkanRemotePenjualan(e)
@@ -476,10 +451,7 @@ class SyncManager(private val repository: Repository) {
                 if (pendingRestoreAt > 0L) remove("pending_restore_replace_at")
             }.apply()
 
-            // M3 (audit 2026-11-16): rekonsiliasi silang setelah semua
-            // item ditarik — penjualan yang totalnya tidak cocok dengan
-            // jumlah subtotal itemnya hanya dicatat di log (tidak
-            // dihapus; lihat Repository.rekonsiliasiPenjualanDitarik).
+            // Catat di log bila ada penjualan yang totalnya tidak cocok dengan subtotal item.
             val tidakCocok = repository.rekonsiliasiPenjualanDitarik()
             if (tidakCocok > 0) Log.w("OnlineSync", "rekonsiliasi: $tidakCocok penjualan totalnya tidak cocok dengan jumlah subtotal itemnya (periksa log Repository)")
             repository.purgeTombstones()
@@ -489,13 +461,7 @@ class SyncManager(private val repository: Repository) {
         }
     }
 
-    /**
-     * Hapus SEMUA dokumen awan milik pengguna ini di ketujuh koleksi
-     * (Reset Semua Data, pilihan Achmad 2026-11-10). Gagal di tengah
-     * jalan dikembalikan sebagai Gagal supaya pemanggil TIDAK menghapus
-     * data lokal sebelum awannya bersih — kalau tidak, data awan akan
-     * turun lagi pada sinkron berikutnya dan reset menjadi sia-sia.
-     */
+    /** Hapus semua dokumen awan akun ini; kembalikan Gagal bila parsial agar data lokal tidak terhapus dulu. */
     suspend fun hapusSemuaDataCloud(context: Context): HasilReset {
         if (!FirebaseKit.siap(context)) return HasilReset.BelumDikonfigurasi
         val uid = FirebaseKit.auth()?.currentUser?.uid ?: return HasilReset.BelumMasuk
@@ -572,7 +538,7 @@ object OnlineCheckout {
                         val medBaru: MedicineEntity
                     )
 
-                    // 1) Semua baca dulu (syarat Firestore runTransaction)
+                    // Baca seluruh stok dulu sesuai syarat Firestore runTransaction.
                     val rencana = mutableListOf<RencanaObat>()
                     val hasil = mutableMapOf<Int, Pair<Int, Long>>()
                     for (item in itemsUnik) {
@@ -636,7 +602,7 @@ object OnlineCheckout {
                         }
                     }
 
-                    // 2) Semua tulis sesudah baca selesai
+                    // Tulis seluruh mutasi setelah fase baca selesai.
                     for (r in rencana) {
                         if (r.sudahAda) {
                             tx.update(

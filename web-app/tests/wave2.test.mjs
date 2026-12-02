@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { parseAndValidateBackupJson } from '../src/backup.ts';
-import { sanitizeExcelCellValue } from '../src/excel.ts';
+import { parseMedicineSpreadsheet, sanitizeExcelCellValue } from '../src/excel.ts';
 import {
   DELTA_OVERLAP_MS,
   REALTIME_MEDICINE_OVERLAP_MS,
@@ -15,11 +15,17 @@ import {
   mergeMedicineDeltaRows,
   mergeSyncIntoState,
   nextMonotonicTimestamp,
+  shouldPushRowForMonth,
 } from '../src/syncMerge.ts';
 import {
+  MAX_INT32,
+  assertInt32Range,
   compareNameID,
   filterAndRankMedicines,
   formatAuthError,
+  formatLocaleDateTimeWIB,
+  isWithinInt32Range,
+  mergeClosedIntoPastMonths,
   nextProgressiveLimit,
 } from '../src/types.ts';
 
@@ -667,4 +673,47 @@ test('computeRealtimeMedicineSinceMs anchors to lastSyncAt when local clock lags
     serverAheadSyncAt - REALTIME_MEDICINE_OVERLAP_MS
   );
   assert.equal(computeRealtimeMedicineSinceMs(1000, 0), 0);
+});
+
+test('shouldPushRowForMonth blocks routine closed-month pushes but allows backup restore pushes', () => {
+  assert.equal(shouldPushRowForMonth(false, 0), true);
+  assert.equal(shouldPushRowForMonth(true, 0), false);
+  assert.equal(shouldPushRowForMonth(true, 1_700_000_000_000), true);
+  assert.equal(shouldPushRowForMonth(false, 1_700_000_000_000), true);
+});
+
+test('isWithinInt32Range and assertInt32Range enforce 32-bit integer sync bounds', () => {
+  assert.equal(isWithinInt32Range(0), true);
+  assert.equal(isWithinInt32Range(MAX_INT32), true);
+  assert.equal(isWithinInt32Range(-1), false);
+  assert.equal(isWithinInt32Range(MAX_INT32 + 1), false);
+  assert.equal(isWithinInt32Range(10.5), false);
+  assert.equal(isWithinInt32Range(Number.POSITIVE_INFINITY), false);
+  assert.equal(isWithinInt32Range(0, 1), false);
+
+  assert.doesNotThrow(() => assertInt32Range(MAX_INT32, 'Total'));
+  assert.throws(() => assertInt32Range(MAX_INT32 + 1, 'Total'), /Total/);
+  assert.throws(() => assertInt32Range(0, 'Jumlah', 1), /Jumlah/);
+});
+
+test('parseMedicineSpreadsheet skips invalid wholesale price text instead of coercing to zero', () => {
+  const res = parseMedicineSpreadsheet([
+    ['Nama Obat', 'Harga Beli', 'Harga Jual Ecer', 'Harga Grosir', 'Stok'],
+    ['Obat Valid', '3000', '5000', '', '10'],
+    ['Obat Rusak Grosir', '3000', '5000', 'abc', '10'],
+  ]);
+  assert.equal(res.rows.length, 1);
+  assert.equal(res.rows[0].name, 'Obat Valid');
+  assert.equal(res.rows[0].wholesalePrice, 0);
+  assert.equal(res.skippedInvalid, 1);
+});
+
+test('mergeClosedIntoPastMonths retains closed months older than 12 months and excludes current or invalid', () => {
+  const merged = mergeClosedIntoPastMonths(
+    ['2026-11', '2026-10', '2026-09'],
+    ['2024-03', '2026-10', '2026-12', 'invalid'],
+    '2026-12'
+  );
+  assert.deepEqual(merged, ['2026-11', '2026-10', '2026-09', '2024-03']);
+  assert.match(formatLocaleDateTimeWIB(new Date('2026-12-01T17:30:00.000Z')), /2\/12\/2026/);
 });

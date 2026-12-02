@@ -29,16 +29,11 @@ import id.apotek.lestari.data.*
 import id.apotek.lestari.ui.theme.*
 import kotlinx.coroutines.launch
 
-// Layar Daftar Pemasok PBF (G5, pilihan Achmad 2026-11-12): nama +
-// kontak pemasok yang tersimpan, dipakai pemilih di formulir Faktur PBF.
-// Menghapus pemasok tidak mengubah catatan pembelian yang sudah ada
-// (catatan menyimpan nama sebagai teks).
+// Direktori pemasok PBF; menghapus pemasok tidak memengaruhi riwayat pembelian karena pbfName disimpan sebagai teks.
 
 @Composable
 fun PemasokScreen() {
     var suppliers by remember { mutableStateOf<List<Supplier>>(emptyList()) }
-    // Pesan kegagalan muat (S11, audit 2026-11-15): tanpa ini, kegagalan
-    // muat diam-diam menampilkan daftar kosong.
     var loadError by remember { mutableStateOf<String?>(null) }
     var showForm by remember { mutableStateOf(false) }
     var formTarget by remember { mutableStateOf<Supplier?>(null) }
@@ -52,15 +47,7 @@ fun PemasokScreen() {
 
     // Muat ulang setiap kali layar kembali tampil (ON_RESUME), pola yang
     // sama seperti Faktur PBF.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var resumeKey by remember { mutableStateOf(0) }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) resumeKey++
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    var resumeKey by rememberResumeTrigger()
     LaunchedEffect(resumeKey) {
         when (val r = repo.listSuppliers()) {
             is ApiResult.Success -> { suppliers = r.data.suppliers; loadError = null }
@@ -92,24 +79,18 @@ fun PemasokScreen() {
             verticalArrangement = Arrangement.spacedBy(SpaceL)
         ) {
             item {
-                KartuHeaderPremium(
-                    tr("Supplier", "Suppliers"),
-                    Icons.Default.Store,
-                    tr("Daftar PBF untuk Faktur Pembelian", "PBF list for purchase invoices")
-                )
+                KartuHeaderPremium(tr("Supplier", "Suppliers"))
                 Spacer(Modifier.height(SpaceL))
             }
-            // S11: kartu galat muat + tombol coba lagi (pola Beranda S10).
             if (loadError != null) {
                 item {
-                    ExpressiveCard(modifier = Modifier.fillMaxWidth()) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(tr("Gagal memuat daftar supplier.", "Failed to load the supplier list."), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                            Spacer(Modifier.height(SpaceS))
-                            Text(loadError ?: "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.height(SpaceS))
-                            Button(onClick = { loadError = null; resumeKey++ }) { Text(tr("Coba lagi", "Try again")) }
-                        }
+                    LoadErrorCard(
+                        tr("Gagal memuat daftar supplier.", "Failed to load the supplier list."),
+                        loadError,
+                        useExtraLargeShape = false
+                    ) {
+                        loadError = null
+                        resumeKey++
                     }
                 }
             }
@@ -158,9 +139,6 @@ fun PemasokScreen() {
 
     if (showForm) {
         val target = formTarget
-        // DF1 (2026-11-18, pilihan Achmad): form jadi bottom sheet
-        // seperti Tambah Obat (TO1); kedua field dalam 1 kartu PBF,
-        // Simpan full-width (CK2) + Batal teks di bawah.
         ModalBottomSheet(
             onDismissRequest = { showForm = false },
             sheetState = sheetState,

@@ -48,36 +48,18 @@ fun PengingatScreen(onGoStok: (String) -> Unit, onGoPbf: () -> Unit) {
     var medicines by remember { mutableStateOf<List<Medicine>>(emptyList()) }
     var dueBills by remember { mutableStateOf<List<Purchase>>(emptyList()) }
     var noDateBills by remember { mutableStateOf<List<Purchase>>(emptyList()) }
-    // Pesan kegagalan muat (S11, audit 2026-11-15): tanpa ini, kegagalan
-    // muat diam-diam menampilkan ringkasan 0 yang menyesatkan.
     var loadError by remember { mutableStateOf<String?>(null) }
-    // R10 (audit 2026-11-15): jendela + filter selamat dari rotasi.
     var window by rememberSaveable { mutableIntStateOf(90) }
     var filter by rememberSaveable { mutableStateOf("all") } // all | expiry | low | critical
-    // Muat ulang setiap kali layar kembali tampil (ON_RESUME, pola yang sama
-    // seperti Laba) supaya tagihan yang baru ditandai lunas di Faktur PBF
-    // langsung hilang dari sini.
-    val lifecycleOwner = LocalLifecycleOwner.current
-    var resumeKey by remember { mutableStateOf(0) }
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) resumeKey++
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
+    var resumeKey by rememberResumeTrigger()
     LaunchedEffect(resumeKey) {
-        // S11: kumpulkan galat kedua panggilan supaya kegagalan salah
-        // satunya tidak tertutup keberhasilan yang lain.
         var gagal: String? = null
         medicines = when (val r = repo.listMedicines()) {
             is ApiResult.Success -> r.data.medicines
             is ApiResult.Error -> { gagal = r.message; emptyList() }
             is ApiResult.Loading -> emptyList()
         }
-        // Tagihan PBF: pembelian Kredit yang jatuh temponya <= 7 hari lagi
-        // atau sudah lewat (pilihan Achmad 2026-10-30, saran no. 1) —
-        // diurutkan dari jatuh tempo paling awal (paling mendesak di atas).
+        // Urutkan tagihan PBF kredit jatuh tempo <= 7 hari / lewat dari paling awal.
         val purchases = when (val r = repo.listPurchases()) {
             is ApiResult.Success -> r.data.purchases
             is ApiResult.Error -> { gagal = r.message; emptyList() }
@@ -86,29 +68,26 @@ fun PengingatScreen(onGoStok: (String) -> Unit, onGoPbf: () -> Unit) {
         dueBills = purchases.filter { p ->
             p.paymentType == "KREDIT" && p.dueDate.isNotBlank() && (dueDaysLeft(p.dueDate) ?: Long.MAX_VALUE) <= 7L
         }.sortedBy { it.dueDate }
-        // Tagihan Kredit TANPA tanggal jatuh tempo (permintaan Achmad
-        // 2026-11-04): sebelumnya tidak tampil di mana-mana selain daftar
-        // Faktur PBF, jadi gampang terlupakan. Urutan mengikuti daftar
-        // pembelian (tanggal beli terbaru di atas).
         noDateBills = purchases.filter { p ->
             p.paymentType == "KREDIT" && p.dueDate.isBlank()
         }
         loadError = gagal
     }
-    val expired by remember { derivedStateOf { medicines.filter { (daysUntilExpiry(it.expiryDate) ?: Int.MAX_VALUE) < 0 } } }
-    val withinWindow by remember { derivedStateOf { medicines.filter { val d = daysUntilExpiry(it.expiryDate); d != null && d >= 0 && d <= window } } }
+    val expiryDaysById by remember {
+        derivedStateOf { medicines.associate { it.id to daysUntilExpiry(it.expiryDate) } }
+    }
+    val expired by remember { derivedStateOf { medicines.filter { (expiryDaysById[it.id] ?: Int.MAX_VALUE) < 0 } } }
+    val withinWindow by remember { derivedStateOf { medicines.filter { val d = expiryDaysById[it.id]; d != null && d >= 0 && d <= window } } }
     val low by remember { derivedStateOf { medicines.filter { it.stock in 1..9 } } }
     val critical by remember { derivedStateOf { medicines.filter { it.stock == 0 } } }
-    // Daftar prioritas HANYA dihitung ulang saat data/jendela berubah —
-    // sortedWith memanggil daysUntilExpiry (parse tanggal) tiap perbandingan.
     val priority by remember {
         derivedStateOf {
             medicines.filter { m ->
-                val d = daysUntilExpiry(m.expiryDate)
+                val d = expiryDaysById[m.id]
                 m.stock < 10 || (d != null && d <= window)
             }.sortedWith(
                 compareBy<Medicine> { if (it.stock == 0) 0 else 1 }
-                    .thenBy { daysUntilExpiry(it.expiryDate) ?: Int.MAX_VALUE }
+                    .thenBy { expiryDaysById[it.id] ?: Int.MAX_VALUE }
                     .thenBy { it.stock }
             )
         }
@@ -116,7 +95,7 @@ fun PengingatScreen(onGoStok: (String) -> Unit, onGoPbf: () -> Unit) {
     val shown by remember {
         derivedStateOf {
             priority.filter { m ->
-                val d = daysUntilExpiry(m.expiryDate)
+                val d = expiryDaysById[m.id]
                 when (filter) {
                     "expiry" -> d != null && d <= window
                     "low" -> m.stock in 1..9
@@ -132,20 +111,13 @@ fun PengingatScreen(onGoStok: (String) -> Unit, onGoPbf: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(SpaceL)
     ) {
         item {
-            KartuHeaderPremium(tr("Pengingat", "Reminders"), Icons.Default.NotificationsActive)
+            KartuHeaderPremium(tr("Pengingat", "Reminders"))
             Spacer(Modifier.height(SpaceL))
-            DemoBanner()
-            // S11: kartu galat muat + tombol coba lagi (pola Beranda S10).
             if (loadError != null) {
                 Spacer(Modifier.height(SpaceL))
-                ExpressiveCard(shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(tr("Gagal memuat data pengingat.", "Failed to load the reminder data."), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error)
-                        Spacer(Modifier.height(SpaceS))
-                        Text(loadError ?: "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Spacer(Modifier.height(SpaceS))
-                        Button(onClick = { loadError = null; resumeKey++ }) { Text(tr("Coba lagi", "Try again")) }
-                    }
+                LoadErrorCard(tr("Gagal memuat data pengingat.", "Failed to load the reminder data."), loadError) {
+                    loadError = null
+                    resumeKey++
                 }
             }
             Text(tr("Masa kadaluarsa", "Expiry window"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -247,12 +219,6 @@ fun PengingatScreen(onGoStok: (String) -> Unit, onGoPbf: () -> Unit) {
             }
         }
         item {
-            // Istilah stok di Pengingat disamakan dengan menu Stok (keputusan
-            // Achmad 2026-10-29): stok 1-9 disebut "Rendah" dan stok 0 disebut
-            // "Habis" — bukan lagi "Stok Menipis"/"Kritis" — supaya informasi
-            // di kedua menu konsisten. Label pendek juga membuat keempat chip
-            // filter muat satu baris tanpa terpotong; scroll horizontal
-            // dipertahankan sebagai cadangan untuk layar yang sangat sempit.
             Row(horizontalArrangement = Arrangement.spacedBy(SpaceS), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 listOf("all" to tr("Semua", "All"), "expiry" to tr("Kadaluwarsa", "Expiry"), "low" to tr("Rendah", "Low"), "critical" to tr("Habis", "Out")).forEach { (k, l) ->
                     FilterChip(
@@ -268,21 +234,14 @@ fun PengingatScreen(onGoStok: (String) -> Unit, onGoPbf: () -> Unit) {
         itemsIndexed(shown, key = { _, m -> m.id }) { index, m ->
             val d = daysUntilExpiry(m.expiryDate)
             val isCritical = m.stock == 0
-            // Pill KADALUARSA (15 Nov 2026): obat sudah lewat tanggal
-            // kadaluarsa (d < 0) — sama gentingnya dengan stok habis.
             val isExpired = d != null && d < 0
-            // Keterangan digabung: kalau obat bebarengan bermasalah stok
-            // (habis/menipis) DAN kadaluarsa, kedua keterangan ditulis supaya
-            // informasinya jelas (sebelumnya hanya satu yang tampil karena
-            // rantai if/else berhenti di kondisi pertama yang cocok).
+            // Gabungkan keterangan stok dan kadaluarsa jika kedua kondisi terjadi bersamaan.
             val stockNote = when {
                 // am208: tanpa jumlah "disarankan ..." lagi.
                 isCritical -> tr("Stok habis, restock segera.", "Out of stock, restock soon.")
                 m.stock in 1..9 -> tr("Stok rendah, restock segera.", "Low stock, restock soon.")
                 else -> null
             }
-            // PG2 (2026-11-17): "prioritaskan penjualan" hanya bila
-            // kadaluarsa <= 30 hari; exp jauh tidak lagi dibilang mendesak.
             val expiryNote = when {
                 d != null && d < 0 -> tr("Sudah kadaluarsa, jangan dijual dan segera pisahkan dari stok.", "Expired, do not sell it and separate it from stock right away.")
                 d != null && d <= 30 -> tr("Kedaluwarsa dalam $d hari, prioritaskan penjualan.", "Expires in $d days, prioritize selling it.")
@@ -291,14 +250,8 @@ fun PengingatScreen(onGoStok: (String) -> Unit, onGoPbf: () -> Unit) {
             val advice = listOfNotNull(stockNote, expiryNote).joinToString(" ")
             
             Column {
-            // PG4 (2026-11-18): seluruh kartu bisa diketuk — buka
-            // obat di Stok; nama diteruskan supaya kolom pencarian
-            // Stok langsung terisi (dulu tombol "Stok", R24).
             ExpressiveCard(shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth().clickable { onGoStok(m.name) }) {
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max)) {
-                    // PG8 (pilihan Achmad 2026-11-14): garis aksen di tepi
-                    // kiri kartu — merah bila stok habis ATAU kadaluarsa,
-                    // kuning bila stok rendah atau mendekati kadaluarsa.
                     Box(
                         Modifier.width(6.dp).fillMaxHeight()
                             .background(if (isCritical || isExpired) MaterialTheme.colorScheme.error else warningAmber())
@@ -339,21 +292,14 @@ fun PengingatScreen(onGoStok: (String) -> Unit, onGoPbf: () -> Unit) {
                                         }
                                     }
                                 }
-                                // PG2 (2026-11-17): meta ringkas — status
-                                // ("Habis") sudah di pill, sisa hari sudah
-                                // di saran bila mendesak.
                                 Text(
                                     "${m.category} • Stok ${m.stock} ${m.unit}" +
                                         if (m.expiryDate != null) " • Exp ${formatDateID(m.expiryDate)}" else " • Tanpa tanggal kadaluarsa",
                                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            // PG4: chevron hanya penanda kartu bisa diketuk.
                             Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        // PG2 (2026-11-17): saran bisa kosong (stok >= 10
-                        // dan exp > 30 hari) — baris bohlam disembunyikan
-                        // supaya tidak ada baris kosong.
                         if (advice.isNotBlank()) {
                             Spacer(Modifier.height(SpaceS))
                             Row(verticalAlignment = Alignment.Top) {
@@ -375,8 +321,7 @@ fun PengingatScreen(onGoStok: (String) -> Unit, onGoPbf: () -> Unit) {
             }
             
         }
-        // R13 (audit 2026-11-18): teks "semua aman" jangan tampil saat
-        // pemuatan gagal — kartu galat di atas sudah menjelaskannya.
+        // Tahan status "semua aman" saat gagal muat karena kartu galat sudah ditampilkan.
         if (shown.isEmpty() && loadError == null) {
             item { Text(tr("Tidak ada pengingat, semua stok dan kadaluarsa aman.", "No reminders, all stock and expiry dates are safe."), style = MaterialTheme.typography.bodyMedium) }
         }
