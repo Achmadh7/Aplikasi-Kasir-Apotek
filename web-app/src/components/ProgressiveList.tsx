@@ -128,14 +128,14 @@ export const ListPaginationFooter: React.FC<{
       className={`px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#57534E] ${className}`}
     >
       <span>
-        Menampilkan <strong className="text-[#1C1917]">{shown.toLocaleString('id-ID')}</strong> dari{' '}
-        <strong className="text-[#1C1917]">{total.toLocaleString('id-ID')}</strong> {itemLabel}
+        Menampilkan <strong className="text-[#1A1816]">{shown.toLocaleString('id-ID')}</strong> dari{' '}
+        <strong className="text-[#1A1816]">{total.toLocaleString('id-ID')}</strong> {itemLabel}
       </span>
       {remaining > 0 && (
         <button
           type="button"
           onClick={onLoadMore}
-          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-xs font-semibold text-[#1C1917] transition-colors"
+          className="btn-press min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#6E8779] text-xs font-semibold text-[#1A1816]"
         >
           Muat {nextCount} lagi (sisa {remaining.toLocaleString('id-ID')})
         </button>
@@ -216,10 +216,10 @@ export const PagePaginationBar: React.FC<{
     >
       <span className="tabular-nums">
         Menampilkan{' '}
-        <strong className="text-[#1C1917]">
+        <strong className="text-[#1A1816]">
           {(startIndex + 1).toLocaleString('id-ID')}-{endIndex.toLocaleString('id-ID')}
         </strong>{' '}
-        dari <strong className="text-[#1C1917]">{total.toLocaleString('id-ID')}</strong>{' '}
+        dari <strong className="text-[#1A1816]">{total.toLocaleString('id-ID')}</strong>{' '}
         {itemLabel}
       </span>
       <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
@@ -227,13 +227,13 @@ export const PagePaginationBar: React.FC<{
           type="button"
           disabled={page <= 1}
           onClick={onPrev}
-          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-xs font-semibold text-[#1C1917] disabled:opacity-40 transition-colors"
+          className="btn-press min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#6E8779] text-xs font-semibold text-[#1A1816] disabled:opacity-40"
         >
           Sebelumnya
         </button>
         <span
           aria-live="polite"
-          className="px-2 font-bold text-[#142E27] tabular-nums whitespace-nowrap"
+          className="px-2 font-bold text-[#112822] tabular-nums whitespace-nowrap"
         >
           Hal. {page} / {totalPages}
         </span>
@@ -241,7 +241,7 @@ export const PagePaginationBar: React.FC<{
           type="button"
           disabled={page >= totalPages}
           onClick={onNext}
-          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-xs font-semibold text-[#1C1917] disabled:opacity-40 transition-colors"
+          className="btn-press min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#6E8779] text-xs font-semibold text-[#1A1816] disabled:opacity-40"
         >
           Berikutnya
         </button>

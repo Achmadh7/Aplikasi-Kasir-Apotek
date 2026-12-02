@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useEscapeLayer } from './Feedback';
 import {
   Sale,
   SaleItem,
@@ -12,15 +11,144 @@ import {
 } from '../types';
 import { Printer } from 'lucide-react';
 
+interface EscapeEntry {
+  id: number;
+  handler: () => void;
+}
+const escapeStack: EscapeEntry[] = [];
+let nextEscapeId = 1;
+let escapeListenerCount = 0;
+
+function onGlobalEscapeKeyDown(e: KeyboardEvent) {
+  if (e.key !== 'Escape' || e.defaultPrevented || escapeStack.length === 0) return;
+  const top = escapeStack[escapeStack.length - 1];
+  e.preventDefault();
+  top.handler();
+}
+
+export function useEscapeLayer(active: boolean, onClose: () => void) {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  useEffect(() => {
+    if (!active) return;
+    const id = nextEscapeId++;
+    escapeStack.push({ id, handler: () => onCloseRef.current() });
+    if (escapeListenerCount === 0) {
+      window.addEventListener('keydown', onGlobalEscapeKeyDown);
+    }
+    escapeListenerCount++;
+    return () => {
+      const idx = escapeStack.findIndex((x) => x.id === id);
+      if (idx >= 0) escapeStack.splice(idx, 1);
+      escapeListenerCount--;
+      if (escapeListenerCount === 0) {
+        window.removeEventListener('keydown', onGlobalEscapeKeyDown);
+      }
+    };
+  }, [active]);
+}
+
 export const ACTIVE_PILL_CLS = 'bg-[#15803D] text-white border-[#15803D]';
 export const INACTIVE_PILL_CLS =
-  'bg-white text-[#1C1917] border-[#758E80] hover:border-[#15803D] hover:bg-[#EEF3EF]';
+  'bg-white text-[#1A1816] border-[#6E8779] hover:border-[#15803D] hover:bg-[#EEF3EF]';
 
 export function filterPillClass(isActive: boolean): string {
-  return `min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap ${
+  return `btn-press min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold whitespace-nowrap ${
     isActive ? ACTIVE_PILL_CLS : INACTIVE_PILL_CLS
   }`;
 }
+
+export const ModalShell: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  ariaLabelledBy?: string;
+  ariaLabel?: string;
+  maxWidthClass?: string;
+  zIndexClass?: string;
+  panelClassName?: string;
+  children: React.ReactNode;
+}> = ({
+  open,
+  onClose,
+  ariaLabelledBy,
+  ariaLabel,
+  maxWidthClass = 'max-w-lg',
+  zIndexClass = 'z-50',
+  panelClassName = '',
+  children,
+}) => {
+  const [mounted, setMounted] = useState(open);
+  const [closing, setClosing] = useState(false);
+  const lastChildrenRef = useRef<React.ReactNode>(children);
+  const closeTimerRef = useRef<number | null>(null);
+
+  if (open) {
+    lastChildrenRef.current = children;
+  }
+
+  useEffect(() => {
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+
+    if (open) {
+      setMounted(true);
+      setClosing(false);
+      return;
+    }
+
+    if (!mounted) return;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    setClosing(true);
+    closeTimerRef.current = window.setTimeout(
+      () => {
+        closeTimerRef.current = null;
+        setClosing(false);
+        setMounted(false);
+      },
+      prefersReduced ? 110 : 200
+    );
+
+    return () => {
+      if (closeTimerRef.current !== null) {
+        window.clearTimeout(closeTimerRef.current);
+        closeTimerRef.current = null;
+      }
+    };
+  }, [open, mounted]);
+
+  useEscapeLayer(open && !closing, onClose);
+
+  if (!mounted || typeof document === 'undefined') return null;
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={ariaLabelledBy}
+      aria-label={ariaLabel}
+      aria-hidden={closing || undefined}
+      data-closing={closing ? 'true' : undefined}
+      onClick={(e) => {
+        if (!closing && e.target === e.currentTarget) onClose();
+      }}
+      className={`no-print modal-backdrop fixed inset-0 ${zIndexClass} bg-[#112822]/50 backdrop-blur-[2px] flex items-center justify-center p-4 ${
+        closing ? 'pointer-events-none' : ''
+      }`}
+    >
+      <div
+        className={`modal-panel ${maxWidthClass} w-full bg-[#FCFBF8] border border-[#CBD7D0] rounded-[20px] shadow-[0_24px_48px_rgba(17,40,34,0.22)] ${panelClassName}`}
+      >
+        {open ? children : lastChildrenRef.current}
+      </div>
+    </div>,
+    document.body
+  );
+};
 
 export function useJakartaDayKey(): string {
   const [dayKey, setDayKey] = useState(() => dayKeyID());
@@ -53,9 +181,11 @@ export const PageHeader: React.FC<{
   subtitle?: string;
   action?: React.ReactNode;
 }> = ({ title, subtitle, action }) => (
-  <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] shadow-[0_1px_2px_rgba(20,46,39,0.04)] p-4 mb-5 flex flex-wrap items-center justify-between gap-3">
+  <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] shadow-[0_1px_2px_rgba(17,40,34,0.04)] p-4 mb-5 flex flex-wrap items-center justify-between gap-3">
     <div className="min-w-0">
-      <h1 className="hdr-slideup text-lg sm:text-xl font-bold tracking-tight text-[#142E27]">{title}</h1>
+      <h1 className="hdr-slideup text-lg sm:text-xl font-extrabold tracking-tight text-[#112822]">
+        {title}
+      </h1>
       {subtitle && (
         <p className="text-xs text-[#57534E] mt-0.5">{subtitle}</p>
       )}
@@ -163,10 +293,10 @@ export const ReceiptModal: React.FC<{
                   </svg>
                 </span>
                 <div className="min-w-0">
-                  <p className="text-[11px] font-bold text-[#166534] leading-tight">
+                  <p className="text-xs font-bold text-[#166534] leading-tight">
                     Transaksi Lunas
                   </p>
-                  <p className="text-base font-extrabold text-[#142E27] tabular-nums leading-tight truncate">
+                  <p className="text-base font-extrabold text-[#112822] tabular-nums leading-tight truncate">
                     {paidHighlight}
                   </p>
                 </div>
@@ -253,15 +383,15 @@ export const ReceiptModal: React.FC<{
 
             <div className="no-print mt-4 space-y-2.5">
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-gray-600">Ukuran Kertas:</span>
-                <div className="flex rounded-lg bg-gray-100 p-0.5 font-bold">
+                <span className="font-semibold text-[#57534E]">Ukuran Kertas:</span>
+                <div className="flex rounded-xl bg-[#EEF3EF] border border-[#CBD7D0] p-0.5 font-bold">
                   <button
                     type="button"
                     onClick={() => selectPaper('58')}
-                    className={`min-h-[44px] px-3.5 py-1.5 rounded-md ${
+                    className={`btn-press min-h-[44px] px-3.5 py-1.5 rounded-lg ${
                       paperWidth === '58'
                         ? 'bg-[#15803D] text-white'
-                        : 'text-gray-700'
+                        : 'text-[#1A1816]'
                     }`}
                   >
                     58mm
@@ -269,10 +399,10 @@ export const ReceiptModal: React.FC<{
                   <button
                     type="button"
                     onClick={() => selectPaper('80')}
-                    className={`min-h-[44px] px-3.5 py-1.5 rounded-md ${
+                    className={`btn-press min-h-[44px] px-3.5 py-1.5 rounded-lg ${
                       paperWidth === '80'
                         ? 'bg-[#15803D] text-white'
-                        : 'text-gray-700'
+                        : 'text-[#1A1816]'
                     }`}
                   >
                     80mm
@@ -283,14 +413,14 @@ export const ReceiptModal: React.FC<{
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="flex-1 min-h-[44px] py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] active:scale-[0.97] text-white font-bold text-sm flex items-center justify-center gap-2 transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]"
+                  className="btn-press flex-1 min-h-[44px] py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white font-bold text-sm flex items-center justify-center gap-2"
                 >
                   <Printer className="w-4 h-4" aria-hidden="true" /> Cetak Struk
                 </button>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-gray-200 hover:bg-gray-300 active:scale-[0.97] text-gray-800 font-bold text-sm transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]"
+                  className="btn-press min-h-[44px] px-4 py-2.5 rounded-xl bg-[#EEF3EF] hover:bg-[#DCE5DF] border border-[#6E8779] text-[#1A1816] font-bold text-sm"
                 >
                   Selesai
                 </button>

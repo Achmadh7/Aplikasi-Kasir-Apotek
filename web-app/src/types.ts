@@ -544,3 +544,17 @@ export function extractGreetingName(
 
   return '';
 }
+
+/**
+ * Menentukan jadwal verifikasi PIN otomatis:
+ * - 4-5 digit dicek diam-diam setelah jeda ketik singkat agar pengguna PIN 6 digit tidak terinterupsi,
+ * - 6 digit (maksimal) diverifikasi seketika dan menghitung kegagalan jika tidak cocok.
+ */
+export function getPinAutoCheckPlan(
+  pin: string
+): { delayMs: number; failOnMismatch: boolean } | null {
+  if (!/^\d{4,6}$/.test(pin)) return null;
+  return pin.length === 6
+    ? { delayMs: 0, failOnMismatch: true }
+    : { delayMs: 180, failOnMismatch: false };
+}

@@ -14,11 +14,11 @@ interface AnimatedNumberProps {
 export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
   value,
   format = (v) => String(Math.round(v)),
-  duration = 900,
+  duration = 320,
   className = '',
 }) => {
-  const [display, setDisplay] = useState<number>(0);
-  const currentRef = useRef<number>(0);
+  const [display, setDisplay] = useState<number>(value);
+  const currentRef = useRef<number>(value);
 
   useEffect(() => {
     const prefersReduced =

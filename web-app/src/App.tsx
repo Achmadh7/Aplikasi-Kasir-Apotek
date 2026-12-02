@@ -315,26 +315,26 @@ const MainLayout: React.FC = () => {
         onClick={() => setAccountMenuOpen((prev) => !prev)}
         aria-expanded={accountMenuOpen}
         aria-haspopup="menu"
-        className={`min-h-[44px] flex items-center gap-2 rounded-full border transition cursor-pointer ${
+        className={`btn-press min-h-[44px] flex items-center gap-2 rounded-full border cursor-pointer ${
           isMobile
             ? 'bg-white/10 hover:bg-white/20 border-white/15 text-white pl-2.5 pr-2 py-1'
-            : 'bg-[#FAF8F4] hover:bg-[#EEF3EF] border-[#758E80] text-[#1C1917] pl-3 pr-2 py-1.5 shadow-[0_1px_2px_rgba(20,46,39,0.04)]'
+            : 'bg-[#FCFBF8] hover:bg-[#EEF3EF] border-[#6E8779] text-[#1A1816] pl-3 pr-2 py-1.5 shadow-[0_1px_2px_rgba(17,40,34,0.04)]'
         }`}
       >
         <span className={`w-2 h-2 rounded-full shrink-0 ${statusDotClass}`} />
         <span className="text-xs font-semibold whitespace-nowrap">{statusLabel}</span>
-        <span className="w-6 h-6 rounded-full bg-[#142E27] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+        <span className="w-6 h-6 rounded-full bg-[#112822] text-white text-xs font-bold flex items-center justify-center shrink-0">
           {userInitials}
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 opacity-70 transition-transform ${accountMenuOpen ? 'rotate-180' : ''}`}
+          className={`w-3.5 h-3.5 opacity-70 transition-transform duration-150 ${accountMenuOpen ? 'rotate-180' : ''}`}
         />
       </button>
 
       {accountMenuOpen && (
         <div
           role="menu"
-          className="absolute right-0 mt-2 w-64 rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] shadow-xl p-3 z-50 text-left text-[#1C1917]"
+          className="toast-motion origin-top-right absolute right-0 mt-2 w-64 rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] shadow-[0_16px_36px_rgba(17,40,34,0.16)] p-3 z-50 text-left text-[#1A1816]"
         >
           <div className="px-2 py-1.5 border-b border-[#CBD7D0]">
             <p className="text-xs font-semibold text-[#57534E]">
@@ -348,7 +348,7 @@ const MainLayout: React.FC = () => {
           <div className="py-2.5 px-2 flex items-center justify-between gap-3 border-b border-[#CBD7D0]">
             <div className="min-w-0">
               <p className="text-xs font-semibold">Auto-Sync</p>
-              <p className="text-[11px] text-[#57534E] truncate">
+              <p className="text-xs text-[#57534E] truncate">
                 {autoSync ? 'Sinkron otomatis aktif' : 'Sinkronisasi manual'}
               </p>
             </div>
@@ -358,12 +358,12 @@ const MainLayout: React.FC = () => {
               aria-checked={autoSync}
               aria-label="Toggle Auto-Sync"
               onClick={() => setAutoSync(!autoSync)}
-              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
-                autoSync ? 'bg-[#15803D]' : 'bg-[#D6D3CD]'
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-150 cursor-pointer ${
+                autoSync ? 'bg-[#15803D]' : 'bg-[#CBD7D0]'
               }`}
             >
               <span
-                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-150 ${
                   autoSync ? 'translate-x-5' : 'translate-x-0.5'
                 }`}
               />
@@ -376,7 +376,7 @@ const MainLayout: React.FC = () => {
               setAccountMenuOpen(false);
               void logoutAndClear();
             }}
-            className="mt-2 w-full min-h-[44px] flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold text-[#DC2626] hover:bg-red-50 transition cursor-pointer"
+            className="btn-press mt-2 w-full min-h-[44px] flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold text-[#991B1B] hover:bg-[#FEF2F2] cursor-pointer"
           >
             <LogOut className="w-4 h-4 shrink-0" />
             <span>Logout</span>
@@ -401,10 +401,10 @@ const MainLayout: React.FC = () => {
       : authError;
 
     return (
-      <main className="min-h-[100dvh] flex flex-col lg:grid lg:grid-cols-12 bg-[#F6F4EF]">
+      <main className="min-h-[100dvh] flex flex-col lg:grid lg:grid-cols-12 bg-[#F5F3EE]">
         <section
           aria-label="Identitas Apotek Lestari"
-          className="lg:col-span-5 bg-[#142E27] text-white px-5 py-6 sm:px-8 lg:px-10 lg:py-12 flex flex-col justify-between gap-6 border-b lg:border-b-0 lg:border-r border-[#244C41]"
+          className="lg:col-span-5 bg-[#112822] text-white px-5 py-6 sm:px-8 lg:px-10 lg:py-12 flex flex-col justify-between gap-6 border-b lg:border-b-0 lg:border-r border-[#1F443A]"
         >
           <div className="flex items-center gap-3.5">
             <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-white p-1 shrink-0 overflow-hidden">
@@ -442,19 +442,19 @@ const MainLayout: React.FC = () => {
             </dl>
           </div>
 
-          <p className="hidden lg:block text-xs text-[#9BB8AC]">
+          <p className="hidden lg:block text-xs text-[#98B9AD]">
             Portal internal staf &amp; pemilik Apotek Lestari
           </p>
         </section>
 
         <section
           aria-labelledby="login-heading"
-          className="flex-1 lg:col-span-7 bg-[#F6F4EF] flex items-center justify-center px-4 py-8 sm:p-10"
+          className="flex-1 lg:col-span-7 bg-[#F5F3EE] flex items-center justify-center px-4 py-8 sm:p-10"
         >
-          <div className="w-full max-w-[400px] bg-[#FAF8F4] border border-[#B7D6C3] rounded-2xl p-6 sm:p-8 shadow-[0_12px_32px_rgba(20,46,39,0.07)]">
+          <div className="w-full max-w-[400px] bg-[#FCFBF8] border border-[#CBD7D0] rounded-2xl p-6 sm:p-8 shadow-[0_12px_32px_rgba(17,40,34,0.08)]">
             <h2
               id="login-heading"
-              className="text-xl sm:text-2xl font-extrabold tracking-[-0.02em] text-[#1C1917]"
+              className="text-xl sm:text-2xl font-extrabold tracking-[-0.02em] text-[#112822]"
             >
               Masuk ke Aplikasi
             </h2>
@@ -468,14 +468,14 @@ const MainLayout: React.FC = () => {
                 aria-live="assertive"
                 className={`mb-5 rounded-xl border px-3.5 py-3 flex items-start justify-between gap-2 text-left ${
                   activeError.tone === 'warning'
-                    ? 'bg-[#FFFBEB] border-[#FDE68A] text-[#92400E]'
-                    : 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+                    ? 'bg-[#FEF3C7] border-[#FCD34D] text-[#92400E]'
+                    : 'bg-[#FEF2F2] border-[#FCA5A5] text-[#991B1B]'
                 }`}
               >
                 <div className="flex items-start gap-2.5 min-w-0">
                   <svg
                     className={`w-4 h-4 shrink-0 mt-0.5 ${
-                      activeError.tone === 'warning' ? 'text-[#B45309]' : 'text-[#DC2626]'
+                      activeError.tone === 'warning' ? 'text-[#B45309]' : 'text-[#BA1A1A]'
                     }`}
                     aria-hidden="true"
                     viewBox="0 0 24 24"
@@ -505,7 +505,7 @@ const MainLayout: React.FC = () => {
                     clearAuthError();
                   }}
                   aria-label="Tutup pesan"
-                  className="-mr-1.5 -mt-1.5 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg hover:bg-black/5 shrink-0 transition"
+                  className="btn-press -mr-1.5 -mt-1.5 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg hover:bg-black/5 shrink-0"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -517,7 +517,7 @@ const MainLayout: React.FC = () => {
               onClick={handleGoogleLogin}
               disabled={loggingIn}
               aria-busy={loggingIn}
-              className="w-full min-h-[48px] py-3 px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF8F4] text-white font-bold text-sm flex items-center justify-center gap-2.5 transition disabled:opacity-60"
+              className="btn-press w-full min-h-[48px] py-3 px-4 rounded-xl bg-[#15803D] hover:bg-[#166534] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FCFBF8] text-white font-bold text-sm flex items-center justify-center gap-2.5 disabled:opacity-60"
             >
               {loggingIn ? (
                 <span
@@ -532,9 +532,9 @@ const MainLayout: React.FC = () => {
               <span>{loggingIn ? 'Membuka Google...' : 'Masuk dengan Google'}</span>
             </button>
 
-            <div className="mt-6 pt-4 border-t border-[#E5E2DC] text-xs text-[#57534E] leading-[1.5]">
-              Akses dibatasi untuk akun <strong className="font-semibold text-[#1C1917]">Owner</strong> dan{' '}
-              <strong className="font-semibold text-[#1C1917]">Kasir</strong> terdaftar. Jika email belum terdaftar, hubungi pemilik apotek.
+            <div className="mt-6 pt-4 border-t border-[#DCE5DF] text-xs text-[#57534E] leading-[1.5]">
+              Akses dibatasi untuk akun <strong className="font-semibold text-[#1A1816]">Owner</strong> dan{' '}
+              <strong className="font-semibold text-[#1A1816]">Kasir</strong> terdaftar. Jika email belum terdaftar, hubungi pemilik apotek.
             </div>
           </div>
         </section>
@@ -549,12 +549,12 @@ const MainLayout: React.FC = () => {
         onTouchEnd={handleTouchEnd}
         onTouchCancel={handleTouchCancel}
       >
-        <header className="no-print xl:hidden sticky top-0 z-30 bg-[#142E27] text-white px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] flex items-center justify-between border-b border-[#244C41]">
+        <header className="no-print xl:hidden sticky top-0 z-30 bg-[#112822] text-white px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] flex items-center justify-between border-b border-[#1F443A]">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
-              className="min-h-[44px] flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/10 hover:bg-white/20 active:scale-95 transition text-xs font-bold shrink-0"
+              className="btn-press min-h-[44px] flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-bold shrink-0"
               aria-label="Buka Menu"
             >
               <Menu className="w-4 h-4" />
@@ -574,7 +574,7 @@ const MainLayout: React.FC = () => {
               >
                 {activeNav.label}
               </p>
-              <p className="text-xs text-[#93B5A9] truncate">
+              <p className="text-xs text-[#98B9AD] truncate">
                 Apotek Lestari &bull; {syncStatus === 'PROSES' ? 'Menyinkronkan...' : syncStatus}
               </p>
             </div>
@@ -587,21 +587,21 @@ const MainLayout: React.FC = () => {
         <div
           aria-hidden="true"
           onClick={() => setMobileMenuOpen(false)}
-          className={`no-print xl:hidden fixed inset-0 z-40 bg-black/45 transition-opacity duration-200 ${
+          className={`no-print xl:hidden fixed inset-0 z-40 bg-[#112822]/45 transition-opacity duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:duration-100 ${
             mobileMenuOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
           }`}
         />
 
         <aside
           aria-label="Navigasi Utama"
-          className={`no-print fixed top-3 bottom-3 left-3 z-50 w-72 rounded-[26px] xl:sticky xl:top-3 xl:h-[calc(100dvh-1.5rem)] xl:w-64 bg-[#142E27] text-[#E7EFEA] flex flex-col justify-between p-4 shrink-0 border border-[#244C41] shadow-2xl xl:shadow-[0_14px_30px_rgba(20,46,39,0.22)] transform transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] overflow-y-auto ${
+          className={`no-print fixed top-3 bottom-3 left-3 z-50 w-72 rounded-[26px] xl:sticky xl:top-3 xl:h-[calc(100dvh-1.5rem)] xl:w-64 bg-[#112822] text-[#E7EFEA] flex flex-col justify-between p-4 shrink-0 border border-[#1F443A] shadow-2xl xl:shadow-[0_14px_30px_rgba(17,40,34,0.22)] transition-[transform,opacity] duration-[280ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-opacity motion-reduce:duration-100 overflow-y-auto ${
             mobileMenuOpen
-              ? 'translate-x-0 opacity-100 scale-100 pointer-events-auto'
-              : '-translate-x-[115%] opacity-0 scale-95 pointer-events-none xl:translate-x-0 xl:opacity-100 xl:scale-100 xl:pointer-events-auto'
+              ? 'translate-x-0 opacity-100 pointer-events-auto'
+              : '-translate-x-[115%] opacity-0 pointer-events-none xl:translate-x-0 xl:opacity-100 xl:pointer-events-auto'
           }`}
         >
           <div>
-            <div className="flex items-center justify-between pb-4 mb-4 border-b border-[#244C41]">
+            <div className="flex items-center justify-between pb-4 mb-4 border-b border-[#1F443A]">
               <div className="flex items-center gap-3">
                 <img
                   src="/logo-512.jpg"
@@ -614,7 +614,7 @@ const MainLayout: React.FC = () => {
                   <h1 className="font-bold text-base leading-tight text-white">
                     Apotek Lestari
                   </h1>
-                  <p className="text-xs text-[#93B5A9]">
+                  <p className="text-xs text-[#98B9AD]">
                     Web POS &bull; {currentRole === 'owner' ? 'Owner' : 'Kasir'}
                   </p>
                 </div>
@@ -623,7 +623,7 @@ const MainLayout: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="xl:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 transition"
+                  className="btn-press xl:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20"
                   aria-label="Tutup Menu"
                 >
                   <X className="w-4 h-4" />
@@ -637,7 +637,7 @@ const MainLayout: React.FC = () => {
                 if (items.length === 0) return null;
                 return (
                   <div key={group} className="flex flex-col gap-1">
-                    <p className="px-3 text-xs font-semibold text-[#93B5A9]">
+                    <p className="px-3 text-xs font-semibold text-[#98B9AD]">
                       {group}
                     </p>
                     {items.map((item) => {
@@ -649,10 +649,10 @@ const MainLayout: React.FC = () => {
                           key={item.id}
                           onClick={() => selectTab(item.id)}
                           aria-current={active ? 'page' : undefined}
-                          className={`min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-[13px] whitespace-nowrap transition-colors ${
+                          className={`btn-press min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-[13px] whitespace-nowrap ${
                             active
                               ? 'bg-[#15803D] text-white font-semibold shadow-xs'
-                              : 'text-[#A8C4B9] font-medium hover:bg-white/10 hover:text-white'
+                              : 'text-[#B4CDC3] font-medium hover:bg-white/10 hover:text-white'
                           }`}
                         >
                           <span className="flex items-center gap-2.5 min-w-0">
@@ -697,10 +697,13 @@ const MainLayout: React.FC = () => {
         {showScrollTop && (
           <button
             type="button"
-            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            onClick={() => {
+              const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+              window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+            }}
             aria-label="Kembali ke atas"
             title="Kembali ke atas"
-            className="no-print fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-5 right-4 z-20 min-w-[44px] min-h-[44px] rounded-full bg-[#142E27] hover:bg-[#1D4036] text-white border border-[#244C41] shadow-lg flex items-center justify-center transition"
+            className="btn-press no-print fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-5 right-4 z-20 min-w-[44px] min-h-[44px] rounded-full bg-[#112822] hover:bg-[#1F443A] text-white border border-[#1F443A] shadow-lg flex items-center justify-center"
           >
             <ArrowUp className="w-4 h-4" aria-hidden="true" />
           </button>

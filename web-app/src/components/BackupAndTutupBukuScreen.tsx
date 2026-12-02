@@ -37,7 +37,6 @@ export const BackupAndTutupBukuScreen: React.FC = () => {
   } = useStore();
   const isOwner = currentRole === 'owner';
   const { notify, askConfirm } = useFeedback();
-  const [msg, setMsg] = useState<string | null>(null);
   const todayKey = useJakartaDayKey();
   const pastMonths = useMemo(
     () =>
@@ -58,7 +57,7 @@ export const BackupAndTutupBukuScreen: React.FC = () => {
     a.download = `backup-apotek-lestari-${dayKeyID()}.json`;
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setMsg('File backup JSON berhasil diunduh.');
+    notify('File backup JSON berhasil diunduh', 'success');
   };
 
   const handleRestoreFile = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -72,8 +71,7 @@ export const BackupAndTutupBukuScreen: React.FC = () => {
         () => {
           try {
             const summary = importBackupJson(rawText);
-            setMsg(summary);
-            notify('Restore backup berhasil', 'success');
+            notify('Restore backup berhasil', 'success', { detail: summary });
           } catch (err: any) {
             notify('Restore gagal: ' + err.message, 'error');
           }
@@ -92,15 +90,9 @@ export const BackupAndTutupBukuScreen: React.FC = () => {
         subtitle="Kompatibel penuh dengan file Backup JSON aplikasi Android Apotek Lestari"
       />
 
-      {msg && (
-        <div className="p-4 rounded-2xl bg-[#ECFDF3] border border-[#B7D6C3] text-sm font-bold text-[#1C1917]">
-          {msg}
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-5 space-y-4 shadow-[0_1px_2px_rgba(20,46,39,0.04)]">
-          <h3 className="font-bold text-base text-[#142E27]">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+        <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-5 space-y-4 shadow-[0_1px_2px_rgba(17,40,34,0.04)]">
+          <h3 className="font-extrabold text-base text-[#112822]">
             Backup &amp; Restore (.json Android / Web)
           </h3>
           <p className="text-xs text-[#57534E]">
@@ -110,12 +102,12 @@ export const BackupAndTutupBukuScreen: React.FC = () => {
             <button
               type="button"
               onClick={handleDownloadBackup}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold flex items-center gap-2 transition-colors"
+              className="btn-press min-h-[44px] px-4 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold flex items-center gap-2"
             >
               <Download className="w-4 h-4" aria-hidden="true" /> Unduh Backup (.json)
             </button>
             {isOwner && (
-              <label className="min-h-[44px] cursor-pointer px-4 py-2.5 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-[#1C1917] text-xs font-semibold flex items-center gap-2 transition-colors">
+              <label className="btn-press min-h-[44px] cursor-pointer px-4 py-2.5 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#6E8779] text-[#1A1816] text-xs font-semibold flex items-center gap-2">
                 <Upload className="w-4 h-4" aria-hidden="true" /> Restore dari File (.json)
                 <input
                   type="file"
@@ -137,7 +129,6 @@ export const BackupAndTutupBukuScreen: React.FC = () => {
                     async () => {
                       try {
                         await resetAllData();
-                        setMsg('Semua data telah direset.');
                         notify('Semua data telah direset', 'info');
                       } catch (err: any) {
                         notify(err?.message || 'Gagal mereset data', 'error');
@@ -146,7 +137,7 @@ export const BackupAndTutupBukuScreen: React.FC = () => {
                     { title: 'Reset Semua Data', danger: true, confirmLabel: 'Reset Permanen' }
                   )
                 }
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FEE2E2] hover:bg-[#FECACA] text-[#991B1B] text-xs font-bold transition-colors"
+                className="btn-press min-h-[44px] px-4 py-2 rounded-xl bg-[#FEF2F2] border border-[#FCA5A5] hover:bg-[#FEE2E2] text-[#991B1B] text-xs font-bold"
               >
                 Reset Semua Data
               </button>
@@ -158,24 +149,24 @@ export const BackupAndTutupBukuScreen: React.FC = () => {
           )}
         </div>
 
-        <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-5 space-y-3 shadow-[0_1px_2px_rgba(20,46,39,0.04)]">
-          <h3 className="font-bold text-base text-[#142E27]">
+        <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-5 space-y-3 shadow-[0_1px_2px_rgba(17,40,34,0.04)]">
+          <h3 className="font-extrabold text-base text-[#112822]">
             Tutup Buku Bulanan (Kunci Periode)
           </h3>
           <p className="text-xs text-[#57534E]">
             Bulan yang sudah ditutup terkunci dari penambahan/penghapusan kas, penjualan, dan faktur PBF.
           </p>
-          <div className="space-y-2 max-h-72 overflow-y-auto overscroll-contain">
+          <div className="space-y-2">
             {pastMonths.map((b) => {
               const locked = closedMonths.includes(b);
               return (
                 <div
                   key={b}
-                  className="p-3 rounded-xl bg-[#F3F5F2] border border-[#D4DFD9] flex items-center justify-between gap-2"
+                  className="surface-row-hover p-3 rounded-xl bg-[#F4F6F3] border border-[#DCE5DF] flex items-center justify-between gap-2 transition-colors"
                 >
                   <div className="flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-[#57534E]" aria-hidden="true" />
-                    <span className="font-bold text-sm text-[#1C1917]">
+                    <span className="font-bold text-sm text-[#1A1816]">
                       {namaBulanIndonesia(b)}
                     </span>
                   </div>
@@ -191,7 +182,7 @@ export const BackupAndTutupBukuScreen: React.FC = () => {
                             notify(err.message, 'error');
                           }
                         }}
-                        className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#FEF3C7] border border-[#FCD34D] text-[#92400E] text-xs font-bold flex items-center gap-1.5 transition-colors"
+                        className="btn-press min-h-[44px] px-3 py-1.5 rounded-xl bg-[#FEF3C7] border border-[#FCD34D] text-[#92400E] text-xs font-bold flex items-center gap-1.5"
                       >
                         <Unlock className="w-3.5 h-3.5" aria-hidden="true" /> Terkunci (Buka)
                       </button>
@@ -206,7 +197,7 @@ export const BackupAndTutupBukuScreen: React.FC = () => {
                             notify(err.message, 'error');
                           }
                         }}
-                        className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
+                        className="btn-press min-h-[44px] px-3 py-1.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold flex items-center gap-1.5"
                       >
                         <Lock className="w-3.5 h-3.5" aria-hidden="true" /> Tutup Bulan
                       </button>

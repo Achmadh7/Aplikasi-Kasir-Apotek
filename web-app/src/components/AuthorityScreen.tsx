@@ -1,7 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ShieldCheck, Plus, Trash2, Lock, KeyRound, Eye, EyeOff } from 'lucide-react';
 import { useStore } from '../store';
 import { useFeedback } from './Feedback';
+import { getPinAutoCheckPlan } from '../types';
+import { PageHeader } from './ScreenShared';
+import { PageSkeleton } from './Skeleton';
 import {
   AuthorityPinConfig,
   AuthorityRole,
@@ -49,7 +52,7 @@ export const AuthorityScreen: React.FC = () => {
     setAuthorityRole,
     removeAuthorityEmail,
   } = useStore();
-  const { notify } = useFeedback();
+  const { notify, askConfirm } = useFeedback();
   const [newEmail, setNewEmail] = useState('');
   const [newRole, setNewRole] = useState<AuthorityRole>('kasir');
   const [saving, setSaving] = useState(false);
@@ -78,8 +81,21 @@ export const AuthorityScreen: React.FC = () => {
   const [newPin, setNewPin] = useState('');
   const [confirmNewPin, setConfirmNewPin] = useState('');
 
+  const mountedRef = useRef(true);
+  const verifySeqRef = useRef(0);
+  const blockingVerifyRef = useRef(false);
+  const failedAttemptsRef = useRef(failedAttempts);
+  failedAttemptsRef.current = failedAttempts;
+
   const currentEmail = normalizeEmail(user?.email);
   const isOwner = currentRole === 'owner';
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!isOwner) {
@@ -136,12 +152,88 @@ export const AuthorityScreen: React.FC = () => {
     return () => window.clearInterval(id);
   }, [lockedUntil]);
 
-  const triggerPinFeedback = (msg: string) => {
-    setInlinePinError(msg);
-    setShaking(false);
-    window.requestAnimationFrame(() => setShaking(true));
-    notify(msg, 'error');
-  };
+  const triggerPinFeedback = useCallback(
+    (msg: string) => {
+      setInlinePinError(msg);
+      setShaking(false);
+      window.requestAnimationFrame(() => setShaking(true));
+      notify(msg, 'error');
+    },
+    [notify]
+  );
+
+  const verifyPinAttempt = useCallback(
+    async (candidate: string, failOnMismatch: boolean) => {
+      if (!pinConfig || cooldownSec > 0 || blockingVerifyRef.current) return;
+
+      const seq = ++verifySeqRef.current;
+      if (failOnMismatch) {
+        blockingVerifyRef.current = true;
+        setInlinePinError(null);
+        setVerifying(true);
+      }
+
+      try {
+        const ok = await verifyAuthorityPin(candidate, pinConfig);
+        if (!mountedRef.current || seq !== verifySeqRef.current) return;
+
+        if (ok) {
+          setPinInput('');
+          setShowPin(false);
+          setInlinePinError(null);
+          setFailedAttempts(0);
+          setUnlocked(true);
+          notify('Menu Authority terbuka selama 5 menit', 'success');
+          return;
+        }
+
+        if (!failOnMismatch) return;
+
+        const nextFails = failedAttemptsRef.current + 1;
+        setPinInput('');
+        if (nextFails >= MAX_FAILED_ATTEMPTS) {
+          const until = Date.now() + COOLDOWN_MS;
+          setLockedUntil(until);
+          writePersistedLockUntil(until);
+          setFailedAttempts(nextFails);
+          triggerPinFeedback('Terlalu banyak percobaan salah. Tunggu 30 detik.');
+        } else {
+          setFailedAttempts(nextFails);
+          triggerPinFeedback(`PIN salah (${nextFails}/${MAX_FAILED_ATTEMPTS}).`);
+        }
+      } catch (err: any) {
+        if (!mountedRef.current || seq !== verifySeqRef.current) return;
+        if (failOnMismatch) {
+          triggerPinFeedback(err?.message || 'Verifikasi PIN gagal.');
+        }
+      } finally {
+        if (failOnMismatch) {
+          blockingVerifyRef.current = false;
+          if (mountedRef.current) setVerifying(false);
+        }
+      }
+    },
+    [pinConfig, cooldownSec, notify, triggerPinFeedback]
+  );
+
+  useEffect(() => {
+    const isBlocked = cooldownSec > 0;
+    if (unlocked || !isOwner || !pinConfig || showResetPin || isBlocked) return;
+
+    verifySeqRef.current += 1;
+    const plan = getPinAutoCheckPlan(pinInput);
+    if (!plan) return;
+
+    if (plan.delayMs === 0) {
+      void verifyPinAttempt(pinInput, plan.failOnMismatch);
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      void verifyPinAttempt(pinInput, plan.failOnMismatch);
+    }, plan.delayMs);
+    return () => window.clearTimeout(timer);
+  }, [pinInput, unlocked, isOwner, pinConfig, showResetPin, cooldownSec, verifyPinAttempt]);
 
   const handleSetupPin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -186,36 +278,7 @@ export const AuthorityScreen: React.FC = () => {
       triggerPinFeedback('Masukkan PIN 4 sampai 6 digit angka.');
       return;
     }
-    setInlinePinError(null);
-    setVerifying(true);
-    try {
-      const ok = await verifyAuthorityPin(pinInput, pinConfig);
-      if (ok) {
-        setPinInput('');
-        setShowPin(false);
-        setInlinePinError(null);
-        setFailedAttempts(0);
-        setUnlocked(true);
-        notify('Menu Authority terbuka selama 5 menit', 'success');
-      } else {
-        const nextFails = failedAttempts + 1;
-        setPinInput('');
-        if (nextFails >= MAX_FAILED_ATTEMPTS) {
-          const until = Date.now() + COOLDOWN_MS;
-          setLockedUntil(until);
-          writePersistedLockUntil(until);
-          setFailedAttempts(nextFails);
-          triggerPinFeedback('Terlalu banyak percobaan salah. Tunggu 30 detik.');
-        } else {
-          setFailedAttempts(nextFails);
-          triggerPinFeedback(`PIN salah (${nextFails}/${MAX_FAILED_ATTEMPTS}).`);
-        }
-      }
-    } catch (err: any) {
-      triggerPinFeedback(err?.message || 'Verifikasi PIN gagal.');
-    } finally {
-      setVerifying(false);
-    }
+    await verifyPinAttempt(pinInput, true);
   };
 
   const handleChangePin = async (e: React.FormEvent) => {
@@ -248,11 +311,11 @@ export const AuthorityScreen: React.FC = () => {
   if (!isOwner) {
     return (
       <div className="max-w-sm mx-auto mt-6">
-        <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-6 shadow-[0_1px_2px_rgba(20,46,39,0.04)] text-center space-y-3">
+        <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-6 shadow-[0_1px_2px_rgba(17,40,34,0.04)] text-center space-y-3">
           <div className="w-12 h-12 mx-auto rounded-2xl bg-[#FEF3C7] text-[#92400E] flex items-center justify-center">
             <Lock className="w-6 h-6" aria-hidden="true" />
           </div>
-          <h2 className="text-lg font-bold text-[#142E27]">
+          <h2 className="text-lg font-extrabold text-[#112822]">
             Khusus Owner
           </h2>
           <p className="text-xs text-[#57534E]">
@@ -264,20 +327,14 @@ export const AuthorityScreen: React.FC = () => {
   }
 
   if (loadingPin) {
-    return (
-      <div className="max-w-sm mx-auto mt-6">
-        <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-6 text-center text-xs font-semibold text-[#57534E]">
-          Memuat kunci Authority...
-        </div>
-      </div>
-    );
+    return <PageSkeleton tab="authority" />;
   }
 
   if (pinError) {
     return (
       <div className="max-w-sm mx-auto mt-6">
-        <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-6 text-center space-y-3">
-          <p className="text-sm font-bold text-[#1C1917]">
+        <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-6 text-center space-y-3">
+          <p className="text-sm font-bold text-[#1A1816]">
             Tidak dapat memuat kunci Authority
           </p>
           <p className="text-xs text-[#57534E]">
@@ -293,7 +350,7 @@ export const AuthorityScreen: React.FC = () => {
                 .catch(() => setPinError(true))
                 .finally(() => setLoadingPin(false));
             }}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold transition"
+            className="btn-press min-h-[44px] px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold"
           >
             Coba Lagi
           </button>
@@ -321,7 +378,7 @@ export const AuthorityScreen: React.FC = () => {
       const activeIdx = Math.min(value.length, 5);
       return (
         <div
-          className={`relative rounded-xl focus-within:ring-2 focus-within:ring-[#15803D] focus-within:ring-offset-2 focus-within:ring-offset-[#FAF8F4] transition-shadow ${
+          className={`relative rounded-xl focus-within:ring-2 focus-within:ring-[#15803D] focus-within:ring-offset-2 focus-within:ring-offset-[#FCFBF8] transition-shadow ${
             isFocused ? 'ring-2 ring-[#15803D]/25' : ''
           }`}
         >
@@ -333,21 +390,21 @@ export const AuthorityScreen: React.FC = () => {
               return (
                 <div
                   key={i}
-                  className={`h-11 rounded-xl border flex items-center justify-center text-base font-extrabold tabular-nums transition-colors duration-150 ${
+                  className={`h-12 rounded-xl border flex items-center justify-center text-base font-extrabold tabular-nums transition-colors duration-150 ${
                     filled
-                      ? 'bg-[#DCFCE7] border-[#15803D] text-[#142E27]'
+                      ? 'bg-[#DCFCE7] border-[#15803D] text-[#112822]'
                       : isCurrent
-                        ? 'bg-white border-[#15803D] text-[#1C1917]'
+                        ? 'bg-white border-[#15803D] text-[#1A1816]'
                         : optional
-                          ? 'bg-[#F6F4EF] border-dashed border-[#B7D6C3] text-[#57534E]'
-                          : 'bg-white border-[#B7D6C3] text-[#57534E]'
+                          ? 'bg-[#F4F6F3] border-dashed border-[#B7D6C3] text-[#57534E]'
+                          : 'bg-white border-[#6E8779] text-[#57534E]'
                   } ${disabled ? 'opacity-60' : ''}`}
                 >
                   {filled ? (
                     showPin ? (
-                      <span>{value[i]}</span>
+                      <span className="pin-dot-pop font-mono">{value[i]}</span>
                     ) : (
-                      <span className="w-2.5 h-2.5 rounded-full bg-[#142E27]" />
+                      <span className="pin-dot-pop w-2.5 h-2.5 rounded-full bg-[#112822]" />
                     )
                   ) : null}
                 </div>
@@ -383,9 +440,9 @@ export const AuthorityScreen: React.FC = () => {
           onAnimationEnd={() => setShaking(false)}
           className={`${
             shaking ? 'pin-shake' : ''
-          } rounded-2xl border border-[#B7D6C3] bg-[#FAF8F4] overflow-hidden shadow-sm`}
+          } rounded-2xl border border-[#CBD7D0] bg-[#FCFBF8] overflow-hidden shadow-[0_4px_16px_rgba(17,40,34,0.06)]`}
         >
-          <div className="bg-[#142E27] text-white px-5 py-4 flex items-center justify-between gap-3">
+          <div className="bg-[#112822] text-white px-5 py-4 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-xl bg-white/10 text-[#86EFAC] flex items-center justify-center shrink-0">
                 <Lock className="w-5 h-5" aria-hidden="true" />
@@ -398,7 +455,7 @@ export const AuthorityScreen: React.FC = () => {
                       ? 'Ubah PIN Authority'
                       : 'Authority Terkunci'}
                 </h1>
-                <p className="text-xs text-[#B7D6C3] mt-0.5 leading-snug">
+                <p className="text-xs text-[#98B9AD] mt-0.5 leading-snug">
                   {isSetup
                     ? 'Atur PIN 4 sampai 6 digit angka.'
                     : isResetting
@@ -408,7 +465,7 @@ export const AuthorityScreen: React.FC = () => {
               </div>
             </div>
             <span
-              className={`px-2.5 py-1 rounded-full text-[11px] font-bold shrink-0 ${
+              className={`px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${
                 blocked
                   ? 'bg-[#FEE2E2] text-[#991B1B]'
                   : 'bg-white/10 text-[#DCFCE7]'
@@ -422,13 +479,13 @@ export const AuthorityScreen: React.FC = () => {
             <div className="space-y-3 text-left">
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="auth-pin-input" className="text-xs font-bold text-[#1C1917]">
+                  <label htmlFor="auth-pin-input" className="text-xs font-bold text-[#1A1816]">
                     {isSettingPin ? 'PIN Baru (4-6 digit)' : 'PIN Authority (4-6 digit)'}
                   </label>
                   <button
                     type="button"
                     onClick={() => setShowPin((v) => !v)}
-                    className="min-h-[44px] px-2.5 -mr-2 inline-flex items-center gap-1.5 rounded-xl text-xs font-semibold text-[#166534] hover:bg-[#EEF3EF] transition-colors"
+                    className="btn-press min-h-[44px] px-2.5 -mr-2 inline-flex items-center gap-1.5 rounded-xl text-xs font-semibold text-[#166534] hover:bg-[#EEF3EF]"
                   >
                     {showPin ? (
                       <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
@@ -451,7 +508,7 @@ export const AuthorityScreen: React.FC = () => {
 
               {isSettingPin && (
                 <div className="space-y-1.5">
-                  <label htmlFor="auth-pin-confirm" className="block text-xs font-bold text-[#1C1917]">
+                  <label htmlFor="auth-pin-confirm" className="block text-xs font-bold text-[#1A1816]">
                     Ulangi PIN Baru
                   </label>
                   {renderPinSlots(
@@ -482,7 +539,7 @@ export const AuthorityScreen: React.FC = () => {
             <button
               type="submit"
               disabled={verifying || blocked}
-              className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FAF8F4] text-white text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-60 transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)]"
+              className="btn-press w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#FCFBF8] text-white text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-60"
             >
               <KeyRound className="w-4 h-4" aria-hidden="true" />
               <span>
@@ -508,7 +565,7 @@ export const AuthorityScreen: React.FC = () => {
                     setConfirmPin('');
                     setInlinePinError(null);
                   }}
-                  className="min-h-[44px] px-4 rounded-xl text-xs font-bold text-[#166534] hover:bg-[#EEF3EF] transition-colors"
+                  className="btn-press min-h-[44px] px-4 rounded-xl text-xs font-bold text-[#166534] hover:bg-[#EEF3EF]"
                 >
                   {isResetting ? 'Kembali ke Buka Kunci' : 'Ubah / Lupa PIN?'}
                 </button>
@@ -561,23 +618,12 @@ export const AuthorityScreen: React.FC = () => {
   };
 
   return (
-    <div className="space-y-5 max-w-2xl">
-      <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-5 shadow-[0_1px_2px_rgba(20,46,39,0.04)]">
-        <div className="flex flex-wrap items-start justify-between gap-3 mb-2">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="p-2.5 rounded-xl bg-[#DCFCE7] text-[#166534] shrink-0">
-              <ShieldCheck className="w-5 h-5" aria-hidden="true" />
-            </div>
-            <div>
-              <h2 className="text-lg font-bold text-[#142E27]">
-                Authority Login
-              </h2>
-              <p className="text-xs text-[#57534E]">
-                Hanya email Google di kolom Authority di bawah ini yang bisa masuk. Akun lain otomatis terpental keluar.
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
+    <div className="space-y-5">
+      <PageHeader
+        title="Authority Login"
+        subtitle="Hanya email Google terdaftar di kolom Authority yang dapat masuk. Akun lain otomatis ditolak."
+        action={
+          <>
             <button
               type="button"
               onClick={() => {
@@ -585,7 +631,7 @@ export const AuthorityScreen: React.FC = () => {
                 setNewPin('');
                 setConfirmNewPin('');
               }}
-              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-xs font-semibold text-[#1C1917] flex items-center gap-1.5 transition-colors"
+              className="btn-press min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#6E8779] text-xs font-semibold text-[#1A1816] flex items-center gap-1.5"
             >
               <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
               Ubah PIN
@@ -596,18 +642,23 @@ export const AuthorityScreen: React.FC = () => {
                 setUnlocked(false);
                 setShowChangePin(false);
               }}
-              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-xs font-semibold text-[#1C1917] flex items-center gap-1.5 transition-colors"
+              className="btn-press min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#6E8779] text-xs font-semibold text-[#1A1816] flex items-center gap-1.5"
             >
               <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-              Kunci
+              Kunci Halaman
             </button>
-          </div>
-        </div>
+          </>
+        }
+      />
 
-        {showChangePin && (
+      {showChangePin && (
+        <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-4 sm:p-5 shadow-[0_1px_2px_rgba(17,40,34,0.04)] space-y-2.5">
+          <p className="text-sm font-extrabold text-[#112822]">
+            Ubah PIN Authority (4-6 Digit)
+          </p>
           <form
             onSubmit={handleChangePin}
-            className="mt-3 p-3 rounded-xl bg-[#EEF3EF] border border-[#CBD7D0] flex flex-col sm:flex-row gap-2"
+            className="flex flex-col sm:flex-row gap-2"
           >
             <label htmlFor="auth-new-pin" className="sr-only">
               PIN baru (4 sampai 6 digit)
@@ -616,12 +667,12 @@ export const AuthorityScreen: React.FC = () => {
               id="auth-new-pin"
               type="password"
               inputMode="numeric"
-              autoComplete="off"
+              autoComplete="new-password"
               maxLength={6}
               value={newPin}
               onChange={(e) => setNewPin(cleanDigits(e.target.value))}
               placeholder="PIN baru (4-6 digit)"
-              className="flex-1 min-w-0 min-h-[44px] px-3 py-2.5 rounded-xl border border-[#758E80] bg-white text-sm text-[#1C1917] placeholder:text-[#57534E] focus:ring-2 focus:ring-[#15803D]"
+              className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#6E8779] bg-white text-sm text-[#1A1816] placeholder:text-[#57534E] focus:ring-2 focus:ring-[#15803D]"
             />
             <label htmlFor="auth-confirm-new-pin" className="sr-only">
               Ulangi PIN baru
@@ -630,133 +681,195 @@ export const AuthorityScreen: React.FC = () => {
               id="auth-confirm-new-pin"
               type="password"
               inputMode="numeric"
-              autoComplete="off"
+              autoComplete="new-password"
               maxLength={6}
               value={confirmNewPin}
               onChange={(e) => setConfirmNewPin(cleanDigits(e.target.value))}
               placeholder="Ulangi PIN baru"
-              className="flex-1 min-w-0 min-h-[44px] px-3 py-2.5 rounded-xl border border-[#758E80] bg-white text-sm text-[#1C1917] placeholder:text-[#57534E] focus:ring-2 focus:ring-[#15803D]"
+              className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#6E8779] bg-white text-sm text-[#1A1816] placeholder:text-[#57534E] focus:ring-2 focus:ring-[#15803D]"
             />
             <button
               type="submit"
               disabled={saving}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold disabled:opacity-60 transition-colors shrink-0"
+              className="btn-press min-h-[44px] px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold disabled:opacity-60 shrink-0"
             >
               Simpan PIN
             </button>
           </form>
-        )}
+        </div>
+      )}
 
-        <form onSubmit={handleAdd} className="mt-4 flex flex-col sm:flex-row gap-2">
-          <label htmlFor="auth-new-email" className="sr-only">
-            Email Google baru
-          </label>
-          <input
-            id="auth-new-email"
-            type="email"
-            required
-            value={newEmail}
-            onChange={(e) => setNewEmail(e.target.value)}
-            placeholder="Tambah email Google (contoh: kasir@gmail.com)"
-            className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#758E80] bg-white text-sm text-[#1C1917] placeholder:text-[#57534E] focus:ring-2 focus:ring-[#15803D]"
-          />
-          <label htmlFor="auth-new-role" className="sr-only">
-            Role akun baru
-          </label>
-          <select
-            id="auth-new-role"
-            value={newRole}
-            onChange={(e) => setNewRole(e.target.value as AuthorityRole)}
-            disabled={saving}
-            className="min-h-[44px] px-3 py-2.5 rounded-xl border border-[#758E80] bg-white text-sm font-semibold text-[#1C1917] focus:ring-2 focus:ring-[#15803D]"
-          >
-            <option value="kasir">Kasir</option>
-            <option value="owner">Owner</option>
-          </select>
-          <button
-            type="submit"
-            disabled={saving}
-            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-sm font-bold flex items-center justify-center gap-1.5 disabled:opacity-60 transition-colors"
-          >
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            Tambah
-          </button>
-        </form>
-      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        <div className="lg:col-span-7 space-y-4 min-w-0">
+          <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-5 shadow-[0_1px_2px_rgba(17,40,34,0.04)] space-y-3">
+            <div>
+              <h2 className="font-extrabold text-sm sm:text-base text-[#112822]">
+                Tambah Email Akses Baru
+              </h2>
+              <p className="text-xs text-[#57534E] mt-0.5">
+                Tentukan akun Google dan peran (Owner / Kasir) yang diizinkan membuka aplikasi.
+              </p>
+            </div>
+            <form onSubmit={handleAdd} className="flex flex-col sm:flex-row gap-2">
+              <label htmlFor="auth-new-email" className="sr-only">
+                Email Google baru
+              </label>
+              <input
+                id="auth-new-email"
+                type="email"
+                required
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                placeholder="Tambah email Google (contoh: kasir@gmail.com)"
+                className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#6E8779] bg-white text-sm text-[#1A1816] placeholder:text-[#57534E] focus:ring-2 focus:ring-[#15803D]"
+              />
+              <label htmlFor="auth-new-role" className="sr-only">
+                Role akun baru
+              </label>
+              <select
+                id="auth-new-role"
+                value={newRole}
+                onChange={(e) => setNewRole(e.target.value as AuthorityRole)}
+                disabled={saving}
+                className="min-h-[44px] px-3 py-2.5 rounded-xl border border-[#6E8779] bg-white text-sm font-semibold text-[#1A1816] focus:ring-2 focus:ring-[#15803D]"
+              >
+                <option value="kasir">Kasir</option>
+                <option value="owner">Owner</option>
+              </select>
+              <button
+                type="submit"
+                disabled={saving}
+                className="btn-press min-h-[44px] px-4 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-sm font-bold flex items-center justify-center gap-1.5 disabled:opacity-60"
+              >
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                Tambah
+              </button>
+            </form>
+          </div>
 
-      <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] overflow-hidden shadow-[0_1px_2px_rgba(20,46,39,0.04)]">
-        <div className="px-5 py-3 border-b border-[#CBD7D0] bg-[#EEF3EF] flex items-center justify-between">
-          <span className="text-xs font-semibold text-[#1C1917]">
-            Kolom Authority (Email Diizinkan)
-          </span>
-          <span className="text-xs font-bold text-[#1C1917] tabular-nums">
-            {authorityEmails.length} akun
-          </span>
+          <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] overflow-hidden shadow-[0_1px_2px_rgba(17,40,34,0.04)]">
+            <div className="px-5 py-3 border-b border-[#CBD7D0] bg-[#EEF3EF] flex items-center justify-between">
+              <span className="text-xs font-semibold text-[#112822]">
+                Kolom Authority (Email Diizinkan)
+              </span>
+              <span className="text-xs font-bold text-[#112822] tabular-nums">
+                {authorityEmails.length} akun
+              </span>
+            </div>
+
+            <div className="divide-y divide-[#DCE5DF]">
+              {authorityEmails.map((email) => {
+                const isCurrent = email === currentEmail;
+                const isEmailOwner = ownerEmails.includes(email);
+                const isLastOwner = isEmailOwner && ownerEmails.length <= 1;
+                const disableDelete =
+                  saving || authorityEmails.length <= 1 || isLastOwner;
+                return (
+                  <div
+                    key={email}
+                    className="surface-row-hover px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 transition-colors"
+                  >
+                    <div className="min-w-0 flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-semibold text-[#1A1816] break-all">
+                        {email}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-xs font-semibold shrink-0 border ${
+                          isEmailOwner
+                            ? 'bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]'
+                            : 'bg-[#EEF3EF] text-[#1A1816] border-[#CBD7D0]'
+                        }`}
+                      >
+                        {isEmailOwner ? 'Owner' : 'Kasir'}
+                      </span>
+                      {isCurrent && (
+                        <span className="px-2 py-0.5 rounded-md bg-[#DCFCE7] text-[#166534] text-xs font-semibold shrink-0">
+                          Sedang Login
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <select
+                        aria-label={`Ubah role untuk ${email}`}
+                        value={isEmailOwner ? 'owner' : 'kasir'}
+                        onChange={(e) => handleRoleChange(email, e.target.value as AuthorityRole)}
+                        disabled={saving || isLastOwner}
+                        title={isLastOwner ? 'Minimal harus tersisa 1 Owner' : 'Ubah role akun'}
+                        className="min-h-[44px] px-2.5 py-1.5 rounded-xl border border-[#6E8779] bg-white text-xs font-semibold text-[#1A1816] disabled:opacity-45"
+                      >
+                        <option value="owner">Owner</option>
+                        <option value="kasir">Kasir</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          askConfirm(
+                            `Cabut akses email "${email}" dari Apotek Lestari?`,
+                            () => void handleRemove(email),
+                            { title: 'Cabut Akses Authority', danger: true, confirmLabel: 'Cabut Akses' }
+                          )
+                        }
+                        disabled={disableDelete}
+                        aria-label={`Hapus ${email}`}
+                        title={
+                          authorityEmails.length <= 1
+                            ? 'Minimal harus tersisa 1 email'
+                            : isLastOwner
+                              ? 'Minimal harus tersisa 1 Owner'
+                              : 'Hapus dari Authority'
+                        }
+                        className="btn-press min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#991B1B] hover:bg-[#FEE2E2] disabled:opacity-35 shrink-0"
+                      >
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
-        <div className="divide-y divide-[#DCE5DF]">
-          {authorityEmails.map((email) => {
-            const isCurrent = email === currentEmail;
-            const isEmailOwner = ownerEmails.includes(email);
-            const isLastOwner = isEmailOwner && ownerEmails.length <= 1;
-            const disableDelete =
-              saving || authorityEmails.length <= 1 || isLastOwner;
-            return (
-              <div
-                key={email}
-                className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3"
-              >
-                <div className="min-w-0 flex items-center gap-2 flex-wrap">
-                  <span className="text-sm font-semibold text-[#1C1917] truncate">
-                    {email}
-                  </span>
-                  <span
-                    className={`px-2 py-0.5 rounded-md text-xs font-semibold shrink-0 border ${
-                      isEmailOwner
-                        ? 'bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]'
-                        : 'bg-[#EEF3EF] text-[#1C1917] border-[#CBD7D0]'
-                    }`}
-                  >
-                    {isEmailOwner ? 'Owner' : 'Kasir'}
-                  </span>
-                  {isCurrent && (
-                    <span className="px-2 py-0.5 rounded-md bg-[#DCFCE7] text-[#166534] text-xs font-semibold shrink-0">
-                      Sedang Login
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <select
-                    aria-label={`Ubah role untuk ${email}`}
-                    value={isEmailOwner ? 'owner' : 'kasir'}
-                    onChange={(e) => handleRoleChange(email, e.target.value as AuthorityRole)}
-                    disabled={saving || isLastOwner}
-                    title={isLastOwner ? 'Minimal harus tersisa 1 Owner' : 'Ubah role akun'}
-                    className="min-h-[44px] px-2.5 py-1.5 rounded-xl border border-[#758E80] bg-white text-xs font-semibold text-[#1C1917] disabled:opacity-45"
-                  >
-                    <option value="owner">Owner</option>
-                    <option value="kasir">Kasir</option>
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => handleRemove(email)}
-                    disabled={disableDelete}
-                    aria-label={`Hapus ${email}`}
-                    title={
-                      authorityEmails.length <= 1
-                        ? 'Minimal harus tersisa 1 email'
-                        : isLastOwner
-                          ? 'Minimal harus tersisa 1 Owner'
-                          : 'Hapus dari Authority'
-                    }
-                    className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#BA1A1A] hover:bg-red-500/10 disabled:opacity-35 transition shrink-0"
-                  >
-                    <Trash2 className="w-4 h-4" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+        <div className="lg:col-span-5 rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-5 space-y-3.5 shadow-[0_1px_2px_rgba(17,40,34,0.04)]">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-[#DCFCE7] text-[#166534] shrink-0">
+              <ShieldCheck className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div>
+              <h2 className="font-extrabold text-sm sm:text-base text-[#112822]">
+                Ringkasan Keamanan
+              </h2>
+              <p className="text-xs text-[#57534E]">Perlindungan akses halaman &amp; peran staf</p>
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-[#ECFDF3] border border-[#B7D6C3] space-y-1">
+            <p className="text-xs font-bold text-[#166534]">PIN Pengaman Aktif</p>
+            <p className="text-xs text-[#1A1816] leading-relaxed">
+              Sesi Authority otomatis terkunci setelah 5 menit atau segera saat Owner menekan tombol Kunci Halaman.
+            </p>
+          </div>
+
+          <div className="p-3.5 rounded-xl bg-[#F4F6F3] border border-[#DCE5DF] text-xs text-[#57534E] space-y-1.5 leading-relaxed">
+            <p className="font-bold text-[#112822]">Pembagian Peran:</p>
+            <p>
+              <strong className="text-[#1A1816]">Owner:</strong> Akses penuh termasuk Laporan Laba, Tutup Buku, dan kelola Authority.
+            </p>
+            <p>
+              <strong className="text-[#1A1816]">Kasir:</strong> Fokus layanan harian di Kasir, Stok Obat, Keuangan, dan Riwayat.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setUnlocked(false);
+              setShowChangePin(false);
+            }}
+            className="btn-press w-full min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#6E8779] text-xs font-bold text-[#1A1816] flex items-center justify-center gap-1.5"
+          >
+            <Lock className="w-3.5 h-3.5" aria-hidden="true" /> Kunci Halaman Sekarang
+          </button>
         </div>
       </div>
     </div>

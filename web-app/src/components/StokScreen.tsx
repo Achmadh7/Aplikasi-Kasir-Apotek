@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useDeferredValue } from 'react';
 import { useStore } from '../store';
-import { useFeedback, useEscapeLayer } from './Feedback';
+import { useFeedback } from './Feedback';
 import { useIsMdUp, usePagedList, PagePaginationBar } from './ProgressiveList';
 import {
   exportRowsToXlsx,
@@ -22,7 +22,7 @@ import {
   formatLocaleDateTimeWIB,
   daysUntilExpiry,
 } from '../types';
-import { PageHeader, StockPill } from './ScreenShared';
+import { ModalShell, PageHeader, StockPill } from './ScreenShared';
 import { Search, Plus, Trash2, Edit2, Upload, Download, X } from 'lucide-react';
 
 export const StokScreen: React.FC = () => {
@@ -38,8 +38,6 @@ export const StokScreen: React.FC = () => {
   const [editing, setEditing] = useState<Medicine | null>(null);
   const [showModal, setShowModal] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-
-  useEscapeLayer(showModal, () => setShowModal(false));
 
   const [name, setName] = useState('');
   const [category, setCategory] = useState('Obat Bebas');
@@ -201,11 +199,11 @@ export const StokScreen: React.FC = () => {
             <button
               type="button"
               onClick={handleDownloadTemplate}
-              className="min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-[#1C1917] text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              className="btn-press min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#6E8779] text-[#1A1816] text-xs font-semibold flex items-center gap-1.5"
             >
               <Download className="w-4 h-4" aria-hidden="true" /> Template Excel
             </button>
-            <label className="min-h-[44px] cursor-pointer px-3 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-[#1C1917] text-xs font-semibold flex items-center gap-1.5 transition-colors">
+            <label className="btn-press min-h-[44px] cursor-pointer px-3 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#6E8779] text-[#1A1816] text-xs font-semibold flex items-center gap-1.5">
               <Upload className="w-4 h-4" aria-hidden="true" /> Impor Excel/CSV
               <input
                 type="file"
@@ -217,14 +215,14 @@ export const StokScreen: React.FC = () => {
             <button
               type="button"
               onClick={handleExportExcel}
-              className="min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-[#1C1917] text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              className="btn-press min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#6E8779] text-[#1A1816] text-xs font-semibold flex items-center gap-1.5"
             >
               <Download className="w-4 h-4" aria-hidden="true" /> Ekspor Excel
             </button>
             <button
               type="button"
               onClick={openAdd}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
+              className="btn-press min-h-[44px] px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold flex items-center gap-1.5"
             >
               <Plus className="w-4 h-4" aria-hidden="true" /> Tambah Obat
             </button>
@@ -233,12 +231,12 @@ export const StokScreen: React.FC = () => {
       />
 
       {msg && (
-        <div className="mb-4 p-3 rounded-2xl bg-[#ECFDF3] border border-[#B7D6C3] text-sm text-[#1C1917] flex items-center justify-between gap-2">
+        <div className="mb-4 p-3 rounded-2xl bg-[#ECFDF3] border border-[#B7D6C3] text-sm text-[#1A1816] flex items-center justify-between gap-2">
           <span>{msg}</span>
           <button
             type="button"
             onClick={() => setMsg(null)}
-            className="min-h-[44px] px-3 text-xs font-bold text-[#166534] hover:underline shrink-0"
+            className="btn-press min-h-[44px] px-3 text-xs font-bold text-[#166534] hover:underline shrink-0"
           >
             Tutup
           </button>
@@ -262,7 +260,7 @@ export const StokScreen: React.FC = () => {
               }
             }}
             placeholder="Cari nama obat (mis. para 500), golongan, atau jenis..."
-            className="w-full min-h-[44px] pl-10 pr-12 py-2.5 rounded-xl bg-white border border-[#758E80] text-sm text-[#1C1917] placeholder:text-[#57534E] focus:outline-none focus:ring-2 focus:ring-[#15803D]"
+            className="w-full min-h-[44px] pl-10 pr-12 py-2.5 rounded-xl bg-white border border-[#6E8779] text-sm text-[#1A1816] placeholder:text-[#57534E] focus:outline-none focus:ring-2 focus:ring-[#15803D]"
           />
           {search && (
             <button
@@ -272,7 +270,7 @@ export const StokScreen: React.FC = () => {
                 searchInputRef.current?.focus();
               }}
               aria-label="Hapus pencarian"
-              className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-[#57534E] hover:text-[#1C1917] hover:bg-[#EEF3EF]"
+              className="btn-press absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-[#57534E] hover:text-[#1A1816] hover:bg-[#EEF3EF]"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -282,7 +280,7 @@ export const StokScreen: React.FC = () => {
           aria-label="Filter golongan obat"
           value={catFilter}
           onChange={(e) => setCatFilter(e.target.value)}
-          className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-sm font-medium text-[#1C1917]"
+          className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#6E8779] text-sm font-medium text-[#1A1816]"
         >
           <option value="Semua">Semua Golongan</option>
           {categoryOptions.map((c) => (
@@ -292,7 +290,7 @@ export const StokScreen: React.FC = () => {
           ))}
         </select>
         <div
-          className="flex flex-wrap rounded-xl bg-[#E9EFEA] border border-[#CBD7D0] p-1 text-xs font-semibold gap-1"
+          className="flex flex-wrap rounded-xl bg-[#EEF3EF] border border-[#CBD7D0] p-1 text-xs font-semibold gap-1"
           role="group"
           aria-label="Filter status stok"
         >
@@ -306,9 +304,10 @@ export const StokScreen: React.FC = () => {
             <button
               type="button"
               key={k}
+              aria-pressed={stockFilter === k}
               onClick={() => setStockFilter(k)}
-              className={`min-h-[44px] px-3 py-2 rounded-lg transition-colors ${
-                stockFilter === k ? 'bg-[#15803D] text-white' : 'text-[#57534E] hover:text-[#1C1917]'
+              className={`btn-press min-h-[44px] px-3 py-2 rounded-lg ${
+                stockFilter === k ? 'bg-[#15803D] text-white' : 'text-[#57534E] hover:text-[#1A1816]'
               }`}
             >
               {lbl}
@@ -318,7 +317,7 @@ export const StokScreen: React.FC = () => {
         <button
           type="button"
           onClick={() => setSortAz(!sortAz)}
-          className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-xs font-semibold text-[#1C1917] transition-colors"
+          className="btn-press min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#6E8779] text-xs font-semibold text-[#1A1816]"
         >
           Urut: {sortAz ? 'A-Z' : 'Z-A'}
         </button>
@@ -327,7 +326,7 @@ export const StokScreen: React.FC = () => {
       {!isMdUp ? (
         <div className="space-y-2.5">
           {filtered.length === 0 ? (
-            <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] py-10 text-center text-[#57534E] text-sm">
+            <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] py-10 text-center text-[#57534E] text-sm">
               Tidak ada data obat yang cocok.
             </div>
           ) : (
@@ -337,11 +336,11 @@ export const StokScreen: React.FC = () => {
                 return (
                   <div
                     key={m.id}
-                    className="cv-card rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-3.5 space-y-2.5 shadow-[0_1px_2px_rgba(20,46,39,0.04)]"
+                    className="cv-card rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-3.5 space-y-2.5 shadow-[0_1px_2px_rgba(17,40,34,0.04)]"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <p className="font-bold text-sm text-[#1C1917] leading-snug break-words">{m.name}</p>
+                        <p className="font-bold text-sm text-[#1A1816] leading-snug break-words">{m.name}</p>
                         <p className="text-xs text-[#57534E] mt-0.5">
                           {m.category} • {m.unit}
                           {m.medicineType ? ` • Jenis: ${m.medicineType}` : ''}
@@ -377,7 +376,7 @@ export const StokScreen: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => openEdit(m)}
-                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-white border border-[#758E80] hover:bg-[#EEF3EF] text-[#1C1917]"
+                          className="btn-press min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-white border border-[#6E8779] hover:bg-[#EEF3EF] text-[#1A1816]"
                           title="Edit Obat"
                           aria-label={`Edit ${m.name}`}
                         >
@@ -395,7 +394,7 @@ export const StokScreen: React.FC = () => {
                               { title: 'Hapus Obat', danger: true, confirmLabel: 'Hapus' }
                             )
                           }
-                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#FEE2E2] text-[#991B1B] hover:bg-[#FECACA]"
+                          className="btn-press min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#FEF2F2] border border-[#FCA5A5] text-[#991B1B] hover:bg-[#FEE2E2]"
                           title="Hapus Obat"
                           aria-label={`Hapus ${m.name}`}
                         >
@@ -415,16 +414,16 @@ export const StokScreen: React.FC = () => {
                 itemLabel="obat"
                 onPrev={stokPager.prevPage}
                 onNext={stokPager.nextPage}
-                className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0]"
+                className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0]"
               />
             </>
           )}
         </div>
       ) : (
-        <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] shadow-[0_1px_2px_rgba(20,46,39,0.04)] overflow-x-clip">
+        <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] shadow-[0_1px_2px_rgba(17,40,34,0.04)] overflow-x-clip">
           <div className="overflow-x-auto xl:overflow-visible">
             <table className="w-full text-left text-sm">
-              <thead className="xl:sticky xl:top-0 z-10 bg-[#EEF3EF] shadow-[inset_0_-1px_0_#CBD7D0] text-xs font-semibold text-[#142E27]">
+              <thead className="xl:sticky xl:top-0 z-10 bg-[#EEF3EF] shadow-[inset_0_-1px_0_#CBD7D0] text-xs font-semibold text-[#112822]">
                 <tr>
                   <th className="py-3 px-4 whitespace-nowrap rounded-tl-2xl">Nama Obat</th>
                   <th className="py-3 px-2.5 xl:px-3 whitespace-nowrap">Golongan / Satuan</th>
@@ -452,17 +451,17 @@ export const StokScreen: React.FC = () => {
                     return (
                       <tr
                         key={m.id}
-                        className="group hover:bg-[#EEF3EF]/75 transition-colors"
+                        className="group surface-row-hover transition-colors"
                       >
-                        <td className="py-3 px-4 font-semibold text-[#1C1917]">
+                        <td className="py-3 px-4 font-semibold text-[#1A1816]">
                           <div>{m.name}</div>
                           {m.barcode && (
-                            <div className="text-xs font-normal text-[#57534E]">
+                            <div className="text-xs font-mono font-normal text-[#57534E]">
                               Barcode: {m.barcode}
                             </div>
                           )}
                         </td>
-                        <td className="py-3 px-2.5 xl:px-3 text-xs text-[#1C1917]">
+                        <td className="py-3 px-2.5 xl:px-3 text-xs text-[#1A1816]">
                           <span className="font-semibold">{m.category}</span> • {m.unit}
                         </td>
                         <td className="py-3 px-2.5 xl:px-3 text-xs text-[#57534E]">
@@ -488,7 +487,7 @@ export const StokScreen: React.FC = () => {
                                   ? 'text-[#BA1A1A] font-bold'
                                   : expDays !== null && expDays <= 30
                                   ? 'text-[#92400E] font-bold'
-                                  : 'text-[#1C1917]'
+                                  : 'text-[#1A1816]'
                               }
                             >
                               {formatDateID(m.expiryDate)}
@@ -503,7 +502,7 @@ export const StokScreen: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => openEdit(m)}
-                              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl hover:bg-white border border-transparent hover:border-[#758E80] text-[#1C1917]"
+                              className="btn-press min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl hover:bg-white border border-transparent hover:border-[#6E8779] text-[#1A1816]"
                               title="Edit Obat"
                               aria-label={`Edit ${m.name}`}
                             >
@@ -521,7 +520,7 @@ export const StokScreen: React.FC = () => {
                                   { title: 'Hapus Obat', danger: true, confirmLabel: 'Hapus' }
                                 )
                               }
-                              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl text-[#991B1B] hover:bg-[#FEE2E2]"
+                              className="btn-press min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl text-[#991B1B] hover:bg-[#FEE2E2]"
                               title="Hapus Obat"
                               aria-label={`Hapus ${m.name}`}
                             >
@@ -545,201 +544,195 @@ export const StokScreen: React.FC = () => {
             itemLabel="obat"
             onPrev={stokPager.prevPage}
             onNext={stokPager.nextPage}
-            className="border-t border-[#CBD7D0] bg-[#FAF8F4]"
+            className="border-t border-[#CBD7D0] bg-[#FCFBF8]"
           />
         </div>
       )}
 
-      {showModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="med-modal-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowModal(false);
-          }}
-          className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
-        >
-          <div className="bg-[#FAF8F4] border border-[#CBD7D0] rounded-2xl max-w-lg w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between mb-4">
-              <h3 id="med-modal-title" className="text-lg font-bold text-[#142E27]">
-                {editing ? 'Ubah Data Obat' : 'Tambah Obat Baru'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowModal(false)}
-                aria-label="Tutup modal obat"
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-[#EEF3EF]"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
-            </div>
-            <form onSubmit={handleSave} className="space-y-3.5 text-sm">
-              <div>
-                <label htmlFor="med-name" className="block text-xs font-bold text-[#1C1917] mb-1">
-                  Nama Obat *
-                </label>
-                <input
-                  id="med-name"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-[#1C1917] placeholder:text-[#57534E]"
-                  placeholder="Contoh: Paracetamol 500mg"
-                />
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="min-w-0">
-                  <label htmlFor="med-cat" className="block text-xs font-bold text-[#1C1917] mb-1">
-                    Golongan
-                  </label>
-                  <select
-                    id="med-cat"
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-[#1C1917]"
-                  >
-                    {category && !CATEGORIES.includes(category) && (
-                      <option value={category}>{category}</option>
-                    )}
-                    {CATEGORIES.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="min-w-0">
-                  <label htmlFor="med-type" className="block text-xs font-bold text-[#1C1917] mb-1">
-                    Jenis Obat
-                  </label>
-                  <select
-                    id="med-type"
-                    value={medicineType}
-                    onChange={(e) => setMedicineType(e.target.value)}
-                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-[#1C1917]"
-                  >
-                    <option value="">Pilih Jenis Obat</option>
-                    {medicineType && !MEDICINE_TYPES.includes(medicineType) && (
-                      <option value={medicineType}>{medicineType}</option>
-                    )}
-                    {MEDICINE_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="min-w-0">
-                  <label htmlFor="med-unit" className="block text-xs font-bold text-[#1C1917] mb-1">
-                    Satuan
-                  </label>
-                  <select
-                    id="med-unit"
-                    value={unit}
-                    onChange={(e) => setUnit(e.target.value)}
-                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-[#1C1917]"
-                  >
-                    {UNITS.map((u) => (
-                      <option key={u} value={u}>
-                        {u}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="min-w-0">
-                  <label htmlFor="med-buy" className="block text-xs font-bold text-[#1C1917] mb-1">
-                    Harga Beli (HPP)
-                  </label>
-                  <input
-                    id="med-buy"
-                    type="text"
-                    inputMode="numeric"
-                    value={formatThousandID(buyPrice)}
-                    onChange={(e) => setBuyPrice(cleanNumericDigits(e.target.value))}
-                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-[#1C1917] placeholder:text-[#57534E]"
-                    placeholder="0"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <label htmlFor="med-sell" className="block text-xs font-bold text-[#1C1917] mb-1">
-                    Harga Jual Ecer
-                  </label>
-                  <input
-                    id="med-sell"
-                    type="text"
-                    inputMode="numeric"
-                    value={formatThousandID(sellPrice)}
-                    onChange={(e) => setSellPrice(cleanNumericDigits(e.target.value))}
-                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-[#1C1917] placeholder:text-[#57534E]"
-                    placeholder="0"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <label htmlFor="med-wholesale" className="block text-xs font-bold text-[#1C1917] mb-1">
-                    Harga Grosir
-                  </label>
-                  <input
-                    id="med-wholesale"
-                    type="text"
-                    inputMode="numeric"
-                    value={formatThousandID(wholesalePrice)}
-                    onChange={(e) => setWholesalePrice(cleanNumericDigits(e.target.value))}
-                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-[#1C1917] placeholder:text-[#57534E]"
-                    placeholder="0"
-                  />
-                </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="min-w-0">
-                  <label htmlFor="med-stock" className="block text-xs font-bold text-[#1C1917] mb-1">
-                    Stok *
-                  </label>
-                  <input
-                    id="med-stock"
-                    required
-                    type="text"
-                    inputMode="numeric"
-                    value={formatThousandID(stock)}
-                    onChange={(e) => setStock(cleanNumericDigits(e.target.value))}
-                    placeholder="0"
-                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-[#1C1917] placeholder:text-[#57534E]"
-                  />
-                </div>
-                <div className="min-w-0">
-                  <label htmlFor="med-exp" className="block text-xs font-bold text-[#1C1917] mb-1">
-                    Tgl Kadaluarsa
-                  </label>
-                  <input
-                    id="med-exp"
-                    type="date"
-                    value={expiryDate}
-                    onChange={(e) => setExpiryDate(e.target.value)}
-                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-[#1C1917]"
-                  />
-                </div>
-              </div>
-              <div className="flex justify-end gap-2 pt-3">
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-[#1C1917] font-semibold"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white font-bold"
-                >
-                  Simpan Obat
-                </button>
-              </div>
-            </form>
-          </div>
+      <ModalShell
+        open={showModal}
+        onClose={() => setShowModal(false)}
+        ariaLabelledBy="med-modal-title"
+        maxWidthClass="max-w-lg"
+        panelClassName="p-6 max-h-[90dvh] overflow-y-auto overscroll-contain"
+      >
+        <div className="flex items-center justify-between mb-4">
+          <h3 id="med-modal-title" className="text-lg font-extrabold text-[#112822]">
+            {editing ? 'Ubah Data Obat' : 'Tambah Obat Baru'}
+          </h3>
+          <button
+            type="button"
+            onClick={() => setShowModal(false)}
+            aria-label="Tutup modal obat"
+            className="btn-press min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-[#EEF3EF] text-[#1A1816]"
+          >
+            <X className="w-5 h-5" aria-hidden="true" />
+          </button>
         </div>
-      )}
+        <form onSubmit={handleSave} className="space-y-3.5 text-sm">
+          <div>
+            <label htmlFor="med-name" className="block text-xs font-bold text-[#1A1816] mb-1">
+              Nama Obat *
+            </label>
+            <input
+              id="med-name"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#6E8779] text-[#1A1816] placeholder:text-[#57534E]"
+              placeholder="Contoh: Paracetamol 500mg"
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="min-w-0">
+              <label htmlFor="med-cat" className="block text-xs font-bold text-[#1A1816] mb-1">
+                Golongan
+              </label>
+              <select
+                id="med-cat"
+                value={category}
+                onChange={(e) => setCategory(e.target.value)}
+                className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#6E8779] text-[#1A1816]"
+              >
+                {category && !CATEGORIES.includes(category) && (
+                  <option value={category}>{category}</option>
+                )}
+                {CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="min-w-0">
+              <label htmlFor="med-type" className="block text-xs font-bold text-[#1A1816] mb-1">
+                Jenis Obat
+              </label>
+              <select
+                id="med-type"
+                value={medicineType}
+                onChange={(e) => setMedicineType(e.target.value)}
+                className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#6E8779] text-[#1A1816]"
+              >
+                <option value="">Pilih Jenis Obat</option>
+                {medicineType && !MEDICINE_TYPES.includes(medicineType) && (
+                  <option value={medicineType}>{medicineType}</option>
+                )}
+                {MEDICINE_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="min-w-0">
+              <label htmlFor="med-unit" className="block text-xs font-bold text-[#1A1816] mb-1">
+                Satuan
+              </label>
+              <select
+                id="med-unit"
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+                className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#6E8779] text-[#1A1816]"
+              >
+                {UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="min-w-0">
+              <label htmlFor="med-buy" className="block text-xs font-bold text-[#1A1816] mb-1">
+                Harga Beli (HPP)
+              </label>
+              <input
+                id="med-buy"
+                type="text"
+                inputMode="numeric"
+                value={formatThousandID(buyPrice)}
+                onChange={(e) => setBuyPrice(cleanNumericDigits(e.target.value))}
+                className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#6E8779] text-[#1A1816] placeholder:text-[#57534E]"
+                placeholder="0"
+              />
+            </div>
+            <div className="min-w-0">
+              <label htmlFor="med-sell" className="block text-xs font-bold text-[#1A1816] mb-1">
+                Harga Jual Ecer
+              </label>
+              <input
+                id="med-sell"
+                type="text"
+                inputMode="numeric"
+                value={formatThousandID(sellPrice)}
+                onChange={(e) => setSellPrice(cleanNumericDigits(e.target.value))}
+                className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#6E8779] text-[#1A1816] placeholder:text-[#57534E]"
+                placeholder="0"
+              />
+            </div>
+            <div className="min-w-0">
+              <label htmlFor="med-wholesale" className="block text-xs font-bold text-[#1A1816] mb-1">
+                Harga Grosir
+              </label>
+              <input
+                id="med-wholesale"
+                type="text"
+                inputMode="numeric"
+                value={formatThousandID(wholesalePrice)}
+                onChange={(e) => setWholesalePrice(cleanNumericDigits(e.target.value))}
+                className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#6E8779] text-[#1A1816] placeholder:text-[#57534E]"
+                placeholder="0"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="min-w-0">
+              <label htmlFor="med-stock" className="block text-xs font-bold text-[#1A1816] mb-1">
+                Stok *
+              </label>
+              <input
+                id="med-stock"
+                required
+                type="text"
+                inputMode="numeric"
+                value={formatThousandID(stock)}
+                onChange={(e) => setStock(cleanNumericDigits(e.target.value))}
+                placeholder="0"
+                className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#6E8779] text-[#1A1816] placeholder:text-[#57534E]"
+              />
+            </div>
+            <div className="min-w-0">
+              <label htmlFor="med-exp" className="block text-xs font-bold text-[#1A1816] mb-1">
+                Tgl Kadaluarsa
+              </label>
+              <input
+                id="med-exp"
+                type="date"
+                value={expiryDate}
+                onChange={(e) => setExpiryDate(e.target.value)}
+                className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#6E8779] text-[#1A1816]"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-3">
+            <button
+              type="button"
+              onClick={() => setShowModal(false)}
+              className="btn-press min-h-[44px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#6E8779] text-[#1A1816] font-semibold"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="btn-press min-h-[44px] px-5 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white font-bold"
+            >
+              Simpan Obat
+            </button>
+          </div>
+        </form>
+      </ModalShell>
     </div>
   );
 };

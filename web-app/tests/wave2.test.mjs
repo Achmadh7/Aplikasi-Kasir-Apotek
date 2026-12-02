@@ -36,6 +36,7 @@ import {
   formatFullDateWIB,
   formatLocaleDateTimeWIB,
   formatThousandID,
+  getPinAutoCheckPlan,
   getWibGreeting,
   isWithinInt32Range,
   mergeClosedIntoPastMonths,
@@ -881,4 +882,13 @@ test('paginateSlice clamps page bounds and slices 60-item pages accurately', () 
     start: 60,
     end: 120,
   });
+});
+
+test('getPinAutoCheckPlan triggers silent debounced check for 4-5 digits and immediate full check at 6 digits', () => {
+  assert.equal(getPinAutoCheckPlan(''), null);
+  assert.equal(getPinAutoCheckPlan('123'), null);
+  assert.equal(getPinAutoCheckPlan('12a4'), null);
+  assert.deepEqual(getPinAutoCheckPlan('1234'), { delayMs: 180, failOnMismatch: false });
+  assert.deepEqual(getPinAutoCheckPlan('12345'), { delayMs: 180, failOnMismatch: false });
+  assert.deepEqual(getPinAutoCheckPlan('123456'), { delayMs: 0, failOnMismatch: true });
 });

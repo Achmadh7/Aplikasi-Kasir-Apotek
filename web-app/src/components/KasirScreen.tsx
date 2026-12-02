@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef, useDeferredValue } from 'react';
-import { createPortal } from 'react-dom';
 import { useStore } from '../store';
-import { useFeedback, useEscapeLayer } from './Feedback';
+import { useFeedback } from './Feedback';
 import { useProgressiveList, ListPaginationFooter } from './ProgressiveList';
 import {
   Medicine,
@@ -23,7 +22,7 @@ import {
   sanitizeHeldCart,
   saveHeldTransactions,
 } from '../kasirDrafts';
-import { PageHeader, StockPill, ReceiptModal, filterPillClass } from './ScreenShared';
+import { ModalShell, PageHeader, StockPill, ReceiptModal, filterPillClass } from './ScreenShared';
 import {
   Search,
   CheckCircle2,
@@ -87,11 +86,11 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="shrink-0 px-4 py-3.5 border-b border-[#CBD7D0] flex items-center justify-between gap-2 bg-[#FAF8F4]">
+      <div className="shrink-0 px-4 py-3.5 border-b border-[#CBD7D0] flex items-center justify-between gap-2 bg-[#FCFBF8]">
         <div className="min-w-0">
           <h2
             id={isModal ? 'kasir-cart-title' : undefined}
-            className="font-bold text-base text-[#142E27] leading-tight"
+            className="font-extrabold text-base text-[#112822] leading-tight"
           >
             {isModal ? `Keranjang (${cartItemCount} item)` : 'Transaksi Aktif'}
           </h2>
@@ -106,7 +105,7 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
             <button
               type="button"
               onClick={onClearCart}
-              className="min-h-[44px] px-3 rounded-xl text-xs text-[#991B1B] font-bold hover:bg-[#FEE2E2] transition-colors"
+              className="btn-press min-h-[44px] px-3 rounded-xl text-xs text-[#991B1B] font-bold hover:bg-[#FEE2E2]"
             >
               Kosongkan
             </button>
@@ -116,7 +115,7 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
               type="button"
               onClick={onCloseModal}
               aria-label="Tutup keranjang"
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#1C1917] hover:bg-[#EEF3EF] transition-colors"
+              className="btn-press min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#1A1816] hover:bg-[#EEF3EF]"
             >
               <X className="w-5 h-5" aria-hidden="true" />
             </button>
@@ -126,11 +125,15 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
 
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-2.5">
         {cart.length === 0 ? (
-          <div className="py-10 px-4 text-center rounded-2xl border border-dashed border-[#CBD7D0] bg-[#F3F5F2]/70 space-y-2">
+          <div className="py-10 px-4 text-center rounded-2xl border border-dashed border-[#CBD7D0] bg-[#F4F6F3]/80 space-y-2">
             <ShoppingBag className="w-6 h-6 text-[#57534E] mx-auto" aria-hidden="true" />
-            <p className="text-sm font-semibold text-[#1C1917]">Keranjang masih kosong</p>
+            <p className="text-sm font-semibold text-[#1A1816]">Keranjang masih kosong</p>
             <p className="text-xs text-[#57534E] leading-relaxed">
-              Klik <strong>+ Tambah</strong> pada daftar obat di kiri atau scan barcode dengan tombol <kbd className="px-1.5 py-0.5 rounded bg-white border border-[#CBD7D0] text-[11px] font-bold">F2</kbd>.
+              Klik <strong>+ Tambah</strong> pada daftar obat di kiri atau scan barcode dengan tombol{' '}
+              <kbd className="font-mono px-1.5 py-0.5 rounded bg-white border border-[#CBD7D0] text-xs font-bold text-[#112822]">
+                F2
+              </kbd>
+              .
             </p>
           </div>
         ) : (
@@ -142,17 +145,17 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
             return (
               <div
                 key={c.medicineId}
-                className="p-3 rounded-xl bg-[#F3F5F2] border border-[#D4DFD9] space-y-2.5"
+                className="p-3 rounded-xl bg-[#F4F6F3] border border-[#DCE5DF] space-y-2.5"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="font-bold text-sm text-[#1C1917] leading-snug">{m.name}</p>
+                    <p className="font-bold text-sm text-[#1A1816] leading-snug">{m.name}</p>
                     <p className="text-xs text-[#57534E] tabular-nums mt-0.5">
                       {formatIDR(unitPrice)} / {m.unit}
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <p className="font-bold text-sm text-[#142E27] tabular-nums">
+                    <p className="font-bold text-sm text-[#112822] tabular-nums">
                       {formatIDR(unitPrice * c.qty)}
                     </p>
                     <button
@@ -160,7 +163,7 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
                       onClick={() => onRemoveItem(m.id)}
                       aria-label={`Hapus ${m.name} dari keranjang`}
                       title={`Hapus ${m.name}`}
-                      className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#991B1B] hover:bg-[#FEE2E2] transition-colors"
+                      className="btn-press min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#991B1B] hover:bg-[#FEE2E2]"
                     >
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -173,10 +176,10 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
                       <button
                         type="button"
                         onClick={() => c.useWholesale && onToggleWholesale(m.id)}
-                        className={`min-h-[44px] px-3 rounded-xl border transition-colors ${
+                        className={`btn-press min-h-[44px] px-3 rounded-xl border ${
                           !c.useWholesale
                             ? 'bg-[#15803D] border-[#15803D] text-white'
-                            : 'bg-white border-[#758E80] text-[#1C1917] hover:bg-[#EEF3EF]'
+                            : 'bg-white border-[#6E8779] text-[#1A1816] hover:bg-[#EEF3EF]'
                         }`}
                       >
                         Ecer
@@ -184,10 +187,10 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
                       <button
                         type="button"
                         onClick={() => !c.useWholesale && onToggleWholesale(m.id)}
-                        className={`min-h-[44px] px-3 rounded-xl border transition-colors ${
+                        className={`btn-press min-h-[44px] px-3 rounded-xl border ${
                           c.useWholesale
                             ? 'bg-[#15803D] border-[#15803D] text-white'
-                            : 'bg-white border-[#758E80] text-[#1C1917] hover:bg-[#EEF3EF]'
+                            : 'bg-white border-[#6E8779] text-[#1A1816] hover:bg-[#EEF3EF]'
                         }`}
                       >
                         Grosir
@@ -202,11 +205,11 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
                       type="button"
                       onClick={() => onUpdateQty(m.id, c.qty - 1)}
                       aria-label={`Kurangi jumlah ${m.name}`}
-                      className="min-w-[44px] min-h-[44px] rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] flex items-center justify-center text-[#1C1917] transition-colors"
+                      className="btn-press min-w-[44px] min-h-[44px] rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#6E8779] flex items-center justify-center text-[#1A1816]"
                     >
                       <Minus className="w-4 h-4" aria-hidden="true" />
                     </button>
-                    <span className="font-bold text-sm min-w-[2.25rem] text-center text-[#1C1917] tabular-nums">
+                    <span className="font-bold text-sm min-w-[2.25rem] text-center text-[#1A1816] tabular-nums">
                       {c.qty}
                     </span>
                     <button
@@ -214,7 +217,7 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
                       disabled={c.qty >= m.stock}
                       onClick={() => onUpdateQty(m.id, c.qty + 1)}
                       aria-label={`Tambah jumlah ${m.name}`}
-                      className="min-w-[44px] min-h-[44px] rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] flex items-center justify-center text-[#1C1917] disabled:opacity-40 transition-colors"
+                      className="btn-press min-w-[44px] min-h-[44px] rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#6E8779] flex items-center justify-center text-[#1A1816] disabled:opacity-40"
                     >
                       <Plus className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -226,12 +229,12 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
         )}
       </div>
 
-      <div className="shrink-0 border-t border-[#CBD7D0] bg-[#FAF8F4] p-4 space-y-3">
+      <div className="shrink-0 border-t border-[#CBD7D0] bg-[#FCFBF8] p-4 space-y-3">
         <div className="flex justify-between items-baseline gap-2">
           <span className="text-xs font-semibold text-[#57534E]">
             Total Tagihan ({cartItemCount} satuan)
           </span>
-          <span className="text-2xl font-extrabold text-[#142E27] tabular-nums">
+          <span className="text-2xl font-extrabold text-[#112822] tabular-nums">
             {formatIDR(cartTotal)}
           </span>
         </div>
@@ -246,10 +249,10 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
                 key={pm}
                 type="button"
                 onClick={() => onChangePaymentMethod(pm)}
-                className={`min-h-[44px] py-2 rounded-xl border text-xs font-semibold transition-colors ${
+                className={`btn-press min-h-[44px] py-2 rounded-xl border text-xs font-semibold ${
                   paymentMethod === pm
                     ? 'bg-[#15803D] border-[#15803D] text-white'
-                    : 'bg-white border-[#758E80] text-[#1C1917] hover:bg-[#EEF3EF]'
+                    : 'bg-white border-[#6E8779] text-[#1A1816] hover:bg-[#EEF3EF]'
                 }`}
               >
                 {pm}
@@ -270,7 +273,7 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
               value={formatThousandID(amountPaidStr)}
               onChange={(e) => onChangeAmountPaid(cleanNumericDigits(e.target.value))}
               placeholder={cartTotal > 0 ? formatThousandID(String(cartTotal)) : '0'}
-              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#758E80] font-bold text-sm text-[#1C1917] placeholder:text-[#57534E] focus:outline-none focus:ring-2 focus:ring-[#15803D]"
+              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-white border border-[#6E8779] font-bold text-sm text-[#1A1816] placeholder:text-[#57534E] focus:outline-none focus:ring-2 focus:ring-[#15803D]"
             />
             {cartTotal > 0 && (
               <div className="flex flex-wrap gap-1.5 mt-2">
@@ -281,10 +284,10 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
                       key={nom}
                       type="button"
                       onClick={() => onChangeAmountPaid(String(nom))}
-                      className={`min-h-[44px] px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+                      className={`btn-press min-h-[44px] px-3 py-1.5 rounded-xl border text-xs font-semibold ${
                         paidNum === nom
                           ? 'bg-[#DCFCE7] border-[#15803D] text-[#166534]'
-                          : 'bg-white border-[#758E80] text-[#1C1917] hover:bg-[#EEF3EF]'
+                          : 'bg-white border-[#6E8779] text-[#1A1816] hover:bg-[#EEF3EF]'
                       }`}
                     >
                       {nom === cartTotal ? 'Uang Pas' : formatCompactIDR(nom)}
@@ -296,7 +299,7 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
         )}
 
         <div className="flex justify-between items-center text-sm font-bold pt-0.5">
-          <span className="text-[#1C1917]">
+          <span className="text-[#1A1816]">
             {shortAmount > 0 ? 'Kekurangan' : 'Kembalian'}
           </span>
           <span
@@ -313,7 +316,7 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
             type="button"
             disabled={checkingOut || cart.length === 0}
             onClick={onHoldCart}
-            className="min-h-[48px] px-4 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-[#1C1917] text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-40 transition-colors shrink-0"
+            className="btn-press min-h-[48px] px-4 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#6E8779] text-[#1A1816] text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-40 shrink-0"
           >
             <PauseCircle className="w-4 h-4" aria-hidden="true" />
             <span>Tunda</span>
@@ -322,7 +325,7 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
             type="button"
             disabled={checkingOut || !hasAllValidItems || cartTotal <= 0 || paidNum < cartTotal}
             onClick={onCheckout}
-            className="flex-1 min-h-[48px] px-4 py-3 rounded-xl bg-[#15803D] hover:bg-[#166534] disabled:opacity-40 text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors"
+            className="btn-press flex-1 min-h-[48px] px-4 py-3 rounded-xl bg-[#15803D] hover:bg-[#166534] disabled:opacity-40 text-white font-bold text-sm flex items-center justify-center gap-2"
           >
             <CheckCircle2 className="w-5 h-5 shrink-0" aria-hidden="true" />
             <span className="truncate">
@@ -332,7 +335,7 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
                 ? `Bayar ${formatIDR(cartTotal)}`
                 : 'Bayar & Cetak Struk'}
             </span>
-            <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-white/20 text-xs font-bold shrink-0">
+            <kbd className="font-mono hidden sm:inline-block px-1.5 py-0.5 rounded bg-white/20 text-xs font-bold shrink-0">
               F9
             </kbd>
           </button>
@@ -407,9 +410,6 @@ export const KasirScreen: React.FC = () => {
     setCart(valid);
     notify('Obat yang dihapus telah dikeluarkan dari keranjang', 'info');
   }, [cart, medById, notify]);
-
-  useEscapeLayer(heldModalOpen, () => setHeldModalOpen(false));
-  useEscapeLayer(cartModalOpen && !heldModalOpen, () => setCartModalOpen(false));
 
   const persistHeld = (next: HeldTransaction[]) => {
     setHeldList(next);
@@ -632,7 +632,7 @@ export const KasirScreen: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <section aria-label="Katalog Obat" className="lg:col-span-7 min-w-0 space-y-3">
-          <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] shadow-[0_1px_2px_rgba(20,46,39,0.04)] p-3.5 sm:p-4 space-y-3">
+          <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] shadow-[0_1px_2px_rgba(17,40,34,0.04)] p-3.5 sm:p-4 space-y-3">
             <div className="relative">
               <label htmlFor="kasir-search" className="sr-only">
                 Cari nama obat atau scan barcode
@@ -678,7 +678,7 @@ export const KasirScreen: React.FC = () => {
                   }
                 }}
                 placeholder="Cari obat (mis. para 500) atau scan barcode lalu Enter..."
-                className="w-full min-h-[44px] pl-10 pr-24 py-2.5 rounded-xl bg-white border border-[#758E80] text-sm text-[#1C1917] placeholder:text-[#57534E] focus:outline-none focus:ring-2 focus:ring-[#15803D]"
+                className="w-full min-h-[44px] pl-10 pr-24 py-2.5 rounded-xl bg-white border border-[#6E8779] text-sm text-[#1A1816] placeholder:text-[#57534E] focus:outline-none focus:ring-2 focus:ring-[#15803D]"
               />
               {search ? (
                 <button
@@ -688,7 +688,7 @@ export const KasirScreen: React.FC = () => {
                     searchInputRef.current?.focus();
                   }}
                   aria-label="Hapus pencarian"
-                  className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-[#57534E] hover:text-[#1C1917] hover:bg-[#EEF3EF] transition-colors"
+                  className="btn-press absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-[#57534E] hover:text-[#1A1816] hover:bg-[#EEF3EF]"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
@@ -697,10 +697,10 @@ export const KasirScreen: React.FC = () => {
                   type="button"
                   onClick={() => searchInputRef.current?.focus()}
                   title="Fokuskan pencarian atau scanner barcode (F2)"
-                  className="absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[44px] px-2.5 rounded-lg text-xs font-semibold text-[#166534] hover:bg-[#EEF3EF] transition-colors flex items-center gap-1"
+                  className="btn-press absolute right-0.5 top-1/2 -translate-y-1/2 min-h-[44px] px-2.5 rounded-lg text-xs font-semibold text-[#166534] hover:bg-[#EEF3EF] flex items-center gap-1"
                 >
                   <span>Scan</span>
-                  <kbd className="px-1.5 py-0.5 rounded bg-[#EEF3EF] border border-[#CBD7D0] text-[11px] font-bold text-[#142E27]">
+                  <kbd className="font-mono px-1.5 py-0.5 rounded bg-[#EEF3EF] border border-[#CBD7D0] text-xs font-bold text-[#112822]">
                     F2
                   </kbd>
                 </button>
@@ -737,8 +737,8 @@ export const KasirScreen: React.FC = () => {
 
           <div className="space-y-2">
             {filteredMeds.length === 0 ? (
-              <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] py-10 px-4 text-center space-y-3">
-                <p className="text-sm font-semibold text-[#1C1917]">
+              <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] py-10 px-4 text-center space-y-3">
+                <p className="text-sm font-semibold text-[#1A1816]">
                   {medicines.length === 0
                     ? 'Belum ada data obat tersimpan.'
                     : 'Tidak ada obat yang cocok dengan pencarian atau kategori ini.'}
@@ -764,15 +764,15 @@ export const KasirScreen: React.FC = () => {
                 return (
                   <div
                     key={m.id}
-                    className={`cv-card rounded-2xl border p-3.5 sm:px-4 shadow-[0_1px_2px_rgba(20,46,39,0.04)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                    className={`cv-card rounded-2xl border p-3.5 sm:px-4 shadow-[0_1px_2px_rgba(17,40,34,0.04)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                       inCart > 0
                         ? 'bg-[#ECFDF3] border-[#15803D]'
-                        : 'bg-[#FAF8F4] border-[#CBD7D0]'
+                        : 'bg-[#FCFBF8] border-[#CBD7D0]'
                     } ${unavailable ? 'opacity-70' : ''}`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-bold text-sm text-[#1C1917] leading-snug">
+                        <p className="font-bold text-sm text-[#1A1816] leading-snug">
                           {m.name}
                         </p>
                         {inCart > 0 && (
@@ -808,12 +808,12 @@ export const KasirScreen: React.FC = () => {
                         disabled={unavailable}
                         onClick={() => addToCart(m)}
                         aria-label={`Tambah ${m.name} ke keranjang`}
-                        className={`min-h-[44px] min-w-[104px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0 ${
+                        className={`btn-press min-h-[44px] min-w-[104px] px-3.5 rounded-xl border text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 ${
                           unavailable
                             ? 'bg-[#EEF3EF] border-[#CBD7D0] text-[#57534E]'
                             : inCart > 0
                             ? 'bg-[#15803D] hover:bg-[#166534] border-[#15803D] text-white'
-                            : 'bg-white hover:bg-[#EEF3EF] border-[#758E80] text-[#1C1917]'
+                            : 'bg-white hover:bg-[#EEF3EF] border-[#6E8779] text-[#1A1816]'
                         }`}
                       >
                         <Plus className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -833,14 +833,14 @@ export const KasirScreen: React.FC = () => {
               itemLabel="obat"
               onLoadMore={kasirPager.loadMore}
               sentinelRef={kasirPager.sentinelRef}
-              className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0]"
+              className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0]"
             />
           </div>
         </section>
 
         <aside
           aria-label="Ringkasan Transaksi Aktif"
-          className="hidden lg:flex lg:flex-col lg:col-span-5 sticky lg:top-20 xl:top-3 lg:max-h-[calc(100dvh-6.25rem)] xl:max-h-[calc(100dvh-1.5rem)] rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] shadow-[0_1px_3px_rgba(20,46,39,0.06)] overflow-hidden"
+          className="hidden lg:flex lg:flex-col lg:col-span-5 sticky lg:top-20 xl:top-3 lg:max-h-[calc(100dvh-6.25rem)] xl:max-h-[calc(100dvh-1.5rem)] rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] shadow-[0_1px_3px_rgba(17,40,34,0.06)] overflow-hidden"
         >
           <CartPanelContent
             cart={cart}
@@ -873,10 +873,10 @@ export const KasirScreen: React.FC = () => {
             type="button"
             onClick={() => setCartModalOpen(true)}
             aria-label={`Buka keranjang, ${cartItemCount} item, total ${formatIDR(cartTotal)}`}
-            className="pointer-events-auto pill-pop group w-full max-w-[460px] rounded-[18px] p-1.5 pl-3 bg-[#142E27] hover:bg-[#1A3B32] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08),0_14px_30px_-6px_rgba(20,46,39,0.45)] flex items-center justify-between gap-3 transition-[transform,background-color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F6F4EF]"
+            className="btn-press toast-motion pointer-events-auto group w-full max-w-[460px] rounded-[18px] p-1.5 pl-3 bg-[#112822] hover:bg-[#1F443A] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08),0_14px_30px_-6px_rgba(17,40,34,0.45)] flex items-center justify-between gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F5F3EE]"
           >
             <span className="flex items-center gap-3 min-w-0 text-left py-0.5">
-              <span className="w-8 h-8 rounded-[11px] bg-[#86EFAC] text-[#142E27] text-xs font-extrabold tabular-nums flex items-center justify-center shrink-0">
+              <span className="w-8 h-8 rounded-[11px] bg-[#86EFAC] text-[#112822] text-xs font-extrabold tabular-nums flex items-center justify-center shrink-0">
                 {cartItemCount}
               </span>
               <span className="min-w-0">
@@ -888,145 +888,133 @@ export const KasirScreen: React.FC = () => {
                 </span>
               </span>
             </span>
-            <span className="min-h-[44px] px-4 py-2 rounded-[12px] bg-[#15803D] group-hover:bg-[#166534] text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0 transition-colors duration-150">
+            <span className="min-h-[44px] px-4 py-2 rounded-[12px] bg-[#15803D] group-hover:bg-[#166534] text-white text-xs font-extrabold flex items-center gap-1.5 shrink-0">
               <span>Bayar</span>
             </span>
           </button>
         </div>
       )}
 
-      {cartModalOpen && cart.length > 0 && createPortal(
-        <div
-          id="kasir-cart"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="kasir-cart-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setCartModalOpen(false);
-          }}
-          className="no-print lg:hidden fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
-        >
-          <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden">
-            <CartPanelContent
-              cart={cart}
-              medById={medById}
-              cartItemCount={cartItemCount}
-              cartTotal={cartTotal}
-              paymentMethod={paymentMethod}
-              amountPaidStr={amountPaidStr}
-              paidNum={paidNum}
-              changeAmount={changeAmount}
-              checkingOut={checkingOut}
-              hasAllValidItems={hasAllValidItems}
-              paidInputId="kasir-paid-mobile"
-              isModal
-              onCloseModal={() => setCartModalOpen(false)}
-              onClearCart={() => setCart([])}
-              onHoldCart={handleHoldCart}
-              onUpdateQty={updateQty}
-              onRemoveItem={removeFromCart}
-              onToggleWholesale={toggleWholesale}
-              onChangePaymentMethod={setPaymentMethod}
-              onChangeAmountPaid={setAmountPaidStr}
-              onCheckout={() => void handleCheckout()}
-            />
+      <ModalShell
+        open={cartModalOpen && cart.length > 0}
+        onClose={() => setCartModalOpen(false)}
+        ariaLabelledBy="kasir-cart-title"
+        maxWidthClass="sm:max-w-lg"
+        zIndexClass="z-50 lg:hidden"
+        panelClassName="max-h-[92dvh] flex flex-col overflow-hidden"
+      >
+        <div id="kasir-cart" className="flex flex-col flex-1 min-h-0">
+          <CartPanelContent
+            cart={cart}
+            medById={medById}
+            cartItemCount={cartItemCount}
+            cartTotal={cartTotal}
+            paymentMethod={paymentMethod}
+            amountPaidStr={amountPaidStr}
+            paidNum={paidNum}
+            changeAmount={changeAmount}
+            checkingOut={checkingOut}
+            hasAllValidItems={hasAllValidItems}
+            paidInputId="kasir-paid-mobile"
+            isModal
+            onCloseModal={() => setCartModalOpen(false)}
+            onClearCart={() => setCart([])}
+            onHoldCart={handleHoldCart}
+            onUpdateQty={updateQty}
+            onRemoveItem={removeFromCart}
+            onToggleWholesale={toggleWholesale}
+            onChangePaymentMethod={setPaymentMethod}
+            onChangeAmountPaid={setAmountPaidStr}
+            onCheckout={() => void handleCheckout()}
+          />
+        </div>
+      </ModalShell>
+
+      <ModalShell
+        open={heldModalOpen}
+        onClose={() => setHeldModalOpen(false)}
+        ariaLabelledBy="kasir-held-title"
+        maxWidthClass="sm:max-w-lg"
+        panelClassName="max-h-[85dvh] flex flex-col overflow-hidden"
+      >
+        <div className="px-4 py-3.5 border-b border-[#CBD7D0] flex items-center justify-between gap-2">
+          <div>
+            <h3 id="kasir-held-title" className="font-extrabold text-base text-[#112822]">
+              Transaksi Tertunda ({heldList.length})
+            </h3>
+            <p className="text-xs text-[#57534E]">
+              Antrean tersimpan lokal sementara di perangkat ini
+            </p>
           </div>
-        </div>,
-        document.body
-      )}
+          <button
+            type="button"
+            onClick={() => setHeldModalOpen(false)}
+            aria-label="Tutup daftar transaksi tertunda"
+            className="btn-press min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#1A1816] hover:bg-[#EEF3EF]"
+          >
+            <X className="w-5 h-5" aria-hidden="true" />
+          </button>
+        </div>
 
-      {heldModalOpen && createPortal(
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="kasir-held-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setHeldModalOpen(false);
-          }}
-          className="no-print fixed inset-0 z-50 bg-black/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
-        >
-          <div className="w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] shadow-2xl max-h-[85dvh] flex flex-col overflow-hidden">
-            <div className="px-4 py-3.5 border-b border-[#CBD7D0] flex items-center justify-between gap-2">
-              <div>
-                <h3 id="kasir-held-title" className="font-bold text-base text-[#142E27]">
-                  Transaksi Tertunda ({heldList.length})
-                </h3>
-                <p className="text-xs text-[#57534E]">
-                  Antrean tersimpan lokal sementara di perangkat ini
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setHeldModalOpen(false)}
-                aria-label="Tutup daftar transaksi tertunda"
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#1C1917] hover:bg-[#EEF3EF]"
-              >
-                <X className="w-5 h-5" aria-hidden="true" />
-              </button>
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-2.5">
+          {heldList.length === 0 ? (
+            <div className="py-8 px-4 text-center rounded-2xl border border-dashed border-[#CBD7D0] bg-[#F4F6F3]/80 space-y-1.5">
+              <p className="text-sm font-semibold text-[#1A1816]">
+                Belum ada transaksi tertunda
+              </p>
+              <p className="text-xs text-[#57534E]">
+                Gunakan tombol <strong>Tunda</strong> di panel keranjang saat pelanggan perlu menunggu.
+              </p>
             </div>
+          ) : (
+            heldList.map((entry) => {
+              const totalEstimate = entry.items.reduce((acc, item) => {
+                const med = medById.get(item.medicineId);
+                if (!med) return acc;
+                const price =
+                  item.useWholesale && med.wholesalePrice > 0
+                    ? med.wholesalePrice
+                    : med.sellPrice;
+                return acc + price * item.qty;
+              }, 0);
+              const totalQty = entry.items.reduce((acc, item) => acc + item.qty, 0);
 
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-2.5">
-              {heldList.length === 0 ? (
-                <div className="py-8 px-4 text-center rounded-2xl border border-dashed border-[#CBD7D0] bg-[#F3F5F2]/70 space-y-1.5">
-                  <p className="text-sm font-semibold text-[#1C1917]">
-                    Belum ada transaksi tertunda
-                  </p>
-                  <p className="text-xs text-[#57534E]">
-                    Gunakan tombol <strong>Tunda</strong> di panel keranjang saat pelanggan perlu menunggu.
-                  </p>
-                </div>
-              ) : (
-                heldList.map((entry) => {
-                  const totalEstimate = entry.items.reduce((acc, item) => {
-                    const med = medById.get(item.medicineId);
-                    if (!med) return acc;
-                    const price =
-                      item.useWholesale && med.wholesalePrice > 0
-                        ? med.wholesalePrice
-                        : med.sellPrice;
-                    return acc + price * item.qty;
-                  }, 0);
-                  const totalQty = entry.items.reduce((acc, item) => acc + item.qty, 0);
-
-                  return (
-                    <div
-                      key={entry.id}
-                      className="p-3.5 rounded-xl bg-[#F3F5F2] border border-[#D4DFD9] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              return (
+                <div
+                  key={entry.id}
+                  className="p-3.5 rounded-xl bg-[#F4F6F3] border border-[#DCE5DF] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold text-sm text-[#1A1816] truncate">
+                      {entry.label}
+                    </p>
+                    <p className="text-xs text-[#57534E] tabular-nums mt-0.5">
+                      {entry.items.length} jenis • {totalQty} satuan • {formatIDR(totalEstimate)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteHeld(entry.id)}
+                      aria-label={`Hapus draft ${entry.label}`}
+                      className="btn-press min-w-[44px] min-h-[44px] px-3 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] text-[#991B1B] text-xs font-bold hover:bg-[#FEE2E2]"
                     >
-                      <div className="min-w-0">
-                        <p className="font-bold text-sm text-[#1C1917] truncate">
-                          {entry.label}
-                        </p>
-                        <p className="text-xs text-[#57534E] tabular-nums mt-0.5">
-                          {entry.items.length} jenis • {totalQty} satuan • {formatIDR(totalEstimate)}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteHeld(entry.id)}
-                          aria-label={`Hapus draft ${entry.label}`}
-                          className="min-w-[44px] min-h-[44px] px-3 rounded-xl border border-[#FCA5A5] bg-[#FEF2F2] text-[#991B1B] text-xs font-bold hover:bg-[#FEE2E2] transition-colors"
-                        >
-                          Hapus
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleResumeHeld(entry.id)}
-                          className="min-h-[44px] px-3.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold transition-colors"
-                        >
-                          Muat ke Kasir
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </div>,
-        document.body
-      )}
+                      Hapus
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleResumeHeld(entry.id)}
+                      className="btn-press min-h-[44px] px-3.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold"
+                    >
+                      Muat ke Kasir
+                    </button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </ModalShell>
 
       {lastReceipt && (
         <ReceiptModal

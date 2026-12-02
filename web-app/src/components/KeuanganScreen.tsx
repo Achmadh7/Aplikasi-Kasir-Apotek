@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
 import { useStore } from '../store';
-import { useFeedback, useEscapeLayer } from './Feedback';
+import { useFeedback } from './Feedback';
 import {
   formatIDR,
   formatThousandID,
@@ -11,14 +10,14 @@ import {
   parseISODate,
   formatDateTimeID,
 } from '../types';
-import { useJakartaDayKey, filterPillClass } from './ScreenShared';
+import { ModalShell, PageHeader, useJakartaDayKey, filterPillClass } from './ScreenShared';
 import { AnimatedNumber } from './AnimatedNumber';
 import { useProgressiveList, ListPaginationFooter } from './ProgressiveList';
 import { Plus, Trash2, ArrowDownLeft, ArrowUpRight, X } from 'lucide-react';
 
 export const KeuanganScreen: React.FC = () => {
   const { cashEntries, createCashEntry, deleteCashEntry } = useStore();
-  const { notify } = useFeedback();
+  const { notify, askConfirm } = useFeedback();
   const [period, setPeriod] = useState<'today' | 'month' | 'all'>('today');
   const [typeFilter, setTypeFilter] = useState<'all' | 'in' | 'out'>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -46,8 +45,6 @@ export const KeuanganScreen: React.FC = () => {
       else openBtnRef.current?.focus();
     });
   };
-
-  useEscapeLayer(showKasModal, closeKasModal);
 
   useEffect(() => {
     if (!showKasModal) return;
@@ -175,53 +172,21 @@ export const KeuanganScreen: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-4 sm:p-5 shadow-[0_1px_2px_rgba(20,46,39,0.04)] flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="hdr-slideup text-lg sm:text-xl font-bold tracking-tight text-[#142E27]">
-            Keuangan &amp; Arus Kas
-          </h1>
-          <p className="text-sm font-bold text-[#1C1917] mt-1">
-            Saldo Kas Keseluruhan:{' '}
-            <span
-              className={`tabular-nums ${
-                totals.allBalance >= 0 ? 'text-[#166534]' : 'text-[#991B1B]'
-              }`}
-            >
-              {totals.allBalance < 0 ? '- ' : ''}
-              <AnimatedNumber value={Math.abs(totals.allBalance)} format={formatIDR} />
-            </span>
-          </p>
-          <p className="text-xs text-[#57534E] mt-1">
-            {periodLabel}: Masuk{' '}
-            <strong className="text-[#166534] tabular-nums">
-              + <AnimatedNumber value={totals.totalIn} format={formatIDR} />
-            </strong>{' '}
-            · Keluar{' '}
-            <strong className="text-[#991B1B] tabular-nums">
-              - <AnimatedNumber value={totals.totalOut} format={formatIDR} />
-            </strong>{' '}
-            · Bersih{' '}
-            <strong
-              className={`tabular-nums ${
-                totals.netFlow >= 0 ? 'text-[#166534]' : 'text-[#991B1B]'
-              }`}
-            >
-              {totals.netFlow >= 0 ? '+ ' : '- '}
-              <AnimatedNumber value={Math.abs(totals.netFlow)} format={formatIDR} />
-            </strong>
-          </p>
-        </div>
-
-        <button
-          ref={openBtnRef}
-          type="button"
-          onClick={openKasModal}
-          className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 shrink-0 transition-colors"
-        >
-          <Plus className="w-4 h-4" aria-hidden="true" />
-          Catat Kas Manual
-        </button>
-      </div>
+      <PageHeader
+        title="Keuangan & Arus Kas"
+        subtitle="Pantau saldo kas harian/bulanan serta catatan pemasukan & pengeluaran apotek"
+        action={
+          <button
+            ref={openBtnRef}
+            type="button"
+            onClick={openKasModal}
+            className="btn-press min-h-[44px] px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 shrink-0"
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            Catat Kas Manual
+          </button>
+        }
+      />
 
       <div
         className="flex flex-wrap gap-2 min-w-0"
@@ -250,9 +215,44 @@ export const KeuanganScreen: React.FC = () => {
         })}
       </div>
 
-      <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] shadow-[0_1px_2px_rgba(20,46,39,0.04)] overflow-hidden">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-4 shadow-[0_1px_2px_rgba(17,40,34,0.04)] min-w-0">
+          <span className="text-xs font-semibold text-[#57534E]">Saldo Kas Keseluruhan</span>
+          <p
+            className={`text-xl font-extrabold mt-1 tabular-nums ${
+              totals.allBalance >= 0 ? 'text-[#166534]' : 'text-[#991B1B]'
+            }`}
+          >
+            {totals.allBalance < 0 ? '- ' : ''}
+            <AnimatedNumber value={Math.abs(totals.allBalance)} format={formatIDR} />
+          </p>
+          <span className="text-xs text-[#57534E]">
+            Bersih ({periodLabel}):{' '}
+            <strong className={totals.netFlow >= 0 ? 'text-[#166534]' : 'text-[#991B1B]'}>
+              {totals.netFlow >= 0 ? '+ ' : '- '}
+              {formatIDR(Math.abs(totals.netFlow))}
+            </strong>
+          </span>
+        </div>
+        <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-4 shadow-[0_1px_2px_rgba(17,40,34,0.04)] min-w-0">
+          <span className="text-xs font-semibold text-[#57534E]">Kas Masuk ({periodLabel})</span>
+          <p className="text-xl font-extrabold mt-1 text-[#166534] tabular-nums">
+            + <AnimatedNumber value={totals.totalIn} format={formatIDR} />
+          </p>
+          <span className="text-xs text-[#57534E]">{totals.inCount} catatan masuk</span>
+        </div>
+        <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-4 shadow-[0_1px_2px_rgba(17,40,34,0.04)] min-w-0">
+          <span className="text-xs font-semibold text-[#57534E]">Kas Keluar ({periodLabel})</span>
+          <p className="text-xl font-extrabold mt-1 text-[#991B1B] tabular-nums">
+            - <AnimatedNumber value={totals.totalOut} format={formatIDR} />
+          </p>
+          <span className="text-xs text-[#57534E]">{totals.outCount} catatan keluar</span>
+        </div>
+      </div>
+
+      <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] shadow-[0_1px_2px_rgba(17,40,34,0.04)] overflow-hidden">
         <div className="p-3.5 sm:p-4 border-b border-[#CBD7D0] flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-bold text-base text-[#142E27]">Riwayat Kas</h2>
+          <h2 className="font-extrabold text-base text-[#112822]">Riwayat Kas</h2>
           <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
             <label htmlFor="kas-search" className="sr-only">
               Cari riwayat kas
@@ -263,7 +263,7 @@ export const KeuanganScreen: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari keterangan / kategori..."
-              className="min-h-[44px] w-full sm:w-56 px-3.5 py-2 rounded-xl bg-white border border-[#758E80] text-sm sm:text-xs text-[#1C1917] placeholder:text-[#57534E]"
+              className="min-h-[44px] w-full sm:w-56 px-3.5 py-2 rounded-xl bg-white border border-[#6E8779] text-sm sm:text-xs text-[#1A1816] placeholder:text-[#57534E]"
             />
             <div
               className="flex flex-wrap gap-2 min-w-0"
@@ -297,13 +297,13 @@ export const KeuanganScreen: React.FC = () => {
         <div className="divide-y divide-[#DCE5DF]">
           {visibleEntries.length === 0 ? (
             <div className="py-10 px-4 text-center space-y-3">
-              <p className="text-sm font-bold text-[#1C1917]">Belum ada riwayat kas</p>
+              <p className="text-sm font-bold text-[#1A1816]">Belum ada riwayat kas</p>
               <p className="text-xs text-[#57534E] max-w-sm mx-auto">{emptyState.reason}</p>
               <div className="flex justify-center">
                 <button
                   type="button"
                   onClick={emptyState.onAction}
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold transition-colors"
+                  className="btn-press min-h-[44px] px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold"
                 >
                   {emptyState.actionLabel}
                 </button>
@@ -314,7 +314,7 @@ export const KeuanganScreen: React.FC = () => {
               {cashPager.visibleItems.map((e) => (
                 <div
                   key={e.id}
-                  className="cv-card p-3.5 sm:p-4 flex items-center justify-between gap-3 hover:bg-[#EEF3EF]/70 transition-colors"
+                  className="cv-card surface-row-hover p-3.5 sm:p-4 flex items-center justify-between gap-3 transition-colors"
                 >
                   <div className="flex items-start gap-3 min-w-0">
                     <span
@@ -333,7 +333,7 @@ export const KeuanganScreen: React.FC = () => {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span
-                          className={`px-2 py-0.5 rounded-lg text-[11px] font-bold ${
+                          className={`px-2 py-0.5 rounded-lg text-xs font-bold ${
                             e.type === 'in'
                               ? 'bg-[#DCFCE7] text-[#166534]'
                               : 'bg-[#FEE2E2] text-[#991B1B]'
@@ -345,7 +345,7 @@ export const KeuanganScreen: React.FC = () => {
                           {formatDateTimeID(e.createdAt)}
                         </span>
                       </div>
-                      <p className="font-bold text-sm text-[#1C1917] mt-1 truncate">
+                      <p className="font-bold text-sm text-[#1A1816] mt-1 truncate">
                         {e.description || e.category}
                       </p>
                     </div>
@@ -361,16 +361,22 @@ export const KeuanganScreen: React.FC = () => {
                     {e.source !== 'sale' && (
                       <button
                         type="button"
-                        onClick={() => {
-                          try {
-                            deleteCashEntry(e.id);
-                            notify('Catatan kas dihapus', 'info');
-                          } catch (err: any) {
-                            notify(err.message, 'error');
-                          }
-                        }}
-                        aria-label="Hapus catatan kas"
-                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#991B1B] hover:bg-[#FEE2E2] transition"
+                        onClick={() =>
+                          askConfirm(
+                            `Hapus catatan kas "${e.description || e.category}" senilai ${formatIDR(e.amount)}?`,
+                            () => {
+                              try {
+                                deleteCashEntry(e.id);
+                                notify('Catatan kas dihapus', 'info');
+                              } catch (err: any) {
+                                notify(err.message, 'error');
+                              }
+                            },
+                            { title: 'Hapus Catatan Kas', danger: true, confirmLabel: 'Hapus' }
+                          )
+                        }
+                        aria-label={`Hapus catatan kas ${e.description || e.category}`}
+                        className="btn-press min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#991B1B] hover:bg-[#FEE2E2]"
                       >
                         <Trash2 className="w-4 h-4" aria-hidden="true" />
                       </button>
@@ -386,167 +392,158 @@ export const KeuanganScreen: React.FC = () => {
                 itemLabel="catatan kas"
                 onLoadMore={cashPager.loadMore}
                 sentinelRef={cashPager.sentinelRef}
-                className="bg-[#FAF8F4]"
+                className="bg-[#FCFBF8]"
               />
             </>
           )}
         </div>
       </div>
 
-      {showKasModal &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="kas-modal-title"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) closeKasModal();
-            }}
-            className="no-print fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+      <ModalShell
+        open={showKasModal}
+        onClose={closeKasModal}
+        ariaLabelledBy="kas-modal-title"
+        maxWidthClass="max-w-md"
+        panelClassName="p-5 space-y-4 max-h-[90dvh] overflow-y-auto overscroll-contain"
+      >
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#CBD7D0]">
+          <h2 id="kas-modal-title" className="text-base font-extrabold text-[#112822]">
+            Catat Kas Manual
+          </h2>
+          <button
+            type="button"
+            onClick={closeKasModal}
+            aria-label="Tutup form catatan kas"
+            className="btn-press min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-[#EEF3EF] text-[#1A1816]"
           >
-            <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-5 space-y-4 shadow-xl">
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#CBD7D0]">
-                <h2 id="kas-modal-title" className="text-base font-bold text-[#142E27]">
-                  Catat Kas Manual
-                </h2>
-                <button
-                  type="button"
-                  onClick={closeKasModal}
-                  aria-label="Tutup form catatan kas"
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-[#EEF3EF] text-[#1C1917] transition-colors"
-                >
-                  <X className="w-4 h-4" aria-hidden="true" />
-                </button>
-              </div>
+            <X className="w-4 h-4" aria-hidden="true" />
+          </button>
+        </div>
 
-              <form onSubmit={handleAdd} className="space-y-3.5 text-sm">
-                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#E9EFEA] border border-[#CBD7D0]">
-                  <button
-                    type="button"
-                    aria-pressed={type === 'in'}
-                    onClick={() => {
-                      setType('in');
-                      setCategory('Tambah Modal');
-                      setCustomCategory('');
-                    }}
-                    className={`min-h-[44px] py-2 rounded-lg font-semibold text-xs transition-colors ${
-                      type === 'in'
-                        ? 'bg-[#15803D] text-white'
-                        : 'text-[#57534E] hover:text-[#1C1917]'
-                    }`}
-                  >
-                    + Uang Masuk
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={type === 'out'}
-                    onClick={() => {
-                      setType('out');
-                      setCategory('Operasional');
-                      setCustomCategory('');
-                    }}
-                    className={`min-h-[44px] py-2 rounded-lg font-semibold text-xs transition-colors ${
-                      type === 'out'
-                        ? 'bg-[#BA1A1A] text-white'
-                        : 'text-[#57534E] hover:text-[#1C1917]'
-                    }`}
-                  >
-                    - Uang Keluar
-                  </button>
-                </div>
+        <form onSubmit={handleAdd} className="space-y-3.5 text-sm">
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#EEF3EF] border border-[#CBD7D0]">
+            <button
+              type="button"
+              aria-pressed={type === 'in'}
+              onClick={() => {
+                setType('in');
+                setCategory('Tambah Modal');
+                setCustomCategory('');
+              }}
+              className={`btn-press min-h-[44px] py-2 rounded-lg font-semibold text-xs ${
+                type === 'in'
+                  ? 'bg-[#15803D] text-white'
+                  : 'text-[#57534E] hover:text-[#1A1816]'
+              }`}
+            >
+              + Uang Masuk
+            </button>
+            <button
+              type="button"
+              aria-pressed={type === 'out'}
+              onClick={() => {
+                setType('out');
+                setCategory('Operasional');
+                setCustomCategory('');
+              }}
+              className={`btn-press min-h-[44px] py-2 rounded-lg font-semibold text-xs ${
+                type === 'out'
+                  ? 'bg-[#BA1A1A] text-white'
+                  : 'text-[#57534E] hover:text-[#1A1816]'
+              }`}
+            >
+              - Uang Keluar
+            </button>
+          </div>
 
-                <div>
-                  <label htmlFor="kas-category" className="block text-xs font-bold text-[#1C1917] mb-1">
-                    Kategori
-                  </label>
-                  <select
-                    id="kas-category"
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-sm text-[#1C1917]"
-                  >
-                    {type === 'out'
-                      ? ['Operasional', 'Beli Stok', 'Listrik & Air', 'Gaji', 'Lainnya'].map(
-                          (c) => (
-                            <option key={c} value={c}>
-                              {c}
-                            </option>
-                          )
-                        )
-                      : ['Tambah Modal', 'Pendapatan Lain', 'Lainnya'].map((c) => (
-                          <option key={c} value={c}>
-                            {c}
-                          </option>
-                        ))}
-                  </select>
-                </div>
+          <div>
+            <label htmlFor="kas-category" className="block text-xs font-bold text-[#1A1816] mb-1">
+              Kategori
+            </label>
+            <select
+              id="kas-category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#6E8779] text-sm text-[#1A1816]"
+            >
+              {type === 'out'
+                ? ['Operasional', 'Beli Stok', 'Listrik & Air', 'Gaji', 'Lainnya'].map(
+                    (c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    )
+                  )
+                : ['Tambah Modal', 'Pendapatan Lain', 'Lainnya'].map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+            </select>
+          </div>
 
-                {category === 'Lainnya' && (
-                  <div>
-                    <label
-                      htmlFor="kas-custom-cat"
-                      className="block text-xs font-bold text-[#1C1917] mb-1"
-                    >
-                      Kategori Lainnya *
-                    </label>
-                    <input
-                      id="kas-custom-cat"
-                      required
-                      value={customCategory}
-                      onChange={(e) => setCustomCategory(e.target.value)}
-                      placeholder="Tulis nama kategori..."
-                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-sm text-[#1C1917] placeholder:text-[#57534E]"
-                    />
-                  </div>
-                )}
-
-                <div>
-                  <label htmlFor="kas-amount" className="block text-xs font-bold text-[#1C1917] mb-1">
-                    Nominal *
-                  </label>
-                  <div className="flex items-center rounded-xl bg-white border border-[#758E80] focus-within:ring-2 focus-within:ring-[#15803D] overflow-hidden">
-                    <span className="px-3 text-xs font-bold text-[#57534E] bg-[#EEF3EF] self-stretch flex items-center border-r border-[#758E80]">
-                      Rp
-                    </span>
-                    <input
-                      ref={amountInputRef}
-                      id="kas-amount"
-                      required
-                      type="text"
-                      inputMode="numeric"
-                      value={amount}
-                      onChange={(e) => setAmount(formatThousandID(e.target.value))}
-                      placeholder="Contoh: 50.000"
-                      className="w-full min-h-[44px] px-3 py-2 bg-transparent text-sm text-[#1C1917] placeholder:text-[#57534E] focus:ring-0 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="kas-desc" className="block text-xs font-bold text-[#1C1917] mb-1">
-                    Keterangan
-                  </label>
-                  <input
-                    id="kas-desc"
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Contoh: Token listrik apotek"
-                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-sm text-[#1C1917] placeholder:text-[#57534E]"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  className="w-full min-h-[46px] py-3 rounded-xl bg-[#142E27] hover:bg-[#1C3D34] text-white font-bold transition"
-                >
-                  Simpan Catatan Kas
-                </button>
-              </form>
+          {category === 'Lainnya' && (
+            <div>
+              <label
+                htmlFor="kas-custom-cat"
+                className="block text-xs font-bold text-[#1A1816] mb-1"
+              >
+                Kategori Lainnya *
+              </label>
+              <input
+                id="kas-custom-cat"
+                required
+                value={customCategory}
+                onChange={(e) => setCustomCategory(e.target.value)}
+                placeholder="Tulis nama kategori..."
+                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#6E8779] text-sm text-[#1A1816] placeholder:text-[#57534E]"
+              />
             </div>
-          </div>,
-          document.body
-        )}
+          )}
+
+          <div>
+            <label htmlFor="kas-amount" className="block text-xs font-bold text-[#1A1816] mb-1">
+              Nominal *
+            </label>
+            <div className="flex items-center rounded-xl bg-white border border-[#6E8779] focus-within:ring-2 focus-within:ring-[#15803D] overflow-hidden">
+              <span className="px-3 text-xs font-bold text-[#57534E] bg-[#EEF3EF] self-stretch flex items-center border-r border-[#6E8779]">
+                Rp
+              </span>
+              <input
+                ref={amountInputRef}
+                id="kas-amount"
+                required
+                type="text"
+                inputMode="numeric"
+                value={amount}
+                onChange={(e) => setAmount(formatThousandID(e.target.value))}
+                placeholder="Contoh: 50.000"
+                className="w-full min-h-[44px] px-3 py-2 bg-transparent text-sm text-[#1A1816] placeholder:text-[#57534E] focus:ring-0 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="kas-desc" className="block text-xs font-bold text-[#1A1816] mb-1">
+              Keterangan
+            </label>
+            <input
+              id="kas-desc"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Contoh: Token listrik apotek"
+              className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#6E8779] text-sm text-[#1A1816] placeholder:text-[#57534E]"
+            />
+          </div>
+
+          <button
+            type="submit"
+            className="btn-press w-full min-h-[46px] py-3 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white font-bold"
+          >
+            Simpan Catatan Kas
+          </button>
+        </form>
+      </ModalShell>
     </div>
   );
 };

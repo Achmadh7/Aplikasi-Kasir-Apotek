@@ -115,14 +115,14 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
     onAction?: () => void
   ) => (
     <div className="py-10 px-4 text-center space-y-2.5">
-      <p className="text-sm font-bold text-[#1C1917]">{title}</p>
+      <p className="text-sm font-bold text-[#1A1816]">{title}</p>
       <p className="text-xs text-[#57534E] max-w-md mx-auto">{reason}</p>
       {actionLabel && onAction && (
         <div className="pt-1 flex justify-center">
           <button
             type="button"
             onClick={onAction}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FAF8F4] hover:bg-[#DCEBE2] border border-[#B7D6C3] text-xs font-bold text-[#166534] transition"
+            className="btn-press min-h-[44px] px-4 py-2 rounded-xl bg-[#FCFBF8] hover:bg-[#EEF3EF] border border-[#6E8779] text-xs font-bold text-[#166534]"
           >
             {actionLabel}
           </button>
@@ -154,17 +154,17 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
               aria-selected={isActive}
               aria-controls="pengingat-panel"
               onClick={() => setActiveCategoryTab(t.id)}
-              className={`min-h-[56px] rounded-2xl border p-3.5 flex items-center justify-between gap-2 text-left transition-colors ${
+              className={`btn-press min-h-[56px] rounded-2xl border p-3.5 flex items-center justify-between gap-2 text-left ${
                 isActive
-                  ? 'bg-[#142E27] text-white border-[#142E27]'
-                  : 'bg-[#FAF8F4] text-[#1C1917] border-[#CBD7D0] hover:bg-[#EEF3EF]'
+                  ? 'bg-[#112822] text-white border-[#112822]'
+                  : 'bg-[#FCFBF8] text-[#1A1816] border-[#CBD7D0] hover:bg-[#EEF3EF]'
               }`}
             >
               <div className="min-w-0">
                 <p className="text-xs font-bold truncate">{t.title}</p>
                 <p
                   className={`text-xs mt-0.5 ${
-                    isActive ? 'text-[#B7D6C3]' : 'text-[#57534E]'
+                    isActive ? 'text-[#98B9AD]' : 'text-[#57534E]'
                   }`}
                 >
                   {isActive ? 'Sedang ditampilkan' : 'Klik untuk lihat'}
@@ -184,13 +184,24 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
         id="pengingat-panel"
         role="tabpanel"
         aria-labelledby={`pengingat-tab-${activeCategoryTab}`}
-        className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] shadow-[0_1px_2px_rgba(20,46,39,0.04)] overflow-hidden"
+        className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] shadow-[0_1px_2px_rgba(17,40,34,0.04)] overflow-hidden"
       >
         <div className="p-3.5 sm:p-4 border-b border-[#CBD7D0] flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-bold text-base text-[#142E27]">{activeMeta.heading}</h2>
+          <h2 className="font-extrabold text-base text-[#112822]">{activeMeta.heading}</h2>
 
           {activeCategoryTab === 'low' && (
             <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+              <label htmlFor="pengingat-low-search" className="sr-only">
+                Cari nama atau kategori obat
+              </label>
+              <input
+                id="pengingat-low-search"
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Cari nama / kategori obat..."
+                className="min-h-[44px] w-full sm:w-56 px-3.5 py-2 rounded-xl bg-white border border-[#6E8779] text-sm sm:text-xs text-[#1A1816] placeholder:text-[#57534E]"
+              />
               <div
                 className="flex flex-wrap gap-2 min-w-0"
                 role="group"
@@ -217,17 +228,6 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                   );
                 })}
               </div>
-              <label htmlFor="pengingat-low-search" className="sr-only">
-                Cari nama atau kategori obat
-              </label>
-              <input
-                id="pengingat-low-search"
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari nama / kategori obat..."
-                className="min-h-[44px] w-full sm:w-56 px-3.5 py-2 rounded-xl bg-white border border-[#758E80] text-sm sm:text-xs text-[#1C1917] placeholder:text-[#57534E]"
-              />
             </div>
           )}
         </div>
@@ -256,10 +256,10 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                 {lowPager.visibleItems.map((m) => (
                   <div
                     key={m.id}
-                    className="cv-card p-3.5 sm:px-4 flex items-center justify-between gap-3 hover:bg-[#EEF3EF]/70 transition-colors"
+                    className="cv-card surface-row-hover p-3.5 sm:px-4 flex items-center justify-between gap-3 transition-colors"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="font-bold text-sm text-[#1C1917] leading-snug break-words">
+                      <p className="font-bold text-sm text-[#1A1816] leading-snug break-words">
                         {m.name}
                       </p>
                       <p className="text-xs text-[#57534E] mt-0.5">{m.category}</p>
@@ -275,7 +275,7 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                   itemLabel="obat"
                   onLoadMore={lowPager.loadMore}
                   sentinelRef={lowPager.sentinelRef}
-                  className="bg-[#FAF8F4]"
+                  className="bg-[#FCFBF8]"
                 />
               </>
             )}
@@ -298,10 +298,10 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                   return (
                     <div
                       key={m.id}
-                      className="cv-card p-3.5 sm:px-4 flex items-center justify-between gap-3 hover:bg-[#EEF3EF]/70 transition-colors"
+                      className="cv-card surface-row-hover p-3.5 sm:px-4 flex items-center justify-between gap-3 transition-colors"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="font-bold text-sm text-[#1C1917] leading-snug break-words">
+                        <p className="font-bold text-sm text-[#1A1816] leading-snug break-words">
                           {m.name}
                         </p>
                         <p className="text-xs text-[#57534E] mt-0.5">
@@ -328,7 +328,7 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                   itemLabel="obat"
                   onLoadMore={expPager.loadMore}
                   sentinelRef={expPager.sentinelRef}
-                  className="bg-[#FAF8F4]"
+                  className="bg-[#FCFBF8]"
                 />
               </>
             )}
@@ -351,10 +351,10 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                   return (
                     <div
                       key={p.id}
-                      className="cv-card p-3.5 sm:px-4 flex flex-wrap items-center justify-between gap-3 hover:bg-[#EEF3EF]/70 transition-colors"
+                      className="cv-card surface-row-hover p-3.5 sm:px-4 flex flex-wrap items-center justify-between gap-3 transition-colors"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="font-bold text-sm text-[#1C1917] leading-snug break-words">
+                        <p className="font-bold text-sm text-[#1A1816] leading-snug break-words">
                           {p.pbfName}
                         </p>
                         <p className="text-xs text-[#57534E] mt-0.5">
@@ -362,7 +362,7 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                           {left !== null && (
                             <strong
                               className={`ml-1.5 ${
-                                left < 0 ? 'text-[#991B1B]' : 'text-[#1C1917]'
+                                left < 0 ? 'text-[#991B1B]' : 'text-[#1A1816]'
                               }`}
                             >
                               · {left < 0 ? `Lewat ${Math.abs(left)} hari` : `${left} hari lagi`}
@@ -384,7 +384,7 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                               notify(err.message, 'error');
                             }
                           }}
-                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold transition-colors"
+                          className="btn-press min-h-[44px] px-3.5 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold"
                         >
                           Lunasi
                         </button>
@@ -400,7 +400,7 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                   itemLabel="faktur"
                   onLoadMore={pbfPager.loadMore}
                   sentinelRef={pbfPager.sentinelRef}
-                  className="bg-[#FAF8F4]"
+                  className="bg-[#FCFBF8]"
                 />
               </>
             )}
