@@ -14,10 +14,10 @@ import { Printer } from 'lucide-react';
 
 export const ACTIVE_PILL_CLS = 'bg-[#15803D] text-white border-[#15803D]';
 export const INACTIVE_PILL_CLS =
-  'bg-[#DCEBE2] text-[#1C1917] border-[#B7D6C3] hover:border-[#15803D] hover:bg-[#D0E3D8]';
+  'bg-white text-[#1C1917] border-[#758E80] hover:border-[#15803D] hover:bg-[#EEF3EF]';
 
 export function filterPillClass(isActive: boolean): string {
-  return `min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-semibold transition whitespace-nowrap ${
+  return `min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap ${
     isActive ? ACTIVE_PILL_CLS : INACTIVE_PILL_CLS
   }`;
 }
@@ -53,9 +53,9 @@ export const PageHeader: React.FC<{
   subtitle?: string;
   action?: React.ReactNode;
 }> = ({ title, subtitle, action }) => (
-  <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] shadow-xs p-4 mb-5 flex flex-wrap items-center justify-between gap-3">
+  <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] shadow-[0_1px_2px_rgba(20,46,39,0.04)] p-4 mb-5 flex flex-wrap items-center justify-between gap-3">
     <div className="min-w-0">
-      <h1 className="hdr-slideup text-xl font-extrabold tracking-tight text-[#1C1917]">{title}</h1>
+      <h1 className="hdr-slideup text-lg sm:text-xl font-bold tracking-tight text-[#142E27]">{title}</h1>
       {subtitle && (
         <p className="text-xs text-[#57534E] mt-0.5">{subtitle}</p>
       )}
@@ -66,18 +66,19 @@ export const PageHeader: React.FC<{
 
 export const StockPill: React.FC<{ stock: number }> = ({ stock }) => {
   const label = stockLabel(stock);
-  const style =
+  const tone =
     label === 'Aman'
-      ? 'bg-[#15803D] text-white'
+      ? { wrap: 'bg-[#ECFDF3] border-[#B7D6C3] text-[#166534]', dot: 'bg-[#15803D]' }
       : label === 'Sedang'
-      ? 'bg-[#0369A1] text-white'
+      ? { wrap: 'bg-[#EFF6FF] border-[#BAE6FD] text-[#075985]', dot: 'bg-[#0369A1]' }
       : label === 'Rendah'
-      ? 'bg-[#E3B341] text-[#1C1917]'
-      : 'bg-[#BA1A1A] text-white';
+      ? { wrap: 'bg-[#FEF3C7] border-[#FCD34D] text-[#92400E]', dot: 'bg-[#B45309]' }
+      : { wrap: 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]', dot: 'bg-[#BA1A1A]' };
   return (
     <span
-      className={`inline-flex items-center justify-center shrink-0 whitespace-nowrap min-w-[116px] px-2.5 py-1 rounded-full text-xs font-bold leading-none tabular-nums ${style}`}
+      className={`inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg border text-xs font-semibold leading-none tabular-nums ${tone.wrap}`}
     >
+      <span className={`w-2 h-2 rounded-full shrink-0 ${tone.dot}`} aria-hidden="true" />
       Stok {stock} • {label}
     </span>
   );
@@ -170,7 +171,7 @@ export const ReceiptModal: React.FC<{
                   </p>
                 </div>
               </div>
-              <span className="px-2 py-0.5 rounded-lg bg-white/85 text-[10px] font-bold text-[#166534] shrink-0">
+              <span className="px-2 py-0.5 rounded-lg bg-white/85 text-xs font-bold text-[#166534] shrink-0">
                 {sale.paymentMethod}
               </span>
             </div>

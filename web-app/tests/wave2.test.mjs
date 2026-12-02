@@ -3,6 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { parseAndValidateBackupJson } from '../src/backup.ts';
+import {
+  HELD_CART_STORAGE_KEY,
+  buildHeldLabel,
+  createHeldTransaction,
+  loadHeldTransactions,
+  sanitizeHeldCart,
+  saveHeldTransactions,
+} from '../src/kasirDrafts.ts';
 import { parseMedicineSpreadsheet, sanitizeExcelCellValue } from '../src/excel.ts';
 import {
   DELTA_OVERLAP_MS,
@@ -22,10 +30,13 @@ import {
   assertInt32Range,
   cleanNumericDigits,
   compareNameID,
+  extractGreetingName,
   filterAndRankMedicines,
   formatAuthError,
+  formatFullDateWIB,
   formatLocaleDateTimeWIB,
   formatThousandID,
+  getWibGreeting,
   isWithinInt32Range,
   mergeClosedIntoPastMonths,
   nextProgressiveLimit,
@@ -738,4 +749,108 @@ test('cleanNumericDigits, formatThousandID, and parseThousandID handle empty, ze
   assert.equal(parseThousandID('abc'), 0);
   assert.equal(parseThousandID('0'), 0);
   assert.equal(parseThousandID('1.250.000'), 1250000);
+});
+
+test('getWibGreeting and extractGreetingName follow WIB hours and Google/Gmail naming fallbacks', () => {
+  assert.equal(getWibGreeting(new Date('2026-12-01T20:59:00.000Z')), 'Selamat malam');
+  assert.equal(getWibGreeting(new Date('2026-12-01T21:00:00.000Z')), 'Selamat pagi');
+  assert.equal(getWibGreeting(new Date('2026-12-02T03:59:00.000Z')), 'Selamat pagi');
+  assert.equal(getWibGreeting(new Date('2026-12-02T04:00:00.000Z')), 'Selamat siang');
+  assert.equal(getWibGreeting(new Date('2026-12-02T08:00:00.000Z')), 'Selamat sore');
+  assert.equal(getWibGreeting(new Date('2026-12-02T11:00:00.000Z')), 'Selamat malam');
+  assert.match(formatFullDateWIB(new Date('2026-12-02T01:30:00.000Z')), /2 Desember 2026/);
+
+  assert.equal(extractGreetingName('Achmad Hidayat', 'achmadhida66@gmail.com'), 'Achmad');
+  assert.equal(extractGreetingName('ACHMAD HIDAYAT', 'achmadhida66@gmail.com'), 'Achmad');
+  assert.equal(extractGreetingName('Apt. Hany Rahayu', 'hany@gmail.com'), 'Hany');
+  assert.equal(extractGreetingName('M. Achmad', 'achmad@gmail.com'), 'Achmad');
+  assert.equal(extractGreetingName('achmad@gmail.com', 'achmad.hida66@gmail.com'), 'Achmad');
+  assert.equal(extractGreetingName(null, 'hany.rahayu19+pos@gmail.com'), 'Hany');
+  assert.equal(extractGreetingName('', 'kasir2@gmail.com'), 'Kasir');
+  assert.equal(extractGreetingName('', '12345@gmail.com'), '');
+  assert.equal(extractGreetingName(null, null), '');
+});
+
+test('kasirDrafts sanitizes held carts against live stock, formats labels, and survives invalid storage', () => {
+  const sampleMeds = new Map([
+    [
+      1,
+      {
+        id: 1,
+        remoteId: 'obat-1',
+        updatedAt: 1000,
+        terhapus: false,
+        name: 'Paracetamol 500mg',
+        category: 'Obat Bebas',
+        unit: 'Strip',
+        buyPrice: 3000,
+        sellPrice: 7500,
+        wholesalePrice: 7000,
+        stock: 5,
+        expiryDate: null,
+        barcode: null,
+        createdAt: '2026-12-01T00:00:00.000Z',
+      },
+    ],
+    [
+      2,
+      {
+        id: 2,
+        remoteId: 'obat-2',
+        updatedAt: 1000,
+        terhapus: false,
+        name: 'Betadine 15ml',
+        category: 'Obat Bebas',
+        unit: 'Botol',
+        buyPrice: 12000,
+        sellPrice: 17500,
+        wholesalePrice: 0,
+        stock: 0,
+        expiryDate: null,
+        barcode: null,
+        createdAt: '2026-12-01T00:00:00.000Z',
+      },
+    ],
+  ]);
+
+  const sanitized = sanitizeHeldCart(
+    [
+      { medicineId: 1, qty: 4, useWholesale: false },
+      { medicineId: 1, qty: 3, useWholesale: true },
+      { medicineId: 2, qty: 1, useWholesale: false },
+      { medicineId: 99, qty: 2, useWholesale: true },
+    ],
+    sampleMeds
+  );
+
+  assert.equal(sanitized.droppedCount, 2);
+  assert.equal(sanitized.clampedCount, 1);
+  assert.deepEqual(sanitized.validItems, [
+    { medicineId: 1, qty: 5, useWholesale: true },
+  ]);
+
+  const ts = Date.parse('2026-12-02T03:15:00.000Z'); // 10:15 WIB
+  const labelOne = buildHeldLabel([{ medicineId: 1, qty: 2, useWholesale: false }], sampleMeds, ts);
+  assert.match(labelOne, /10[.:]15 WIB - Paracetamol 500mg/);
+
+  const mem = new Map();
+  const fakeStorage = {
+    getItem: (k) => mem.get(k) ?? null,
+    setItem: (k, v) => {
+      mem.set(k, v);
+    },
+  };
+  const draft = createHeldTransaction(
+    [{ medicineId: 1, qty: 2, useWholesale: false }],
+    'Tunai',
+    '50000',
+    sampleMeds,
+    ts
+  );
+  saveHeldTransactions([draft], fakeStorage);
+  assert.equal(loadHeldTransactions(fakeStorage).length, 1);
+  assert.equal(loadHeldTransactions(fakeStorage)[0].id, draft.id);
+
+  mem.set(HELD_CART_STORAGE_KEY, '{not-valid-json');
+  assert.deepEqual(loadHeldTransactions(fakeStorage), []);
 });

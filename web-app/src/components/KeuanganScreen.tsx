@@ -175,16 +175,16 @@ export const KeuanganScreen: React.FC = () => {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-4 sm:p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
+      <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-4 sm:p-5 shadow-[0_1px_2px_rgba(20,46,39,0.04)] flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="hdr-slideup text-xl font-extrabold tracking-tight text-[#1C1917]">
+          <h1 className="hdr-slideup text-lg sm:text-xl font-bold tracking-tight text-[#142E27]">
             Keuangan &amp; Arus Kas
           </h1>
           <p className="text-sm font-bold text-[#1C1917] mt-1">
             Saldo Kas Keseluruhan:{' '}
             <span
               className={`tabular-nums ${
-                totals.allBalance >= 0 ? 'text-[#166534]' : 'text-[#BA1A1A]'
+                totals.allBalance >= 0 ? 'text-[#166534]' : 'text-[#991B1B]'
               }`}
             >
               {totals.allBalance < 0 ? '- ' : ''}
@@ -197,13 +197,13 @@ export const KeuanganScreen: React.FC = () => {
               + <AnimatedNumber value={totals.totalIn} format={formatIDR} />
             </strong>{' '}
             · Keluar{' '}
-            <strong className="text-[#BA1A1A] tabular-nums">
+            <strong className="text-[#991B1B] tabular-nums">
               - <AnimatedNumber value={totals.totalOut} format={formatIDR} />
             </strong>{' '}
             · Bersih{' '}
             <strong
               className={`tabular-nums ${
-                totals.netFlow >= 0 ? 'text-[#166534]' : 'text-[#BA1A1A]'
+                totals.netFlow >= 0 ? 'text-[#166534]' : 'text-[#991B1B]'
               }`}
             >
               {totals.netFlow >= 0 ? '+ ' : '- '}
@@ -216,7 +216,7 @@ export const KeuanganScreen: React.FC = () => {
           ref={openBtnRef}
           type="button"
           onClick={openKasModal}
-          className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 shrink-0 transition"
+          className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 shrink-0 transition-colors"
         >
           <Plus className="w-4 h-4" aria-hidden="true" />
           Catat Kas Manual
@@ -250,9 +250,9 @@ export const KeuanganScreen: React.FC = () => {
         })}
       </div>
 
-      <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] shadow-xs overflow-hidden">
-        <div className="p-3.5 sm:p-4 border-b border-[#B7D6C3] flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-extrabold text-base text-[#1C1917]">Riwayat Kas</h2>
+      <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] shadow-[0_1px_2px_rgba(20,46,39,0.04)] overflow-hidden">
+        <div className="p-3.5 sm:p-4 border-b border-[#CBD7D0] flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-bold text-base text-[#142E27]">Riwayat Kas</h2>
           <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
             <label htmlFor="kas-search" className="sr-only">
               Cari riwayat kas
@@ -263,7 +263,7 @@ export const KeuanganScreen: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari keterangan / kategori..."
-              className="min-h-[44px] w-full sm:w-56 px-3.5 py-2 rounded-xl bg-[#FAF8F4] border border-[#B7D6C3] text-sm sm:text-xs text-[#1C1917] placeholder:text-[#57534E]"
+              className="min-h-[44px] w-full sm:w-56 px-3.5 py-2 rounded-xl bg-white border border-[#758E80] text-sm sm:text-xs text-[#1C1917] placeholder:text-[#57534E]"
             />
             <div
               className="flex flex-wrap gap-2 min-w-0"
@@ -294,7 +294,7 @@ export const KeuanganScreen: React.FC = () => {
           </div>
         </div>
 
-        <div className="divide-y divide-[#B7D6C3]">
+        <div className="divide-y divide-[#DCE5DF]">
           {visibleEntries.length === 0 ? (
             <div className="py-10 px-4 text-center space-y-3">
               <p className="text-sm font-bold text-[#1C1917]">Belum ada riwayat kas</p>
@@ -303,7 +303,7 @@ export const KeuanganScreen: React.FC = () => {
                 <button
                   type="button"
                   onClick={emptyState.onAction}
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold transition"
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold transition-colors"
                 >
                   {emptyState.actionLabel}
                 </button>
@@ -314,7 +314,7 @@ export const KeuanganScreen: React.FC = () => {
               {cashPager.visibleItems.map((e) => (
                 <div
                   key={e.id}
-                  className="cv-card p-3.5 sm:p-4 flex items-center justify-between gap-3 hover:bg-[#DCEBE2]/70 transition"
+                  className="cv-card p-3.5 sm:p-4 flex items-center justify-between gap-3 hover:bg-[#EEF3EF]/70 transition-colors"
                 >
                   <div className="flex items-start gap-3 min-w-0">
                     <span
@@ -386,7 +386,7 @@ export const KeuanganScreen: React.FC = () => {
                 itemLabel="catatan kas"
                 onLoadMore={cashPager.loadMore}
                 sentinelRef={cashPager.sentinelRef}
-                className="bg-[#DCEBE2]/45"
+                className="bg-[#FAF8F4]"
               />
             </>
           )}
@@ -405,23 +405,23 @@ export const KeuanganScreen: React.FC = () => {
             }}
             className="no-print fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
           >
-            <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl bg-[#FAF8F4] border border-[#B7D6C3] p-5 space-y-4 shadow-xl">
-              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#B7D6C3]">
-                <h2 id="kas-modal-title" className="text-base font-extrabold text-[#1C1917]">
+            <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-5 space-y-4 shadow-xl">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#CBD7D0]">
+                <h2 id="kas-modal-title" className="text-base font-bold text-[#142E27]">
                   Catat Kas Manual
                 </h2>
                 <button
                   type="button"
                   onClick={closeKasModal}
                   aria-label="Tutup form catatan kas"
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-[#E8F2EC] text-[#1C1917] transition"
+                  className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-[#EEF3EF] text-[#1C1917] transition-colors"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
 
               <form onSubmit={handleAdd} className="space-y-3.5 text-sm">
-                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#DCEBE2] border border-[#B7D6C3]">
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#E9EFEA] border border-[#CBD7D0]">
                   <button
                     type="button"
                     aria-pressed={type === 'in'}
@@ -430,9 +430,9 @@ export const KeuanganScreen: React.FC = () => {
                       setCategory('Tambah Modal');
                       setCustomCategory('');
                     }}
-                    className={`min-h-[44px] py-2 rounded-lg font-bold text-xs transition ${
+                    className={`min-h-[44px] py-2 rounded-lg font-semibold text-xs transition-colors ${
                       type === 'in'
-                        ? 'bg-[#15803D] text-white shadow-xs'
+                        ? 'bg-[#15803D] text-white'
                         : 'text-[#57534E] hover:text-[#1C1917]'
                     }`}
                   >
@@ -446,9 +446,9 @@ export const KeuanganScreen: React.FC = () => {
                       setCategory('Operasional');
                       setCustomCategory('');
                     }}
-                    className={`min-h-[44px] py-2 rounded-lg font-bold text-xs transition ${
+                    className={`min-h-[44px] py-2 rounded-lg font-semibold text-xs transition-colors ${
                       type === 'out'
-                        ? 'bg-[#BA1A1A] text-white shadow-xs'
+                        ? 'bg-[#BA1A1A] text-white'
                         : 'text-[#57534E] hover:text-[#1C1917]'
                     }`}
                   >
@@ -464,7 +464,7 @@ export const KeuanganScreen: React.FC = () => {
                     id="kas-category"
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#B7D6C3] text-sm text-[#1C1917]"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-sm text-[#1C1917]"
                   >
                     {type === 'out'
                       ? ['Operasional', 'Beli Stok', 'Listrik & Air', 'Gaji', 'Lainnya'].map(
@@ -496,7 +496,7 @@ export const KeuanganScreen: React.FC = () => {
                       value={customCategory}
                       onChange={(e) => setCustomCategory(e.target.value)}
                       placeholder="Tulis nama kategori..."
-                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#B7D6C3] text-sm text-[#1C1917] placeholder:text-[#57534E]"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-sm text-[#1C1917] placeholder:text-[#57534E]"
                     />
                   </div>
                 )}
@@ -505,8 +505,8 @@ export const KeuanganScreen: React.FC = () => {
                   <label htmlFor="kas-amount" className="block text-xs font-bold text-[#1C1917] mb-1">
                     Nominal *
                   </label>
-                  <div className="flex items-center rounded-xl bg-white border border-[#B7D6C3] focus-within:ring-2 focus-within:ring-[#15803D] overflow-hidden">
-                    <span className="px-3 text-xs font-bold text-[#57534E] bg-[#F6F4EF] self-stretch flex items-center border-r border-[#B7D6C3]">
+                  <div className="flex items-center rounded-xl bg-white border border-[#758E80] focus-within:ring-2 focus-within:ring-[#15803D] overflow-hidden">
+                    <span className="px-3 text-xs font-bold text-[#57534E] bg-[#EEF3EF] self-stretch flex items-center border-r border-[#758E80]">
                       Rp
                     </span>
                     <input
@@ -532,7 +532,7 @@ export const KeuanganScreen: React.FC = () => {
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="Contoh: Token listrik apotek"
-                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#B7D6C3] text-sm text-[#1C1917] placeholder:text-[#57534E]"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-sm text-[#1C1917] placeholder:text-[#57534E]"
                   />
                 </div>
 

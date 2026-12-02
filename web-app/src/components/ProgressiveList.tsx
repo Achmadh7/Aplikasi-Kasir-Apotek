@@ -135,7 +135,7 @@ export const ListPaginationFooter: React.FC<{
         <button
           type="button"
           onClick={onLoadMore}
-          className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#DCEBE2] hover:bg-[#D0E3D8] border border-[#B7D6C3] text-xs font-bold text-[#1C1917] transition"
+          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-xs font-semibold text-[#1C1917] transition-colors"
         >
           Muat {nextCount} lagi (sisa {remaining.toLocaleString('id-ID')})
         </button>

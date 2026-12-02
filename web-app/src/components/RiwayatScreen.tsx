@@ -105,19 +105,19 @@ export const RiwayatScreen: React.FC = () => {
         {(['Tunai', 'QRIS', 'Transfer'] as const).map((m) => (
           <div
             key={m}
-            className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-4 shadow-xs min-w-0"
+            className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-4 shadow-[0_1px_2px_rgba(20,46,39,0.04)] min-w-0"
           >
-            <span className="text-xs text-[#57534E]">
+            <span className="text-xs font-medium text-[#57534E]">
               Bulan Ini • {m === 'Tunai' ? 'Cash' : m}
             </span>
-            <p className="text-lg font-extrabold mt-0.5 text-[#166534] tabular-nums">
+            <p className="text-lg font-bold mt-0.5 text-[#142E27] tabular-nums">
               <AnimatedNumber value={monthByMethod[m]} format={formatIDR} />
             </p>
           </div>
         ))}
       </div>
 
-      <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-3.5 sm:p-4 shadow-xs space-y-3 min-w-0">
+      <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-3.5 sm:p-4 shadow-[0_1px_2px_rgba(20,46,39,0.04)] space-y-3 min-w-0">
         <div className="flex flex-wrap gap-2 min-w-0" role="group" aria-label="Filter metode pembayaran">
           {PILLS.map((p) => {
             const isActive = paymentFilter === p.id;
@@ -126,16 +126,16 @@ export const RiwayatScreen: React.FC = () => {
                 key={p.id}
                 type="button"
                 onClick={() => setPaymentFilter(p.id)}
-                className={`min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-semibold transition whitespace-nowrap ${
+                className={`min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap ${
                   isActive ? ACTIVE_PILL_CLS : INACTIVE_PILL_CLS
                 }`}
               >
                 <span>{p.label}</span>
                 <span
-                  className={`px-1.5 py-0.2 rounded-full text-[11px] font-bold tabular-nums ${
+                  className={`px-1.5 py-0.5 rounded-md text-xs font-bold tabular-nums ${
                     isActive
                       ? 'bg-white/20 text-white'
-                      : 'bg-[#FAF8F4] text-[#1C1917]'
+                      : 'bg-[#EEF3EF] text-[#1C1917]'
                   }`}
                 >
                   {methodCounts[p.id]}
@@ -145,11 +145,11 @@ export const RiwayatScreen: React.FC = () => {
           })}
         </div>
 
-        <div className="pt-2.5 border-t border-dashed border-[#B7D6C3] flex flex-wrap items-center justify-between gap-2 text-xs text-[#57534E]">
+        <div className="pt-2.5 border-t border-dashed border-[#CBD7D0] flex flex-wrap items-center justify-between gap-2 text-xs text-[#57534E]">
           <span>
             Menampilkan <strong className="text-[#1C1917]">{filtered.length}</strong> transaksi ({activePillLabel})
           </span>
-          <span className="font-extrabold text-[#1C1917] tabular-nums">
+          <span className="font-bold text-[#1C1917] tabular-nums">
             {formatIDR(filteredTotal)}
           </span>
         </div>
@@ -157,7 +157,7 @@ export const RiwayatScreen: React.FC = () => {
 
       <div className="space-y-3 min-w-0">
         {filtered.length === 0 ? (
-          <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-10 text-center text-sm text-[#57534E]">
+          <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-10 text-center text-sm text-[#57534E]">
             Belum ada riwayat transaksi penjualan.
           </div>
         ) : (
@@ -166,19 +166,19 @@ export const RiwayatScreen: React.FC = () => {
               const its = itemsBySale.get(s.id) || [];
               const methodTone =
                 s.paymentMethod === 'QRIS'
-                  ? 'bg-[#E0F2FE] text-[#0369A1]'
+                  ? 'bg-[#E0F2FE] text-[#075985]'
                   : s.paymentMethod === 'Transfer'
                   ? 'bg-[#FEF3C7] text-[#92400E]'
                   : 'bg-[#DCFCE7] text-[#166534]';
               return (
                 <div
                   key={s.id}
-                  className="cv-card rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-4 shadow-xs flex flex-wrap items-center justify-between gap-3 min-w-0"
+                  className="cv-card rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-4 shadow-[0_1px_2px_rgba(20,46,39,0.04)] flex flex-wrap items-center justify-between gap-3 min-w-0"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
-                      <span className="font-extrabold text-sm text-[#1C1917]">{s.invoiceNo}</span>
-                      <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${methodTone}`}>
+                      <span className="font-bold text-sm text-[#1C1917]">{s.invoiceNo}</span>
+                      <span className={`px-2 py-0.5 rounded-md text-xs font-semibold ${methodTone}`}>
                         {s.paymentMethod === 'Tunai' ? 'Cash' : s.paymentMethod}
                       </span>
                       <span className="text-xs text-[#57534E]">
@@ -191,10 +191,10 @@ export const RiwayatScreen: React.FC = () => {
                   </div>
                   <div className="flex items-center gap-3 shrink-0 ml-auto">
                     <div className="text-right">
-                      <p className="font-extrabold text-base text-[#166534] tabular-nums">
+                      <p className="font-bold text-base text-[#166534] tabular-nums">
                         {formatIDR(s.total)}
                       </p>
-                      <p className="text-[11px] text-[#57534E] tabular-nums">
+                      <p className="text-xs text-[#57534E] tabular-nums">
                         Bayar: {formatIDR(s.amountPaid)} • Kembali:{' '}
                         {formatIDR(s.changeAmount)}
                       </p>
@@ -202,7 +202,7 @@ export const RiwayatScreen: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setSelectedSale({ sale: s, items: its })}
-                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold flex items-center gap-1.5 transition"
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
                     >
                       <Printer className="w-3.5 h-3.5" aria-hidden="true" /> Struk
                     </button>
@@ -218,7 +218,7 @@ export const RiwayatScreen: React.FC = () => {
               itemLabel="transaksi"
               onLoadMore={salesPager.loadMore}
               sentinelRef={salesPager.sentinelRef}
-              className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3]"
+              className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0]"
             />
           </>
         )}

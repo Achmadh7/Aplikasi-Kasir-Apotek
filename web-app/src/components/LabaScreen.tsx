@@ -166,7 +166,7 @@ export const LabaScreen: React.FC = () => {
         }
       />
 
-      <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-3.5 sm:p-4 shadow-xs min-w-0">
+      <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-3.5 sm:p-4 shadow-[0_1px_2px_rgba(20,46,39,0.04)] min-w-0">
         <div className="flex flex-wrap gap-2 min-w-0" role="group" aria-label="Filter periode laporan laba">
           {(
             [
@@ -182,7 +182,7 @@ export const LabaScreen: React.FC = () => {
                 key={k}
                 type="button"
                 onClick={() => setPeriod(k)}
-                className={`min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border text-xs font-semibold transition whitespace-nowrap ${
+                className={`min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap ${
                   isActive ? ACTIVE_PILL_CLS : INACTIVE_PILL_CLS
                 }`}
               >
@@ -194,18 +194,18 @@ export const LabaScreen: React.FC = () => {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-5 shadow-xs">
-          <span className="text-xs font-semibold text-[#1C1917]">Total Penjualan (Omzet)</span>
-          <p className="text-2xl font-extrabold mt-1 text-[#1C1917]">
+        <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-5 shadow-[0_1px_2px_rgba(20,46,39,0.04)]">
+          <span className="text-xs font-semibold text-[#57534E]">Total Penjualan (Omzet)</span>
+          <p className="text-2xl font-bold mt-1 text-[#142E27] tabular-nums">
             <AnimatedNumber value={report.revenue} format={formatIDR} />
           </p>
           <span className="text-xs text-[#57534E]">
             {report.transactionCount} transaksi • {report.itemsSold} unit
           </span>
         </div>
-        <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-5 shadow-xs">
-          <span className="text-xs font-semibold text-[#1C1917]">HPP (Modal Obat Terjual)</span>
-          <p className="text-2xl font-extrabold mt-1 text-[#92400E]">
+        <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-5 shadow-[0_1px_2px_rgba(20,46,39,0.04)]">
+          <span className="text-xs font-semibold text-[#57534E]">HPP (Modal Obat Terjual)</span>
+          <p className="text-2xl font-bold mt-1 text-[#92400E] tabular-nums">
             <AnimatedNumber value={report.hpp} format={formatIDR} />
           </p>
           <span className="text-xs text-[#57534E]">
@@ -213,18 +213,18 @@ export const LabaScreen: React.FC = () => {
             {report.grossMarginPct.toFixed(1)}%)
           </span>
         </div>
-        <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-5 shadow-xs">
-          <span className="text-xs font-semibold text-[#1C1917]">Biaya Operasional</span>
-          <p className="text-2xl font-extrabold mt-1 text-[#BA1A1A]">
+        <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-5 shadow-[0_1px_2px_rgba(20,46,39,0.04)]">
+          <span className="text-xs font-semibold text-[#57534E]">Biaya Operasional</span>
+          <p className="text-2xl font-bold mt-1 text-[#991B1B] tabular-nums">
             <AnimatedNumber value={report.operationalExpense} format={formatIDR} />
           </p>
           <span className="text-xs text-[#57534E]">
             Kas keluar selain Beli Stok ({formatIDR(report.stockPurchaseExpense)})
           </span>
         </div>
-        <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-5 shadow-xs">
-          <span className="text-xs font-semibold text-[#1C1917]">Laba Bersih</span>
-          <p className="text-2xl font-extrabold mt-1 text-[#166534]">
+        <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-5 shadow-[0_1px_2px_rgba(20,46,39,0.04)]">
+          <span className="text-xs font-semibold text-[#57534E]">Laba Bersih</span>
+          <p className="text-2xl font-bold mt-1 text-[#166534] tabular-nums">
             <AnimatedNumber value={report.netProfit} format={formatIDR} />
           </p>
           <span className="text-xs text-[#57534E]">
@@ -233,8 +233,8 @@ export const LabaScreen: React.FC = () => {
         </div>
       </div>
 
-      <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] shadow-xs overflow-hidden">
-        <div className="p-4 font-extrabold text-sm text-[#1C1917] border-b border-[#B7D6C3]">
+      <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] shadow-[0_1px_2px_rgba(20,46,39,0.04)] overflow-hidden">
+        <div className="p-4 font-bold text-sm text-[#142E27] border-b border-[#CBD7D0]">
           Rincian Penjualan &amp; Laba per Obat ({report.byMedicine.length} jenis)
         </div>
         <div
@@ -242,7 +242,7 @@ export const LabaScreen: React.FC = () => {
           className="overflow-auto max-h-[65vh] overscroll-contain"
         >
           <table className="w-full text-left text-sm">
-            <thead className="sticky top-0 z-10 bg-[#DCEBE2] shadow-[inset_0_-1px_0_#B7D6C3] text-xs uppercase text-[#1C1917]">
+            <thead className="sticky top-0 z-10 bg-[#EEF3EF] shadow-[inset_0_-1px_0_#CBD7D0] text-xs font-semibold text-[#1C1917]">
               <tr>
                 <th className="py-3 px-4">Nama Obat</th>
                 <th className="py-3 px-3">Kategori</th>
@@ -252,17 +252,17 @@ export const LabaScreen: React.FC = () => {
                 <th className="py-3 px-4 text-right">Laba Kotor</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#B7D6C3]">
+            <tbody className="divide-y divide-[#DCE5DF]">
               {labaPager.visibleItems.map((m, i) => (
-                <tr key={i}>
-                  <td className="py-3 px-4 font-bold text-[#1C1917]">{m.name}</td>
+                <tr key={i} className="hover:bg-[#EEF3EF]/60 transition-colors">
+                  <td className="py-3 px-4 font-semibold text-[#1C1917]">{m.name}</td>
                   <td className="py-3 px-3 text-xs text-[#57534E]">{m.category}</td>
-                  <td className="py-3 px-3 text-right font-bold text-[#1C1917]">{m.qty}</td>
-                  <td className="py-3 px-3 text-right text-[#1C1917]">{formatIDR(m.revenue)}</td>
-                  <td className="py-3 px-3 text-right text-[#57534E]">
+                  <td className="py-3 px-3 text-right font-bold text-[#1C1917] tabular-nums">{m.qty}</td>
+                  <td className="py-3 px-3 text-right text-[#1C1917] tabular-nums">{formatIDR(m.revenue)}</td>
+                  <td className="py-3 px-3 text-right text-[#57534E] tabular-nums">
                     {formatIDR(m.hpp)}
                   </td>
-                  <td className="py-3 px-4 text-right font-bold text-[#166534]">
+                  <td className="py-3 px-4 text-right font-bold text-[#166534] tabular-nums">
                     {formatIDR(m.revenue - m.hpp)}
                   </td>
                 </tr>
@@ -277,7 +277,7 @@ export const LabaScreen: React.FC = () => {
             itemLabel="obat"
             onLoadMore={labaPager.loadMore}
             sentinelRef={labaPager.sentinelRef}
-            className="sticky left-0 border-t border-[#B7D6C3] bg-[#DCEBE2]/55"
+            className="sticky left-0 border-t border-[#CBD7D0] bg-[#FAF8F4]"
           />
         </div>
       </div>

@@ -1,6 +1,6 @@
 import React from 'react';
 
-const CARD = 'bg-[#E8F2EC] rounded-2xl border border-[#B7D6C3]';
+const CARD = 'bg-[#FAF8F4] rounded-2xl border border-[#CBD7D0]';
 
 const Bone: React.FC<{ className?: string }> = ({ className = '' }) => (
   <div className={`skeleton-shimmer rounded-xl ${className}`} />
@@ -18,15 +18,13 @@ export const PageSkeleton: React.FC<{ tab?: string }> = ({ tab = 'beranda' }) =>
       aria-busy="true"
       aria-label="Memuat halaman..."
     >
-      {tab !== 'beranda' && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-2">
-            <Bone className="h-6 w-44" />
-            <Bone className="h-3.5 w-64" />
-          </div>
-          <Bone className="h-10 w-32 rounded-full" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-2">
+          <Bone className="h-6 w-48" />
+          <Bone className="h-3.5 w-56" />
         </div>
-      )}
+        {tab !== 'beranda' && <Bone className="h-11 w-32 rounded-xl" />}
+      </div>
 
       {isPos ? (
         <div className={`${CARD} p-4 space-y-4`}>
@@ -82,15 +80,12 @@ export const PageSkeleton: React.FC<{ tab?: string }> = ({ tab = 'beranda' }) =>
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            {Array.from({ length: 4 }).map((_, i) => (
+          <div className="grid grid-cols-2 gap-3">
+            {Array.from({ length: 2 }).map((_, i) => (
               <div key={i} className={`${CARD} p-4 space-y-3`}>
-                <div className="flex items-center justify-between">
-                  <Bone className="h-3.5 w-24" />
-                  <Bone className="h-8 w-8 rounded-xl" />
-                </div>
-                <Bone className="h-7 w-32" />
-                <Bone className="h-3 w-20" />
+                <Bone className="h-3.5 w-28" />
+                <Bone className="h-7 w-36" />
+                <Bone className="h-3 w-24" />
               </div>
             ))}
           </div>

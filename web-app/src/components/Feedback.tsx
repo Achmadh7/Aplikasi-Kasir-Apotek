@@ -92,8 +92,8 @@ const TOAST_TONES: Record<ToastType, { border: string; iconWrap: string }> = {
     iconWrap: 'bg-[#FEE2E2] border-[#FECACA] text-[#991B1B]',
   },
   info: {
-    border: 'border-[#B7D6C3]',
-    iconWrap: 'bg-[#DCEBE2] border-[#B7D6C3] text-[#142E27]',
+    border: 'border-[#CBD7D0]',
+    iconWrap: 'bg-[#EEF3EF] border-[#CBD7D0] text-[#142E27]',
   },
 };
 
@@ -218,7 +218,7 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               <button
                 type="button"
                 onClick={() => dismissToast(t.id)}
-                className="min-w-[44px] min-h-[44px] -my-1.5 -mr-1.5 flex items-center justify-center rounded-xl text-[#57534E] hover:text-[#1C1917] hover:bg-[#DCEBE2]/70 transition shrink-0"
+                className="min-w-[44px] min-h-[44px] -my-1.5 -mr-1.5 flex items-center justify-center rounded-xl text-[#57534E] hover:text-[#1C1917] hover:bg-[#EEF3EF] transition-colors shrink-0"
                 aria-label="Tutup notifikasi"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
@@ -238,7 +238,7 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }}
           className="no-print fixed inset-0 z-[60] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4"
         >
-          <div className="bg-[#F6F4EF] border border-[#B7D6C3] rounded-2xl shadow-xl max-w-sm w-full p-5 space-y-4">
+          <div className="bg-[#FAF8F4] border border-[#CBD7D0] rounded-2xl shadow-xl max-w-sm w-full p-5 space-y-4">
             <div className="flex items-start gap-3">
               <div
                 className={`p-2 rounded-xl shrink-0 ${

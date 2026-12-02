@@ -318,7 +318,7 @@ const MainLayout: React.FC = () => {
         className={`min-h-[44px] flex items-center gap-2 rounded-full border transition cursor-pointer ${
           isMobile
             ? 'bg-white/10 hover:bg-white/20 border-white/15 text-white pl-2.5 pr-2 py-1'
-            : 'bg-[#E8F2EC] hover:bg-[#DCEBE2] border-[#B7D6C3] text-[#1C1917] pl-3 pr-2 py-1.5 shadow-xs'
+            : 'bg-[#FAF8F4] hover:bg-[#EEF3EF] border-[#758E80] text-[#1C1917] pl-3 pr-2 py-1.5 shadow-[0_1px_2px_rgba(20,46,39,0.04)]'
         }`}
       >
         <span className={`w-2 h-2 rounded-full shrink-0 ${statusDotClass}`} />
@@ -334,10 +334,10 @@ const MainLayout: React.FC = () => {
       {accountMenuOpen && (
         <div
           role="menu"
-          className="absolute right-0 mt-2 w-64 rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] shadow-xl p-3 z-50 text-left text-[#1C1917]"
+          className="absolute right-0 mt-2 w-64 rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] shadow-xl p-3 z-50 text-left text-[#1C1917]"
         >
-          <div className="px-2 py-1.5 border-b border-[#B7D6C3]">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-[#57534E]">
+          <div className="px-2 py-1.5 border-b border-[#CBD7D0]">
+            <p className="text-xs font-semibold text-[#57534E]">
               Akun Terhubung ({currentRole === 'owner' ? 'Owner' : 'Kasir'})
             </p>
             <p className="text-xs font-semibold truncate mt-0.5" title={user?.email || ''}>
@@ -345,7 +345,7 @@ const MainLayout: React.FC = () => {
             </p>
           </div>
 
-          <div className="py-2.5 px-2 flex items-center justify-between gap-3 border-b border-[#B7D6C3]">
+          <div className="py-2.5 px-2 flex items-center justify-between gap-3 border-b border-[#CBD7D0]">
             <div className="min-w-0">
               <p className="text-xs font-semibold">Auto-Sync</p>
               <p className="text-[11px] text-[#57534E] truncate">
@@ -570,12 +570,12 @@ const MainLayout: React.FC = () => {
             <div className="truncate">
               <p
                 key={activeTab}
-                className="hdr-slideup font-extrabold text-sm leading-tight truncate"
+                className="hdr-slideup font-bold text-sm leading-tight truncate"
               >
                 {activeNav.label}
               </p>
-              <p className="text-[10px] text-[#93B5A9] truncate">
-                Apotek Lestari • {syncStatus === 'PROSES' ? 'Menyinkronkan...' : syncStatus}
+              <p className="text-xs text-[#93B5A9] truncate">
+                Apotek Lestari &bull; {syncStatus === 'PROSES' ? 'Menyinkronkan...' : syncStatus}
               </p>
             </div>
           </div>
@@ -611,10 +611,10 @@ const MainLayout: React.FC = () => {
                   className="w-10 h-10 rounded-full object-cover shrink-0 bg-white"
                 />
                 <div>
-                  <h1 className="font-extrabold text-base leading-tight text-white">
+                  <h1 className="font-bold text-base leading-tight text-white">
                     Apotek Lestari
                   </h1>
-                  <p className="text-[11px] text-[#93B5A9]">
+                  <p className="text-xs text-[#93B5A9]">
                     Web POS &bull; {currentRole === 'owner' ? 'Owner' : 'Kasir'}
                   </p>
                 </div>
@@ -623,7 +623,7 @@ const MainLayout: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="xl:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 active:scale-95 transition"
+                  className="xl:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 transition"
                   aria-label="Tutup Menu"
                 >
                   <X className="w-4 h-4" />
@@ -637,7 +637,7 @@ const MainLayout: React.FC = () => {
                 if (items.length === 0) return null;
                 return (
                   <div key={group} className="flex flex-col gap-1">
-                    <p className="px-3.5 text-[10px] font-bold uppercase tracking-wider text-[#93B5A9]">
+                    <p className="px-3 text-xs font-semibold text-[#93B5A9]">
                       {group}
                     </p>
                     {items.map((item) => {
@@ -649,10 +649,10 @@ const MainLayout: React.FC = () => {
                           key={item.id}
                           onClick={() => selectTab(item.id)}
                           aria-current={active ? 'page' : undefined}
-                          className={`min-h-[44px] flex items-center justify-between px-3.5 py-2.5 rounded-full text-[13px] whitespace-nowrap transition-colors ${
+                          className={`min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-[13px] whitespace-nowrap transition-colors ${
                             active
-                              ? 'bg-[#15803D] text-white font-semibold shadow-sm'
-                              : 'text-[#93B5A9] font-medium hover:bg-white/10 hover:text-white'
+                              ? 'bg-[#15803D] text-white font-semibold shadow-xs'
+                              : 'text-[#A8C4B9] font-medium hover:bg-white/10 hover:text-white'
                           }`}
                         >
                           <span className="flex items-center gap-2.5 min-w-0">
@@ -660,7 +660,7 @@ const MainLayout: React.FC = () => {
                             <span className="truncate">{item.label}</span>
                           </span>
                           {item.id === 'pengingat' && alertCount > 0 && (
-                            <span className="px-2 py-0.5 rounded-full bg-[#BA1A1A] text-white text-[10px] font-bold">
+                            <span className="px-2 py-0.5 rounded-md bg-[#BA1A1A] text-white text-xs font-bold tabular-nums">
                               {alertCount}
                             </span>
                           )}

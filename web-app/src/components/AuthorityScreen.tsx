@@ -248,11 +248,11 @@ export const AuthorityScreen: React.FC = () => {
   if (!isOwner) {
     return (
       <div className="max-w-sm mx-auto mt-6">
-        <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-6 shadow-xs text-center space-y-3">
+        <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-6 shadow-[0_1px_2px_rgba(20,46,39,0.04)] text-center space-y-3">
           <div className="w-12 h-12 mx-auto rounded-2xl bg-[#FEF3C7] text-[#92400E] flex items-center justify-center">
             <Lock className="w-6 h-6" aria-hidden="true" />
           </div>
-          <h2 className="text-lg font-extrabold text-[#1C1917]">
+          <h2 className="text-lg font-bold text-[#142E27]">
             Khusus Owner
           </h2>
           <p className="text-xs text-[#57534E]">
@@ -266,7 +266,7 @@ export const AuthorityScreen: React.FC = () => {
   if (loadingPin) {
     return (
       <div className="max-w-sm mx-auto mt-6">
-        <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-6 text-center text-xs font-semibold text-[#57534E]">
+        <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-6 text-center text-xs font-semibold text-[#57534E]">
           Memuat kunci Authority...
         </div>
       </div>
@@ -276,7 +276,7 @@ export const AuthorityScreen: React.FC = () => {
   if (pinError) {
     return (
       <div className="max-w-sm mx-auto mt-6">
-        <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-6 text-center space-y-3">
+        <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-6 text-center space-y-3">
           <p className="text-sm font-bold text-[#1C1917]">
             Tidak dapat memuat kunci Authority
           </p>
@@ -428,7 +428,7 @@ export const AuthorityScreen: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowPin((v) => !v)}
-                    className="min-h-[44px] px-2.5 -mr-2 inline-flex items-center gap-1.5 rounded-xl text-xs font-semibold text-[#166534] hover:bg-[#E8F2EC] transition"
+                    className="min-h-[44px] px-2.5 -mr-2 inline-flex items-center gap-1.5 rounded-xl text-xs font-semibold text-[#166534] hover:bg-[#EEF3EF] transition-colors"
                   >
                     {showPin ? (
                       <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
@@ -508,7 +508,7 @@ export const AuthorityScreen: React.FC = () => {
                     setConfirmPin('');
                     setInlinePinError(null);
                   }}
-                  className="min-h-[44px] px-4 rounded-xl text-xs font-bold text-[#166534] hover:bg-[#E8F2EC] transition"
+                  className="min-h-[44px] px-4 rounded-xl text-xs font-bold text-[#166534] hover:bg-[#EEF3EF] transition-colors"
                 >
                   {isResetting ? 'Kembali ke Buka Kunci' : 'Ubah / Lupa PIN?'}
                 </button>
@@ -562,14 +562,14 @@ export const AuthorityScreen: React.FC = () => {
 
   return (
     <div className="space-y-5 max-w-2xl">
-      <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-5 shadow-xs">
+      <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-5 shadow-[0_1px_2px_rgba(20,46,39,0.04)]">
         <div className="flex flex-wrap items-start justify-between gap-3 mb-2">
           <div className="flex items-center gap-3 min-w-0">
             <div className="p-2.5 rounded-xl bg-[#DCFCE7] text-[#166534] shrink-0">
               <ShieldCheck className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-lg font-extrabold text-[#1C1917]">
+              <h2 className="text-lg font-bold text-[#142E27]">
                 Authority Login
               </h2>
               <p className="text-xs text-[#57534E]">
@@ -585,7 +585,7 @@ export const AuthorityScreen: React.FC = () => {
                 setNewPin('');
                 setConfirmNewPin('');
               }}
-              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#DCEBE2] hover:bg-[#D0E3D8] border border-[#B7D6C3] text-xs font-bold text-[#1C1917] flex items-center gap-1.5 transition"
+              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-xs font-semibold text-[#1C1917] flex items-center gap-1.5 transition-colors"
             >
               <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
               Ubah PIN
@@ -596,7 +596,7 @@ export const AuthorityScreen: React.FC = () => {
                 setUnlocked(false);
                 setShowChangePin(false);
               }}
-              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#DCEBE2] hover:bg-[#D0E3D8] border border-[#B7D6C3] text-xs font-bold text-[#1C1917] flex items-center gap-1.5 transition"
+              className="min-h-[44px] px-3 py-1.5 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-xs font-semibold text-[#1C1917] flex items-center gap-1.5 transition-colors"
             >
               <Lock className="w-3.5 h-3.5" aria-hidden="true" />
               Kunci
@@ -607,7 +607,7 @@ export const AuthorityScreen: React.FC = () => {
         {showChangePin && (
           <form
             onSubmit={handleChangePin}
-            className="mt-3 p-3 rounded-xl bg-[#DCEBE2] border border-[#B7D6C3] flex flex-col sm:flex-row gap-2"
+            className="mt-3 p-3 rounded-xl bg-[#EEF3EF] border border-[#CBD7D0] flex flex-col sm:flex-row gap-2"
           >
             <label htmlFor="auth-new-pin" className="sr-only">
               PIN baru (4 sampai 6 digit)
@@ -621,7 +621,7 @@ export const AuthorityScreen: React.FC = () => {
               value={newPin}
               onChange={(e) => setNewPin(cleanDigits(e.target.value))}
               placeholder="PIN baru (4-6 digit)"
-              className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-[#B7D6C3] bg-[#FAF8F4] text-sm text-[#1C1917] placeholder:text-[#57534E] focus:ring-2 focus:ring-[#15803D]"
+              className="flex-1 min-w-0 min-h-[44px] px-3 py-2.5 rounded-xl border border-[#758E80] bg-white text-sm text-[#1C1917] placeholder:text-[#57534E] focus:ring-2 focus:ring-[#15803D]"
             />
             <label htmlFor="auth-confirm-new-pin" className="sr-only">
               Ulangi PIN baru
@@ -635,12 +635,12 @@ export const AuthorityScreen: React.FC = () => {
               value={confirmNewPin}
               onChange={(e) => setConfirmNewPin(cleanDigits(e.target.value))}
               placeholder="Ulangi PIN baru"
-              className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-[#B7D6C3] bg-[#FAF8F4] text-sm text-[#1C1917] placeholder:text-[#57534E] focus:ring-2 focus:ring-[#15803D]"
+              className="flex-1 min-w-0 min-h-[44px] px-3 py-2.5 rounded-xl border border-[#758E80] bg-white text-sm text-[#1C1917] placeholder:text-[#57534E] focus:ring-2 focus:ring-[#15803D]"
             />
             <button
               type="submit"
               disabled={saving}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold disabled:opacity-60 transition shrink-0"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold disabled:opacity-60 transition-colors shrink-0"
             >
               Simpan PIN
             </button>
@@ -658,7 +658,7 @@ export const AuthorityScreen: React.FC = () => {
             value={newEmail}
             onChange={(e) => setNewEmail(e.target.value)}
             placeholder="Tambah email Google (contoh: kasir@gmail.com)"
-            className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border border-[#B7D6C3] bg-[#FAF8F4] text-sm text-[#1C1917] placeholder:text-[#57534E] focus:ring-2 focus:ring-[#15803D]"
+            className="flex-1 min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#758E80] bg-white text-sm text-[#1C1917] placeholder:text-[#57534E] focus:ring-2 focus:ring-[#15803D]"
           />
           <label htmlFor="auth-new-role" className="sr-only">
             Role akun baru
@@ -668,7 +668,7 @@ export const AuthorityScreen: React.FC = () => {
             value={newRole}
             onChange={(e) => setNewRole(e.target.value as AuthorityRole)}
             disabled={saving}
-            className="min-h-[44px] px-3 py-2.5 rounded-xl border border-[#B7D6C3] bg-[#FAF8F4] text-sm font-semibold text-[#1C1917] focus:ring-2 focus:ring-[#15803D]"
+            className="min-h-[44px] px-3 py-2.5 rounded-xl border border-[#758E80] bg-white text-sm font-semibold text-[#1C1917] focus:ring-2 focus:ring-[#15803D]"
           >
             <option value="kasir">Kasir</option>
             <option value="owner">Owner</option>
@@ -676,7 +676,7 @@ export const AuthorityScreen: React.FC = () => {
           <button
             type="submit"
             disabled={saving}
-            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-sm font-bold flex items-center justify-center gap-1.5 disabled:opacity-60 transition"
+            className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-sm font-bold flex items-center justify-center gap-1.5 disabled:opacity-60 transition-colors"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
             Tambah
@@ -684,17 +684,17 @@ export const AuthorityScreen: React.FC = () => {
         </form>
       </div>
 
-      <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] overflow-hidden shadow-xs">
-        <div className="px-5 py-3 border-b border-[#B7D6C3] bg-[#DCEBE2] flex items-center justify-between">
-          <span className="text-xs font-extrabold uppercase tracking-wider text-[#1C1917]">
+      <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] overflow-hidden shadow-[0_1px_2px_rgba(20,46,39,0.04)]">
+        <div className="px-5 py-3 border-b border-[#CBD7D0] bg-[#EEF3EF] flex items-center justify-between">
+          <span className="text-xs font-semibold text-[#1C1917]">
             Kolom Authority (Email Diizinkan)
           </span>
-          <span className="text-xs font-bold text-[#1C1917]">
+          <span className="text-xs font-bold text-[#1C1917] tabular-nums">
             {authorityEmails.length} akun
           </span>
         </div>
 
-        <div className="divide-y divide-[#B7D6C3]">
+        <div className="divide-y divide-[#DCE5DF]">
           {authorityEmails.map((email) => {
             const isCurrent = email === currentEmail;
             const isEmailOwner = ownerEmails.includes(email);
@@ -711,16 +711,16 @@ export const AuthorityScreen: React.FC = () => {
                     {email}
                   </span>
                   <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                    className={`px-2 py-0.5 rounded-md text-xs font-semibold shrink-0 border ${
                       isEmailOwner
-                        ? 'bg-[#FEF3C7] text-[#92400E] border border-[#FCD34D]'
-                        : 'bg-[#DCEBE2] text-[#1C1917] border border-[#B7D6C3]'
+                        ? 'bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]'
+                        : 'bg-[#EEF3EF] text-[#1C1917] border-[#CBD7D0]'
                     }`}
                   >
                     {isEmailOwner ? 'Owner' : 'Kasir'}
                   </span>
                   {isCurrent && (
-                    <span className="px-2 py-0.5 rounded-full bg-[#DCFCE7] text-[#166534] text-[10px] font-bold shrink-0">
+                    <span className="px-2 py-0.5 rounded-md bg-[#DCFCE7] text-[#166534] text-xs font-semibold shrink-0">
                       Sedang Login
                     </span>
                   )}
@@ -732,7 +732,7 @@ export const AuthorityScreen: React.FC = () => {
                     onChange={(e) => handleRoleChange(email, e.target.value as AuthorityRole)}
                     disabled={saving || isLastOwner}
                     title={isLastOwner ? 'Minimal harus tersisa 1 Owner' : 'Ubah role akun'}
-                    className="min-h-[44px] px-2.5 py-1.5 rounded-xl border border-[#B7D6C3] bg-[#FAF8F4] text-xs font-bold text-[#1C1917] disabled:opacity-45"
+                    className="min-h-[44px] px-2.5 py-1.5 rounded-xl border border-[#758E80] bg-white text-xs font-semibold text-[#1C1917] disabled:opacity-45"
                   >
                     <option value="owner">Owner</option>
                     <option value="kasir">Kasir</option>

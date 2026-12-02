@@ -154,16 +154,16 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
               aria-selected={isActive}
               aria-controls="pengingat-panel"
               onClick={() => setActiveCategoryTab(t.id)}
-              className={`min-h-[56px] rounded-2xl border p-3.5 flex items-center justify-between gap-2 text-left transition ${
+              className={`min-h-[56px] rounded-2xl border p-3.5 flex items-center justify-between gap-2 text-left transition-colors ${
                 isActive
-                  ? 'bg-[#142E27] text-white border-[#142E27] shadow-xs'
-                  : 'bg-[#FAF8F4] text-[#1C1917] border-[#B7D6C3] hover:bg-[#E8F2EC]'
+                  ? 'bg-[#142E27] text-white border-[#142E27]'
+                  : 'bg-[#FAF8F4] text-[#1C1917] border-[#CBD7D0] hover:bg-[#EEF3EF]'
               }`}
             >
               <div className="min-w-0">
-                <p className="text-xs font-extrabold truncate">{t.title}</p>
+                <p className="text-xs font-bold truncate">{t.title}</p>
                 <p
-                  className={`text-[11px] mt-0.5 ${
+                  className={`text-xs mt-0.5 ${
                     isActive ? 'text-[#B7D6C3]' : 'text-[#57534E]'
                   }`}
                 >
@@ -171,7 +171,7 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                 </p>
               </div>
               <span
-                className={`inline-flex items-center justify-center shrink-0 min-w-[34px] px-2.5 py-1 rounded-full text-xs font-bold leading-none tabular-nums ${t.badgeCls}`}
+                className={`inline-flex items-center justify-center shrink-0 min-w-[34px] px-2.5 py-1 rounded-lg text-xs font-bold leading-none tabular-nums ${t.badgeCls}`}
               >
                 {t.count}
               </span>
@@ -184,10 +184,10 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
         id="pengingat-panel"
         role="tabpanel"
         aria-labelledby={`pengingat-tab-${activeCategoryTab}`}
-        className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] shadow-xs overflow-hidden"
+        className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] shadow-[0_1px_2px_rgba(20,46,39,0.04)] overflow-hidden"
       >
-        <div className="p-3.5 sm:p-4 border-b border-[#B7D6C3] flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-extrabold text-base text-[#1C1917]">{activeMeta.heading}</h2>
+        <div className="p-3.5 sm:p-4 border-b border-[#CBD7D0] flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-bold text-base text-[#142E27]">{activeMeta.heading}</h2>
 
           {activeCategoryTab === 'low' && (
             <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto">
@@ -226,14 +226,14 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cari nama / kategori obat..."
-                className="min-h-[44px] w-full sm:w-56 px-3.5 py-2 rounded-xl bg-[#FAF8F4] border border-[#B7D6C3] text-sm sm:text-xs text-[#1C1917] placeholder:text-[#57534E]"
+                className="min-h-[44px] w-full sm:w-56 px-3.5 py-2 rounded-xl bg-white border border-[#758E80] text-sm sm:text-xs text-[#1C1917] placeholder:text-[#57534E]"
               />
             </div>
           )}
         </div>
 
         {activeCategoryTab === 'low' && (
-          <div className="divide-y divide-[#B7D6C3]">
+          <div className="divide-y divide-[#DCE5DF]">
             {lowStock.length === 0 ? (
               renderEmptyNotice(
                 'Semua stok obat aman (>= 10)',
@@ -256,7 +256,7 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                 {lowPager.visibleItems.map((m) => (
                   <div
                     key={m.id}
-                    className="cv-card p-3.5 sm:px-4 flex items-center justify-between gap-3 hover:bg-[#DCEBE2]/70 transition"
+                    className="cv-card p-3.5 sm:px-4 flex items-center justify-between gap-3 hover:bg-[#EEF3EF]/70 transition-colors"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="font-bold text-sm text-[#1C1917] leading-snug break-words">
@@ -275,7 +275,7 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                   itemLabel="obat"
                   onLoadMore={lowPager.loadMore}
                   sentinelRef={lowPager.sentinelRef}
-                  className="bg-[#DCEBE2]/45"
+                  className="bg-[#FAF8F4]"
                 />
               </>
             )}
@@ -283,7 +283,7 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
         )}
 
         {activeCategoryTab === 'exp' && (
-          <div className="divide-y divide-[#B7D6C3]">
+          <div className="divide-y divide-[#DCE5DF]">
             {expiring.length === 0 ? (
               renderEmptyNotice(
                 'Belum ada obat mendekati kadaluarsa (<= 30 hari)',
@@ -298,7 +298,7 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                   return (
                     <div
                       key={m.id}
-                      className="cv-card p-3.5 sm:px-4 flex items-center justify-between gap-3 hover:bg-[#DCEBE2]/70 transition"
+                      className="cv-card p-3.5 sm:px-4 flex items-center justify-between gap-3 hover:bg-[#EEF3EF]/70 transition-colors"
                     >
                       <div className="min-w-0 flex-1">
                         <p className="font-bold text-sm text-[#1C1917] leading-snug break-words">
@@ -309,8 +309,10 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                         </p>
                       </div>
                       <span
-                        className={`inline-flex items-center justify-center shrink-0 whitespace-nowrap min-w-[96px] px-2.5 py-1 rounded-full text-xs font-bold leading-none tabular-nums text-white ${
-                          d <= 0 ? 'bg-[#BA1A1A]' : 'bg-[#92400E]'
+                        className={`inline-flex items-center justify-center shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg border text-xs font-semibold leading-none tabular-nums ${
+                          d <= 0
+                            ? 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+                            : 'bg-[#FEF3C7] border-[#FCD34D] text-[#92400E]'
                         }`}
                       >
                         {d <= 0 ? 'Sudah Exp' : `${d} hari lagi`}
@@ -326,7 +328,7 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                   itemLabel="obat"
                   onLoadMore={expPager.loadMore}
                   sentinelRef={expPager.sentinelRef}
-                  className="bg-[#DCEBE2]/45"
+                  className="bg-[#FAF8F4]"
                 />
               </>
             )}
@@ -334,7 +336,7 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
         )}
 
         {activeCategoryTab === 'pbf' && (
-          <div className="divide-y divide-[#B7D6C3]">
+          <div className="divide-y divide-[#DCE5DF]">
             {creditPbf.length === 0 ? (
               renderEmptyNotice(
                 'Tidak ada hutang faktur PBF belum lunas',
@@ -349,7 +351,7 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                   return (
                     <div
                       key={p.id}
-                      className="cv-card p-3.5 sm:px-4 flex flex-wrap items-center justify-between gap-3 hover:bg-[#DCEBE2]/70 transition"
+                      className="cv-card p-3.5 sm:px-4 flex flex-wrap items-center justify-between gap-3 hover:bg-[#EEF3EF]/70 transition-colors"
                     >
                       <div className="min-w-0 flex-1">
                         <p className="font-bold text-sm text-[#1C1917] leading-snug break-words">
@@ -363,13 +365,13 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                                 left < 0 ? 'text-[#991B1B]' : 'text-[#1C1917]'
                               }`}
                             >
-                              · {left < 0 ? `Lewat ${Math.abs(left)} hari!` : `${left} hari lagi`}
+                              · {left < 0 ? `Lewat ${Math.abs(left)} hari` : `${left} hari lagi`}
                             </strong>
                           )}
                         </p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className="font-extrabold text-sm text-[#92400E] tabular-nums">
+                        <span className="font-bold text-sm text-[#92400E] tabular-nums">
                           {formatIDR(p.total)}
                         </span>
                         <button
@@ -382,7 +384,7 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                               notify(err.message, 'error');
                             }
                           }}
-                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold transition"
+                          className="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold transition-colors"
                         >
                           Lunasi
                         </button>
@@ -398,7 +400,7 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                   itemLabel="faktur"
                   onLoadMore={pbfPager.loadMore}
                   sentinelRef={pbfPager.sentinelRef}
-                  className="bg-[#DCEBE2]/45"
+                  className="bg-[#FAF8F4]"
                 />
               </>
             )}

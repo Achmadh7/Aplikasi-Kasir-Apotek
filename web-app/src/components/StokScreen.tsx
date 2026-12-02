@@ -204,11 +204,11 @@ export const StokScreen: React.FC = () => {
             <button
               type="button"
               onClick={handleDownloadTemplate}
-              className="min-h-[44px] px-3 py-2 rounded-xl bg-[#DCEBE2] hover:bg-[#D0E3D8] border border-[#B7D6C3] text-[#1C1917] text-xs font-bold flex items-center gap-1.5 transition"
+              className="min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-[#1C1917] text-xs font-semibold flex items-center gap-1.5 transition-colors"
             >
               <Download className="w-4 h-4" aria-hidden="true" /> Template Excel
             </button>
-            <label className="min-h-[44px] cursor-pointer px-3 py-2 rounded-xl bg-[#DCEBE2] hover:bg-[#D0E3D8] border border-[#B7D6C3] text-[#1C1917] text-xs font-bold flex items-center gap-1.5 transition">
+            <label className="min-h-[44px] cursor-pointer px-3 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-[#1C1917] text-xs font-semibold flex items-center gap-1.5 transition-colors">
               <Upload className="w-4 h-4" aria-hidden="true" /> Impor Excel/CSV
               <input
                 type="file"
@@ -220,14 +220,14 @@ export const StokScreen: React.FC = () => {
             <button
               type="button"
               onClick={handleExportExcel}
-              className="min-h-[44px] px-3 py-2 rounded-xl bg-[#DCEBE2] hover:bg-[#D0E3D8] border border-[#B7D6C3] text-[#1C1917] text-xs font-bold flex items-center gap-1.5 transition"
+              className="min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-[#1C1917] text-xs font-semibold flex items-center gap-1.5 transition-colors"
             >
               <Download className="w-4 h-4" aria-hidden="true" /> Ekspor Excel
             </button>
             <button
               type="button"
               onClick={openAdd}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold flex items-center gap-1.5 transition"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
             >
               <Plus className="w-4 h-4" aria-hidden="true" /> Tambah Obat
             </button>
@@ -236,7 +236,7 @@ export const StokScreen: React.FC = () => {
       />
 
       {msg && (
-        <div className="mb-4 p-3 rounded-2xl bg-[#DCFCE7] border border-[#B7D6C3] text-sm text-[#1C1917] flex items-center justify-between gap-2">
+        <div className="mb-4 p-3 rounded-2xl bg-[#ECFDF3] border border-[#B7D6C3] text-sm text-[#1C1917] flex items-center justify-between gap-2">
           <span>{msg}</span>
           <button
             type="button"
@@ -265,7 +265,7 @@ export const StokScreen: React.FC = () => {
               }
             }}
             placeholder="Cari nama obat (mis. para 500), golongan, atau jenis..."
-            className="w-full min-h-[44px] pl-10 pr-12 py-2.5 rounded-2xl bg-[#FAF8F4] border border-[#B7D6C3] text-sm text-[#1C1917] placeholder:text-[#57534E] focus:outline-none focus:ring-2 focus:ring-[#15803D]"
+            className="w-full min-h-[44px] pl-10 pr-12 py-2.5 rounded-xl bg-white border border-[#758E80] text-sm text-[#1C1917] placeholder:text-[#57534E] focus:outline-none focus:ring-2 focus:ring-[#15803D]"
           />
           {search && (
             <button
@@ -275,7 +275,7 @@ export const StokScreen: React.FC = () => {
                 searchInputRef.current?.focus();
               }}
               aria-label="Hapus pencarian"
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl text-[#57534E] hover:text-[#1C1917] hover:bg-[#DCEBE2]"
+              className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-[#57534E] hover:text-[#1C1917] hover:bg-[#EEF3EF]"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -285,7 +285,7 @@ export const StokScreen: React.FC = () => {
           aria-label="Filter golongan obat"
           value={catFilter}
           onChange={(e) => setCatFilter(e.target.value)}
-          className="min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-[#DCEBE2] border border-[#B7D6C3] text-sm font-medium text-[#1C1917]"
+          className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-sm font-medium text-[#1C1917]"
         >
           <option value="Semua">Semua Golongan</option>
           {categoryOptions.map((c) => (
@@ -295,7 +295,7 @@ export const StokScreen: React.FC = () => {
           ))}
         </select>
         <div
-          className="flex flex-wrap rounded-2xl bg-[#DCEBE2] border border-[#B7D6C3] p-1 text-xs font-bold gap-1"
+          className="flex flex-wrap rounded-xl bg-[#E9EFEA] border border-[#CBD7D0] p-1 text-xs font-semibold gap-1"
           role="group"
           aria-label="Filter status stok"
         >
@@ -303,14 +303,14 @@ export const StokScreen: React.FC = () => {
             [
               ['ALL', 'Semua'],
               ['LOW', 'Stok < 10'],
-              ['EXP', 'Kadaluarsa <=30h'],
+              ['EXP', 'ED <= 30h'],
             ] as const
           ).map(([k, lbl]) => (
             <button
               type="button"
               key={k}
               onClick={() => setStockFilter(k)}
-              className={`min-h-[38px] px-3 py-1.5 rounded-xl transition ${
+              className={`min-h-[44px] px-3 py-2 rounded-lg transition-colors ${
                 stockFilter === k ? 'bg-[#15803D] text-white' : 'text-[#57534E] hover:text-[#1C1917]'
               }`}
             >
@@ -321,7 +321,7 @@ export const StokScreen: React.FC = () => {
         <button
           type="button"
           onClick={() => setSortAz(!sortAz)}
-          className="min-h-[44px] px-3.5 py-2.5 rounded-2xl bg-[#DCEBE2] hover:bg-[#D0E3D8] border border-[#B7D6C3] text-xs font-bold text-[#1C1917]"
+          className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-xs font-semibold text-[#1C1917] transition-colors"
         >
           Urut: {sortAz ? 'A-Z' : 'Z-A'}
         </button>
@@ -330,7 +330,7 @@ export const StokScreen: React.FC = () => {
       {!isMdUp ? (
         <div className="space-y-2.5">
           {filtered.length === 0 ? (
-            <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] py-10 text-center text-[#57534E] text-sm">
+            <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] py-10 text-center text-[#57534E] text-sm">
               Tidak ada data obat yang cocok.
             </div>
           ) : (
@@ -340,7 +340,7 @@ export const StokScreen: React.FC = () => {
                 return (
                   <div
                     key={m.id}
-                    className="cv-card rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-3.5 space-y-2.5 shadow-xs"
+                    className="cv-card rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-3.5 space-y-2.5 shadow-[0_1px_2px_rgba(20,46,39,0.04)]"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
@@ -352,12 +352,12 @@ export const StokScreen: React.FC = () => {
                       </div>
                       <StockPill stock={m.stock} />
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#B7D6C3] text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#DCE5DF] text-xs">
                       <div className="space-y-0.5">
-                        <p className="font-extrabold text-sm text-[#166534]">
+                        <p className="font-bold text-sm text-[#166534] tabular-nums">
                           Ecer: {m.sellPrice > 0 ? formatIDR(m.sellPrice) : 'Belum diisi'}
                         </p>
-                        <p className="text-[#57534E]">
+                        <p className="text-[#57534E] tabular-nums">
                           Beli: {m.buyPrice > 0 ? formatIDR(m.buyPrice) : '-'}
                           {m.wholesalePrice > 0 ? ` • Grosir: ${formatIDR(m.wholesalePrice)}` : ''}
                         </p>
@@ -365,7 +365,7 @@ export const StokScreen: React.FC = () => {
                           <p
                             className={
                               expDays !== null && expDays <= 0
-                                ? 'text-[#BA1A1A] font-bold'
+                                ? 'text-[#991B1B] font-bold'
                                 : expDays !== null && expDays <= 30
                                 ? 'text-[#92400E] font-bold'
                                 : 'text-[#57534E]'
@@ -380,7 +380,7 @@ export const StokScreen: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => openEdit(m)}
-                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#DCEBE2] border border-[#B7D6C3] hover:bg-[#D0E3D8] text-[#1C1917]"
+                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-white border border-[#758E80] hover:bg-[#EEF3EF] text-[#1C1917]"
                           title="Edit Obat"
                           aria-label={`Edit ${m.name}`}
                         >
@@ -398,7 +398,7 @@ export const StokScreen: React.FC = () => {
                               { title: 'Hapus Obat', danger: true, confirmLabel: 'Hapus' }
                             )
                           }
-                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#FEE2E2] text-[#BA1A1A] hover:bg-[#FECACA]"
+                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-[#FEE2E2] text-[#991B1B] hover:bg-[#FECACA]"
                           title="Hapus Obat"
                           aria-label={`Hapus ${m.name}`}
                         >
@@ -417,19 +417,19 @@ export const StokScreen: React.FC = () => {
                 itemLabel="obat"
                 onLoadMore={stokPager.loadMore}
                 sentinelRef={stokPager.sentinelRef}
-                className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3]"
+                className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0]"
               />
             </>
           )}
         </div>
       ) : (
-        <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] shadow-xs overflow-hidden">
+        <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] shadow-[0_1px_2px_rgba(20,46,39,0.04)] overflow-hidden">
           <div
             ref={desktopScrollRef}
             className="overflow-auto max-h-[max(260px,calc(100dvh-14.5rem))] overscroll-contain"
           >
             <table className="w-full text-left text-sm">
-              <thead className="sticky top-0 z-10 bg-[#DCEBE2] shadow-[inset_0_-1px_0_#B7D6C3] text-xs uppercase text-[#1C1917]">
+              <thead className="sticky top-0 z-10 bg-[#EEF3EF] shadow-[inset_0_-1px_0_#CBD7D0] text-xs font-semibold text-[#1C1917]">
                 <tr>
                   <th className="py-3.5 px-4">Nama Obat</th>
                   <th className="py-3.5 px-3">Golongan / Satuan</th>
@@ -439,12 +439,12 @@ export const StokScreen: React.FC = () => {
                   <th className="py-3.5 px-3 text-right">Harga Grosir</th>
                   <th className="py-3.5 px-3">Status Stok</th>
                   <th className="py-3.5 px-3">Kadaluarsa</th>
-                  <th className="py-3.5 px-4 text-right sticky right-0 z-20 bg-[#DCEBE2] shadow-[-1px_0_0_#B7D6C3]">
+                  <th className="py-3.5 px-4 text-right sticky right-0 z-20 bg-[#EEF3EF] shadow-[-1px_0_0_#CBD7D0]">
                     Aksi
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#B7D6C3]">
+              <tbody className="divide-y divide-[#DCE5DF]">
                 {filtered.length === 0 ? (
                   <tr>
                     <td colSpan={9} className="py-10 text-center text-[#57534E]">
@@ -457,12 +457,12 @@ export const StokScreen: React.FC = () => {
                     return (
                       <tr
                         key={m.id}
-                        className="group hover:bg-[#DCEBE2]/60 transition"
+                        className="group hover:bg-[#EEF3EF]/60 transition-colors"
                       >
-                        <td className="py-3 px-4 font-bold text-[#1C1917]">
+                        <td className="py-3 px-4 font-semibold text-[#1C1917]">
                           <div>{m.name}</div>
                           {m.barcode && (
-                            <div className="text-[11px] font-normal text-[#57534E]">
+                            <div className="text-xs font-normal text-[#57534E]">
                               Barcode: {m.barcode}
                             </div>
                           )}
@@ -503,12 +503,12 @@ export const StokScreen: React.FC = () => {
                             '-'
                           )}
                         </td>
-                        <td className="py-3 px-4 text-right sticky right-0 z-[5] bg-[#E8F2EC] group-hover:bg-[#DCEBE2] shadow-[-1px_0_0_#B7D6C3] transition-colors">
+                        <td className="py-3 px-4 text-right sticky right-0 z-[5] bg-[#FAF8F4] group-hover:bg-[#EEF3EF] shadow-[-1px_0_0_#CBD7D0] transition-colors">
                           <div className="inline-flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => openEdit(m)}
-                              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl hover:bg-[#DCEBE2] text-[#1C1917]"
+                              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl hover:bg-white border border-transparent hover:border-[#758E80] text-[#1C1917]"
                               title="Edit Obat"
                               aria-label={`Edit ${m.name}`}
                             >
@@ -526,7 +526,7 @@ export const StokScreen: React.FC = () => {
                                   { title: 'Hapus Obat', danger: true, confirmLabel: 'Hapus' }
                                 )
                               }
-                              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl text-[#BA1A1A] hover:bg-red-500/10"
+                              className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-xl text-[#991B1B] hover:bg-[#FEE2E2]"
                               title="Hapus Obat"
                               aria-label={`Hapus ${m.name}`}
                             >
@@ -548,7 +548,7 @@ export const StokScreen: React.FC = () => {
               itemLabel="obat"
               onLoadMore={stokPager.loadMore}
               sentinelRef={stokPager.sentinelRef}
-              className="sticky left-0 border-t border-[#B7D6C3] bg-[#DCEBE2]/55"
+              className="sticky left-0 border-t border-[#CBD7D0] bg-[#FAF8F4]"
             />
           </div>
         </div>
@@ -564,16 +564,16 @@ export const StokScreen: React.FC = () => {
           }}
           className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
         >
-          <div className="bg-[#F6F4EF] border border-[#B7D6C3] rounded-2xl max-w-lg w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+          <div className="bg-[#FAF8F4] border border-[#CBD7D0] rounded-2xl max-w-lg w-full p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
-              <h3 id="med-modal-title" className="text-lg font-extrabold text-[#1C1917]">
+              <h3 id="med-modal-title" className="text-lg font-bold text-[#142E27]">
                 {editing ? 'Ubah Data Obat' : 'Tambah Obat Baru'}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowModal(false)}
                 aria-label="Tutup modal obat"
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-black/5"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-[#EEF3EF]"
               >
                 <X className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -588,7 +588,7 @@ export const StokScreen: React.FC = () => {
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FAF8F4] border border-[#B7D6C3] text-[#1C1917] placeholder:text-[#57534E]"
+                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-[#1C1917] placeholder:text-[#57534E]"
                   placeholder="Contoh: Paracetamol 500mg"
                 />
               </div>
@@ -601,7 +601,7 @@ export const StokScreen: React.FC = () => {
                     id="med-cat"
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FAF8F4] border border-[#B7D6C3] text-[#1C1917]"
+                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-[#1C1917]"
                   >
                     {category && !CATEGORIES.includes(category) && (
                       <option value={category}>{category}</option>
@@ -621,7 +621,7 @@ export const StokScreen: React.FC = () => {
                     id="med-type"
                     value={medicineType}
                     onChange={(e) => setMedicineType(e.target.value)}
-                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FAF8F4] border border-[#B7D6C3] text-[#1C1917]"
+                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-[#1C1917]"
                   >
                     <option value="">Pilih Jenis Obat</option>
                     {medicineType && !MEDICINE_TYPES.includes(medicineType) && (
@@ -642,7 +642,7 @@ export const StokScreen: React.FC = () => {
                     id="med-unit"
                     value={unit}
                     onChange={(e) => setUnit(e.target.value)}
-                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FAF8F4] border border-[#B7D6C3] text-[#1C1917]"
+                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-[#1C1917]"
                   >
                     {UNITS.map((u) => (
                       <option key={u} value={u}>
@@ -663,7 +663,7 @@ export const StokScreen: React.FC = () => {
                     inputMode="numeric"
                     value={formatThousandID(buyPrice)}
                     onChange={(e) => setBuyPrice(cleanNumericDigits(e.target.value))}
-                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FAF8F4] border border-[#B7D6C3] text-[#1C1917] placeholder:text-[#57534E]"
+                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-[#1C1917] placeholder:text-[#57534E]"
                     placeholder="0"
                   />
                 </div>
@@ -677,7 +677,7 @@ export const StokScreen: React.FC = () => {
                     inputMode="numeric"
                     value={formatThousandID(sellPrice)}
                     onChange={(e) => setSellPrice(cleanNumericDigits(e.target.value))}
-                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FAF8F4] border border-[#B7D6C3] text-[#1C1917] placeholder:text-[#57534E]"
+                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-[#1C1917] placeholder:text-[#57534E]"
                     placeholder="0"
                   />
                 </div>
@@ -691,7 +691,7 @@ export const StokScreen: React.FC = () => {
                     inputMode="numeric"
                     value={formatThousandID(wholesalePrice)}
                     onChange={(e) => setWholesalePrice(cleanNumericDigits(e.target.value))}
-                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FAF8F4] border border-[#B7D6C3] text-[#1C1917] placeholder:text-[#57534E]"
+                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-[#1C1917] placeholder:text-[#57534E]"
                     placeholder="0"
                   />
                 </div>
@@ -709,7 +709,7 @@ export const StokScreen: React.FC = () => {
                     value={formatThousandID(stock)}
                     onChange={(e) => setStock(cleanNumericDigits(e.target.value))}
                     placeholder="0"
-                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FAF8F4] border border-[#B7D6C3] text-[#1C1917] placeholder:text-[#57534E]"
+                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-[#1C1917] placeholder:text-[#57534E]"
                   />
                 </div>
                 <div className="min-w-0">
@@ -721,7 +721,7 @@ export const StokScreen: React.FC = () => {
                     type="date"
                     value={expiryDate}
                     onChange={(e) => setExpiryDate(e.target.value)}
-                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#FAF8F4] border border-[#B7D6C3] text-[#1C1917]"
+                    className="w-full min-w-0 min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#758E80] text-[#1C1917]"
                   />
                 </div>
               </div>
@@ -729,7 +729,7 @@ export const StokScreen: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#DCEBE2] hover:bg-[#D0E3D8] border border-[#B7D6C3] text-[#1C1917] font-bold"
+                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-[#1C1917] font-semibold"
                 >
                   Batal
                 </button>

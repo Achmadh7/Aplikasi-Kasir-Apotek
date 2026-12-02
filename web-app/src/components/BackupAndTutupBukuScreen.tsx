@@ -93,14 +93,14 @@ export const BackupAndTutupBukuScreen: React.FC = () => {
       />
 
       {msg && (
-        <div className="p-4 rounded-2xl bg-[#DCFCE7] border border-[#B7D6C3] text-sm font-bold text-[#1C1917]">
+        <div className="p-4 rounded-2xl bg-[#ECFDF3] border border-[#B7D6C3] text-sm font-bold text-[#1C1917]">
           {msg}
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-5 space-y-4 shadow-xs">
-          <h3 className="font-extrabold text-base text-[#1C1917]">
+        <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-5 space-y-4 shadow-[0_1px_2px_rgba(20,46,39,0.04)]">
+          <h3 className="font-bold text-base text-[#142E27]">
             Backup &amp; Restore (.json Android / Web)
           </h3>
           <p className="text-xs text-[#57534E]">
@@ -110,12 +110,12 @@ export const BackupAndTutupBukuScreen: React.FC = () => {
             <button
               type="button"
               onClick={handleDownloadBackup}
-              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold flex items-center gap-2 transition"
+              className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold flex items-center gap-2 transition-colors"
             >
               <Download className="w-4 h-4" aria-hidden="true" /> Unduh Backup (.json)
             </button>
             {isOwner && (
-              <label className="min-h-[44px] cursor-pointer px-4 py-2.5 rounded-xl bg-[#DCEBE2] hover:bg-[#D0E3D8] border border-[#B7D6C3] text-[#1C1917] text-xs font-bold flex items-center gap-2 transition">
+              <label className="min-h-[44px] cursor-pointer px-4 py-2.5 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#758E80] text-[#1C1917] text-xs font-semibold flex items-center gap-2 transition-colors">
                 <Upload className="w-4 h-4" aria-hidden="true" /> Restore dari File (.json)
                 <input
                   type="file"
@@ -128,7 +128,7 @@ export const BackupAndTutupBukuScreen: React.FC = () => {
           </div>
 
           {isOwner ? (
-            <div className="pt-4 border-t border-[#B7D6C3]">
+            <div className="pt-4 border-t border-[#DCE5DF]">
               <button
                 type="button"
                 onClick={() =>
@@ -146,20 +146,20 @@ export const BackupAndTutupBukuScreen: React.FC = () => {
                     { title: 'Reset Semua Data', danger: true, confirmLabel: 'Reset Permanen' }
                   )
                 }
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FEE2E2] hover:bg-[#FECACA] text-[#BA1A1A] text-xs font-bold transition"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FEE2E2] hover:bg-[#FECACA] text-[#991B1B] text-xs font-bold transition-colors"
               >
                 Reset Semua Data
               </button>
             </div>
           ) : (
-            <p className="text-[11px] text-[#57534E] pt-2 border-t border-[#B7D6C3]">
+            <p className="text-xs text-[#57534E] pt-2 border-t border-[#DCE5DF]">
               Restore backup dan Reset Semua Data hanya tersedia untuk akun Owner.
             </p>
           )}
         </div>
 
-        <div className="rounded-2xl bg-[#E8F2EC] border border-[#B7D6C3] p-5 space-y-3 shadow-xs">
-          <h3 className="font-extrabold text-base text-[#1C1917]">
+        <div className="rounded-2xl bg-[#FAF8F4] border border-[#CBD7D0] p-5 space-y-3 shadow-[0_1px_2px_rgba(20,46,39,0.04)]">
+          <h3 className="font-bold text-base text-[#142E27]">
             Tutup Buku Bulanan (Kunci Periode)
           </h3>
           <p className="text-xs text-[#57534E]">
@@ -171,7 +171,7 @@ export const BackupAndTutupBukuScreen: React.FC = () => {
               return (
                 <div
                   key={b}
-                  className="p-3 rounded-2xl bg-[#DCEBE2] border border-[#B7D6C3] flex items-center justify-between gap-2"
+                  className="p-3 rounded-xl bg-[#F3F5F2] border border-[#D4DFD9] flex items-center justify-between gap-2"
                 >
                   <div className="flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-[#57534E]" aria-hidden="true" />
@@ -191,7 +191,7 @@ export const BackupAndTutupBukuScreen: React.FC = () => {
                             notify(err.message, 'error');
                           }
                         }}
-                        className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#FEF3C7] border border-[#FCD34D] text-[#92400E] text-xs font-bold flex items-center gap-1.5 transition"
+                        className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#FEF3C7] border border-[#FCD34D] text-[#92400E] text-xs font-bold flex items-center gap-1.5 transition-colors"
                       >
                         <Unlock className="w-3.5 h-3.5" aria-hidden="true" /> Terkunci (Buka)
                       </button>
@@ -206,17 +206,17 @@ export const BackupAndTutupBukuScreen: React.FC = () => {
                             notify(err.message, 'error');
                           }
                         }}
-                        className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold flex items-center gap-1.5 transition"
+                        className="min-h-[44px] px-3 py-1.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold flex items-center gap-1.5 transition-colors"
                       >
                         <Lock className="w-3.5 h-3.5" aria-hidden="true" /> Tutup Bulan
                       </button>
                     )
                   ) : (
                     <span
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 border ${
                         locked
-                          ? 'bg-[#FEF3C7] border border-[#FCD34D] text-[#92400E]'
-                          : 'bg-[#E8F2EC] border border-[#B7D6C3] text-[#57534E]'
+                          ? 'bg-[#FEF3C7] border-[#FCD34D] text-[#92400E]'
+                          : 'bg-white border-[#CBD7D0] text-[#57534E]'
                       }`}
                     >
                       {locked ? (
@@ -235,7 +235,7 @@ export const BackupAndTutupBukuScreen: React.FC = () => {
             })}
           </div>
           {!isOwner && (
-            <p className="text-[11px] text-[#57534E] pt-2 border-t border-[#B7D6C3]">
+            <p className="text-xs text-[#57534E] pt-2 border-t border-[#DCE5DF]">
               Tutup dan buka buku bulanan hanya tersedia untuk akun Owner.
             </p>
           )}

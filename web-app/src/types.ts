@@ -188,6 +188,18 @@ const WIB_MONTH_YEAR_FMT = new Intl.DateTimeFormat('id-ID', {
   month: 'long',
   year: 'numeric',
 });
+const WIB_FULL_DATE_FMT = new Intl.DateTimeFormat('id-ID', {
+  timeZone: WIB_TZ,
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  year: 'numeric',
+});
+const WIB_HOUR_FMT = new Intl.DateTimeFormat('en-US', {
+  timeZone: WIB_TZ,
+  hour: 'numeric',
+  hourCycle: 'h23',
+});
 
 let cachedWibTodayStart = 0;
 let cachedWibTomorrowStart = 0;
@@ -457,4 +469,62 @@ export function formatThousandID(raw: string): string {
 export function parseThousandID(formatted: string): number {
   const digits = formatted.replace(/\D/g, '');
   return digits ? parseInt(digits, 10) : 0;
+}
+
+export function formatFullDateWIB(d: Date = new Date()): string {
+  return WIB_FULL_DATE_FMT.format(Number.isNaN(d.getTime()) ? new Date() : d);
+}
+
+export function getWibGreeting(d: Date = new Date()): string {
+  const safeDate = Number.isNaN(d.getTime()) ? new Date() : d;
+  const parsedHour = Number.parseInt(WIB_HOUR_FMT.format(safeDate), 10);
+  const hour = Number.isNaN(parsedHour)
+    ? (safeDate.getUTCHours() + 7) % 24
+    : parsedHour % 24;
+  if (hour >= 4 && hour < 11) return 'Selamat pagi';
+  if (hour >= 11 && hour < 15) return 'Selamat siang';
+  if (hour >= 15 && hour < 18) return 'Selamat sore';
+  return 'Selamat malam';
+}
+
+function titleCaseWord(word: string): string {
+  if (!word) return '';
+  if (word === word.toUpperCase() || word === word.toLowerCase()) {
+    return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+  }
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+const HONORIFIC_PREFIXES = new Set(['dr', 'drs', 'drg', 'apt', 'hj', 'prof']);
+
+export function extractGreetingName(
+  displayName?: string | null,
+  email?: string | null
+): string {
+  const rawName = (displayName || '').trim();
+  if (rawName && !rawName.includes('@')) {
+    const tokens = rawName
+      .split(/\s+/)
+      .map((t) => t.replace(/^[^a-zA-Z0-9\u00C0-\u024F]+|[^a-zA-Z0-9\u00C0-\u024F]+$/g, ''))
+      .filter((t) => /[a-zA-Z\u00C0-\u024F]/.test(t));
+    const picked =
+      tokens.find(
+        (t) => t.length > 1 && !HONORIFIC_PREFIXES.has(t.toLowerCase())
+      ) ?? tokens[0];
+    if (picked) return titleCaseWord(picked);
+  }
+
+  const rawEmail = (email || '').trim();
+  const localPart = rawEmail.includes('@') ? rawEmail.split('@')[0] : '';
+  if (localPart) {
+    const plusStripped = localPart.split('+')[0];
+    const emailTokens = plusStripped
+      .split(/[._-]+/)
+      .map((t) => t.replace(/[^a-zA-Z\u00C0-\u024F]+/g, ''))
+      .filter(Boolean);
+    const picked = emailTokens.find((t) => t.length > 1) ?? emailTokens[0];
+    if (picked) return titleCaseWord(picked);
+  }
+
+  return '';
 }
