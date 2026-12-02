@@ -20,13 +20,16 @@ import {
 import {
   MAX_INT32,
   assertInt32Range,
+  cleanNumericDigits,
   compareNameID,
   filterAndRankMedicines,
   formatAuthError,
   formatLocaleDateTimeWIB,
+  formatThousandID,
   isWithinInt32Range,
   mergeClosedIntoPastMonths,
   nextProgressiveLimit,
+  parseThousandID,
 } from '../src/types.ts';
 
 let seq = 1;
@@ -716,4 +719,23 @@ test('mergeClosedIntoPastMonths retains closed months older than 12 months and e
   );
   assert.deepEqual(merged, ['2026-11', '2026-10', '2026-09', '2024-03']);
   assert.match(formatLocaleDateTimeWIB(new Date('2026-12-01T17:30:00.000Z')), /2\/12\/2026/);
+});
+
+test('cleanNumericDigits, formatThousandID, and parseThousandID handle empty, zero, leading zeros, and formatted inputs', () => {
+  assert.equal(cleanNumericDigits(''), '');
+  assert.equal(cleanNumericDigits('abc'), '');
+  assert.equal(cleanNumericDigits('0'), '0');
+  assert.equal(cleanNumericDigits('0500'), '500');
+  assert.equal(cleanNumericDigits('Rp 1.250.000'), '1250000');
+
+  assert.equal(formatThousandID(''), '');
+  assert.equal(formatThousandID('0'), '0');
+  assert.equal(formatThousandID('0500'), '500');
+  assert.equal(formatThousandID('1250000'), '1.250.000');
+  assert.equal(formatThousandID('Rp 25.000'), '25.000');
+
+  assert.equal(parseThousandID(''), 0);
+  assert.equal(parseThousandID('abc'), 0);
+  assert.equal(parseThousandID('0'), 0);
+  assert.equal(parseThousandID('1.250.000'), 1250000);
 });
