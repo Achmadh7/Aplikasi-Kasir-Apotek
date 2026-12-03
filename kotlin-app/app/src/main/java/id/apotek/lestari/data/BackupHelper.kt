@@ -242,7 +242,6 @@ object BackupHelper {
                 val qty = reqInt(o, "qty", label)
                 val price = reqInt(o, "price", label)
                 val subtotal = reqInt(o, "subtotal", label)
-                // Validasi konsistensi subtotal = qty * price.
                 if (subtotal.toLong() != qty.toLong() * price.toLong()) {
                     throw IllegalArgumentException(
                         tr("$label rusak: subtotal $subtotal tidak sama dengan qty $qty x harga $price", "$label is invalid: subtotal $subtotal does not equal qty $qty x price $price")
@@ -372,7 +371,6 @@ object BackupHelper {
                     val qty = reqInt(o, "qty", label)
                     val buyPrice = reqInt(o, "buyPrice", label)
                     val subtotal = reqInt(o, "subtotal", label)
-                    // Validasi konsistensi subtotal = qty * buyPrice.
                     if (subtotal.toLong() != qty.toLong() * buyPrice.toLong()) {
                         throw IllegalArgumentException(
                             tr("$label rusak: subtotal $subtotal tidak sama dengan qty $qty x harga $buyPrice", "$label is invalid: subtotal $subtotal does not equal qty $qty x buy price $buyPrice")

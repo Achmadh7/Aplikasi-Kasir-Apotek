@@ -87,7 +87,7 @@ fun BackupScreen() {
     LaunchedEffect(autoWorkInfo) {
         val info = autoWorkInfo ?: return@LaunchedEffect
         if (!info.state.isFinished) return@LaunchedEffect
-        // Worker menulis stempel terakhir ke prefs saat sukses — baca ulang
+        // Worker menulis stempel terakhir ke prefs saat sukses, baca ulang
         // supaya kartu langsung menampilkannya tanpa buka ulang layar.
         autoTerakhir = prefs.getLong(PREF_AUTO_BACKUP_TERAKHIR, 0L)
         autoNamaTerakhir = prefs.getString(PREF_AUTO_BACKUP_NAMA_TERAKHIR, "") ?: ""

@@ -16,7 +16,7 @@ import java.util.Date
 
 /**
  * Unit test JVM untuk logika murni di Theme.kt (format uang/teks, skala
- * status stok, hitung hari kedaluwarsa) — fungsi-fungsi ini menentukan
+ * status stok, hitung hari kedaluwarsa), fungsi-fungsi ini menentukan
  * angka yang dilihat pengguna di semua layar, jadi regresinya harus
  * tertangkap di CI sebelum APK dibangun.
  */
@@ -64,7 +64,7 @@ class ThemeLogicTest {
     @Test
     fun formatCompactIDR_shortensForChartLabels() {
         // Format aplikasi memang TANPA spasi ("150rb" / "2,5jt" seperti
-        // KDoc fungsinya) — beda dari formatRupiahShort di aplikasi Kasir.
+        // KDoc fungsinya), beda dari formatRupiahShort di aplikasi Kasir.
         assertEquals("0", formatCompactIDR(0))
         assertEquals("999", formatCompactIDR(999))
         assertEquals("96rb", formatCompactIDR(96_000))

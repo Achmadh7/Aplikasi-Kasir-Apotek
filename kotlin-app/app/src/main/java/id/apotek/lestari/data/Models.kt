@@ -1,6 +1,6 @@
 package id.apotek.lestari.data
 
-// Model data lokal (Room) — semua data tersimpan di HP, tanpa server.
+// Model data lokal (Room), semua data tersimpan di HP, tanpa server.
 
 data class Medicine(
     val id: Int = 0,
@@ -49,7 +49,7 @@ data class CashEntry(
     val createdAt: String = ""
 )
 
-// Catatan pembelian dari PBF — murni catatan, tidak terkait Stok/Kas.
+// Catatan pembelian dari PBF, murni catatan, tidak terkait Stok/Kas.
 data class PurchaseItem(
     val medicineName: String = "",
     val qty: Int = 0,

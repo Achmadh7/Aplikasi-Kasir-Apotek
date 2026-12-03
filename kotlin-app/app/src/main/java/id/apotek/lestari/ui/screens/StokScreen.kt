@@ -95,7 +95,7 @@ fun StokScreen(cariAwal: String = "", cariNonce: Int = 0) {
             }
         }
     }
-    // File Excel dibuka/disimpan lewat Storage Access Framework — tanpa izin penyimpanan.
+    // File Excel dibuka/disimpan lewat Storage Access Framework, tanpa izin penyimpanan.
     val templateLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ExcelHelper.MIME_XLSX)) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val current = medicines
@@ -225,7 +225,7 @@ fun StokScreen(cariAwal: String = "", cariNonce: Int = 0) {
                 }
             }
             Spacer(Modifier.height(SpaceL))
-            // Kartu Import / Export / Template Excel — isi banyak obat sekaligus.
+            // Kartu Import / Export / Template Excel, isi banyak obat sekaligus.
             ExpressiveCard(shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

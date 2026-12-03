@@ -44,7 +44,7 @@ import java.util.TimeZone
 /**
  * Unit test JVM untuk logika uang & data (audit 2026-11-04, temuan S1):
  * backup JSON (BackupHelper), impor/ekspor Excel (ExcelHelper), dan hitung
- * hari jatuh tempo PBF. Fungsi-fungsi ini menjaga data penjualan dan uang —
+ * hari jatuh tempo PBF. Fungsi-fungsi ini menjaga data penjualan dan uang,
  * regresinya harus tertangkap di CI, bukan di HP.
  */
 class MoneyLogicTest {
@@ -107,7 +107,7 @@ class MoneyLogicTest {
             BackupHelper.parseJson(root.toString())
         }
         // qty -1 x harga 12000 = subtotal -12000 tetap "konsisten",
-        // jadi cek subtotal saja tidak menangkapnya — cek negatif yang menangkap.
+        // jadi cek subtotal saja tidak menangkapnya, cek negatif yang menangkap.
         val root2 = JSONObject(BackupHelper.buildJson(sampleBackup()))
         root2.getJSONArray("saleItems").getJSONObject(0).put("qty", -1)
         root2.getJSONArray("saleItems").getJSONObject(0).put("subtotal", -12000)
@@ -196,7 +196,7 @@ class MoneyLogicTest {
     @Test
     fun excel_legacySevenColumnFile_getsNoInventedWholesalePrice() {
         // Template lama 7 kolom (tanpa "Harga Jual Grosir"): posisi kolom 5 di
-        // file lama adalah Stok — parser tidak boleh mengarang harga grosir
+        // file lama adalah Stok, parser tidak boleh mengarang harga grosir
         // dari kolom lain (bug N1, audit 2026-10-30).
         val wb = XSSFWorkbook()
         val sheet = wb.createSheet(ExcelHelper.SHEET_STOK)
@@ -361,7 +361,7 @@ class MoneyLogicTest {
 
     @Test
     fun excel_groupedNumberCell_parsesAsFullValue() {
-        // S7: sel angka 12000 berformat #,##0 harus dibaca 12000, bukan 12 —
+        // S7: sel angka 12000 berformat #,##0 harus dibaca 12000, bukan 12,
         // parser dipaksa locale Indonesia (DataFormatter default di CI
         // merendernya "12,000").
         val wb = XSSFWorkbook()
@@ -479,7 +479,7 @@ class MoneyLogicTest {
 
     @Test
     fun rekap_overflow_dijepitBukanDibungkus() {
-        // S8 (audit 2026-11-17): tiga item @ Rp 1 miliar = Rp 3 miliar —
+        // S8 (audit 2026-11-17): tiga item @ Rp 1 miliar = Rp 3 miliar,
         // tanpa perbaikan, revenue/HPP harian dan per obat membungkus
         // jadi negatif (-1.294.967.296); total sudah benar sejak M5.
         val meds = mapOf(
@@ -521,7 +521,6 @@ class MoneyLogicTest {
             totalTransactions = 2, totalItemsSold = 10, totalRevenue = 176000, totalHpp = 132000
         )
         val wb = WorkbookFactory.create(ByteArrayInputStream(ExcelHelper.rekapPenjualanBytes(rekap, "Bulan Ini")))
-        // Sheet 1: Rekap Harian.
         val harian = wb.getSheet(ExcelHelper.SHEET_REKAP_HARIAN)
         assertEquals("Rekap Penjualan \u2014 Bulan Ini", harian.getRow(0).getCell(0).stringCellValue)
         assertEquals("Tanggal", harian.getRow(1).getCell(0).stringCellValue)
@@ -547,7 +546,6 @@ class MoneyLogicTest {
         assertEquals(132000.0, totalRow.getCell(4).numericCellValue, 0.0)
         assertEquals(44000.0, totalRow.getCell(5).numericCellValue, 0.0)
         assertTrue(harian.paneInformation?.isFreezePane == true)
-        // Sheet 2: Per Obat.
         val obat = wb.getSheet(ExcelHelper.SHEET_REKAP_OBAT)
         assertEquals("Nama Obat", obat.getRow(1).getCell(0).stringCellValue)
         assertEquals("HPP (Rp)", obat.getRow(1).getCell(4).stringCellValue)
@@ -558,7 +556,7 @@ class MoneyLogicTest {
         assertEquals(20000.0, obat.getRow(2).getCell(5).numericCellValue, 0.0)
         val obatTotal = obat.getRow(4)
         assertEquals("TOTAL", obatTotal.getCell(0).stringCellValue)
-        // S8: TOTAL per obat diambil dari total rekap — bukan jumlah baris —
+        // S8: TOTAL per obat diambil dari total rekap, bukan jumlah baris,
         // jadi selalu cocok dengan TOTAL sheet Rekap Harian (176000/132000/44000),
         // bukan jumlah baris per obat (148000/112000/36000).
         assertEquals(176000.0, obatTotal.getCell(3).numericCellValue, 0.0)

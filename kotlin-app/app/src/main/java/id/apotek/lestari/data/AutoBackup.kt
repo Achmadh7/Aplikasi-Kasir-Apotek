@@ -179,7 +179,7 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) :
                 .apply()
             Result.success()
         } catch (e: SecurityException) {
-            // Izin folder dicabut pengguna — retry tidak akan menolong.
+            // Izin folder dicabut pengguna, retry tidak akan menolong.
             Result.failure()
         } catch (e: Exception) {
             Result.retry()

@@ -583,7 +583,7 @@ val MIGRATION_9_10 = object : Migration(9, 10) {
 val MIGRATION_10_11 = object : Migration(10, 11) {
     override fun migrate(db: SupportSQLiteDatabase) {
         // Tanggal jatuh tempo untuk pembelian Kredit Faktur PBF. Catatan
-        // lama kosong ('') lewat DEFAULT kolom — tidak ada jatuh tempo.
+        // lama kosong ('') lewat DEFAULT kolom, tidak ada jatuh tempo.
         db.execSQL("ALTER TABLE `purchases` ADD COLUMN `dueDate` TEXT NOT NULL DEFAULT ''")
     }
 }

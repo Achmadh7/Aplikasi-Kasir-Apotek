@@ -17,7 +17,7 @@ import org.junit.Test
 
 /**
  * Unit test JVM untuk logika murni Tutup Buku Bulanan (TB1): kunci
- * bulan, rentang bulan, dan aturan "bulan sudah selesai" — semuanya
+ * bulan, rentang bulan, dan aturan "bulan sudah selesai", semuanya
  * dalam Asia/Jakarta (WIB). Regresinya tertangkap di CI, bukan di HP.
  */
 class TutupBukuLogicTest {
@@ -31,7 +31,7 @@ class TutupBukuLogicTest {
 
     @Test
     fun bulanKeyDariMillis_memakaiWibBukanUtc() {
-        // 1 Nov 2026 00:00 WIB = 31 Okt 2026 17:00 UTC — kunci harus November.
+        // 1 Nov 2026 00:00 WIB = 31 Okt 2026 17:00 UTC, kunci harus November.
         assertEquals("2026-11", bulanKeyDariMillis(wib(2026, 11, 1, 0, 0, 0)))
         assertEquals("2026-10", bulanKeyDariMillis(wib(2026, 10, 31, 23, 59, 59)))
         assertEquals("2025-12", bulanKeyDariMillis(wib(2025, 12, 31, 23, 59, 59)))
@@ -47,7 +47,7 @@ class TutupBukuLogicTest {
         // Tanggal saja (tanpa jam) juga diterima.
         assertEquals("2026-11", bulanKeyDariIso("2026-11-05"))
         // R5 (audit 2026-11-18): pola tanpa milidetik juga dibaca sebagai
-        // UTC — 31 Okt 17:30 UTC = 1 Nov 00:30 WIB.
+        // UTC, 31 Okt 17:30 UTC = 1 Nov 00:30 WIB.
         assertEquals("2026-11", bulanKeyDariIso("2026-10-31T17:30:00Z"))
         assertEquals("2026-11", bulanKeyDariIso("2026-10-31T17:30:00"))
         assertEquals("2026-10", bulanKeyDariIso("2026-10-31T16:30:00Z"))

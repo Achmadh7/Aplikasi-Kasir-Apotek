@@ -53,7 +53,7 @@ import java.util.Date
 fun BerandaScreen(onGoStok: () -> Unit, onGoPengingat: () -> Unit, onGoLaba: () -> Unit, onGoRiwayat: () -> Unit, statusSync: StatusSync, onSyncTap: () -> Unit) {
     var dashboard by remember { mutableStateOf<Dashboard?>(null) }
     var loadError by remember { mutableStateOf<String?>(null) }
-    // Gagal muat daftar obat/pembelian — spanduk Pengingat tidak boleh
+    // Gagal muat daftar obat/pembelian, spanduk Pengingat tidak boleh
     // menyimpulkan "Semua stok aman" dari daftar yang tidak termuat.
     var reminderLoadFailed by remember { mutableStateOf(false) }
     // Cegah tampilan status "semua aman" sebelum data pengingat selesai dimuat.

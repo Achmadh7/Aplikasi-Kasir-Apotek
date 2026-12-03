@@ -132,7 +132,7 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !isDark
                 }
             }
-            // Bahasa aplikasi (id/en) — tersimpan seperti tema, dan disalin
+            // Bahasa aplikasi (id/en), tersimpan seperti tema, dan disalin
             // ke AppLang.code yang dibaca tr() di semua layar.
             var appLang by remember { mutableStateOf(prefs.getString("app_language", "id") ?: "id") }
             AppLang.code = appLang
@@ -421,7 +421,7 @@ fun ApotekApp(isDark: Boolean, onToggleTheme: () -> Unit, appLang: String, onLan
     // Nonce memastikan navigasi berulang dari Pengingat dengan query obat yang sama tetap memicu filter Stok.
     var stokCariAwal by remember { mutableStateOf("") }
     var stokCariNonce by remember { mutableIntStateOf(0) }
-    // Sub-menu yang ditumpuk di atas tab (dari Beranda/Lainnya) — dipakai
+    // Sub-menu yang ditumpuk di atas tab (dari Beranda/Lainnya), dipakai
     // logika Kembali di goToTab dan penyama durasi transisi NavHost.
     val subRoutes = listOf("laba", "pengingat", "riwayat", "backup", "terlaris", "tentang", "pbf", "pemasok", "tutupBuku")
     fun tabPosition(route: String): Int = when (route) {
@@ -1105,7 +1105,7 @@ fun LayarLogin(
 }
 
 // Logo "G" Google digambar dengan Canvas (empat warna resmi di atas cakram
-// putih) — tanpa aset gambar tambahan.
+// putih), tanpa aset gambar tambahan.
 @Composable
 private fun LogoGoogle(modifier: Modifier = Modifier) {
     Canvas(modifier) {

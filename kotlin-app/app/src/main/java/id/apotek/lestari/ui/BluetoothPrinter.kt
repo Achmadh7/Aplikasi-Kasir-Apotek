@@ -108,7 +108,7 @@ fun buildReceiptBytes(sale: Sale): ByteArray {
     line(tr("Metode: ${sale.paymentMethod}", "Method: ${if (sale.paymentMethod.trim().equals("Tunai", ignoreCase = true)) "Cash" else sale.paymentMethod}").take(LINE_WIDTH))
     line("-".repeat(LINE_WIDTH))
     sale.items.forEach { item ->
-        // Jenis harga (Ecer/Grosir) ditempel di belakang nama obat — baris
+        // Jenis harga (Ecer/Grosir) ditempel di belakang nama obat, baris
         // qty x harga tidak cukup lebar untuk label di kertas 32 karakter.
         line((item.medicineName + if (item.priceType == "GROSIR") tr(" (Grosir)", " (Wholesale)") else tr(" (Ecer)", " (Retail)")).take(LINE_WIDTH))
         line(leftRight("  ${item.qty} x ${formatIDR(item.price)}", formatIDR(item.subtotal)))

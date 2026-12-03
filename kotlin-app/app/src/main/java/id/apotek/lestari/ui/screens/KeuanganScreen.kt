@@ -200,7 +200,7 @@ fun KeuanganScreen() {
                 }
             }
             Spacer(Modifier.height(SpaceL))
-            // Kartu Saldo Kas — Forest Emerald Hero Card
+            // Kartu Saldo Kas, Forest Emerald Hero Card
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -303,7 +303,7 @@ fun KeuanganScreen() {
                 }
             }
             Spacer(Modifier.height(SpaceL))
-            // Grafik arus kas — judul + isi mengikuti periode yang dipilih.
+            // Grafik arus kas, judul + isi mengikuti periode yang dipilih.
             // Varian 1: batang dipadatkan (maks 56dp, dulu 110dp) + label nilai per hari.
             ExpressiveCard(shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
@@ -500,7 +500,7 @@ fun CashEntryFormCard(type: String, onDismiss: () -> Unit, onSaved: () -> Unit) 
     var description by remember { mutableStateOf("") }
     var amount by remember { mutableStateOf(TextFieldValue("")) }
     // Tanggal entri (WIB), default hari ini; hanya dikirim ke repo bila user
-    // mengubahnya — bila tidak, repo memakai waktu sekarang (createdAt = null).
+    // mengubahnya, bila tidak, repo memakai waktu sekarang (createdAt = null).
     var entryDate by remember { mutableStateOf(dayKeyID(Date())) }
     var dateChanged by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }

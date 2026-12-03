@@ -188,7 +188,7 @@ fun KasirScreen() {
     LaunchedEffect(medicines) {
         if (medicines.isNotEmpty() && !cartInitialized) {
             if (cart.isEmpty() && savedCart.isNotEmpty()) {
-                // Format lama (berpasangan id+qty) tidak berkelipatan 3 —
+                // Format lama (berpasangan id+qty) tidak berkelipatan 3,
                 // buang saja daripada memulihkan keranjang yang salah tafsir.
                 if (savedCart.size % 3 == 0) {
                     val byId = medicines.associateBy { it.id }
