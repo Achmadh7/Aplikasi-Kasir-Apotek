@@ -50,7 +50,7 @@ fun TutupBukuScreen(onMintaSync: () -> Unit = {}) {
     var konfirmasiBuka by remember { mutableStateOf<String?>(null) }
     var pendingExcel by remember { mutableStateOf<ByteArray?>(null) }
     // Teks untuk dipakai di dalam lambda (tr() tidak boleh dipanggil di
-    // dalam onClick / launcher — tangkap dulu saat komposisi).
+    // dalam onClick / launcher, tangkap dulu saat komposisi).
     val pesanExcelTersimpan = tr("Rekap Excel bulan berhasil disimpan.", "Monthly Excel recap saved.")
     val pesanExcelGagal = tr("Gagal menyimpan rekap Excel.", "Failed to save the Excel recap.")
     val pesanGagalMuat = tr("Gagal memuat rekap: ", "Failed to load recap: ")

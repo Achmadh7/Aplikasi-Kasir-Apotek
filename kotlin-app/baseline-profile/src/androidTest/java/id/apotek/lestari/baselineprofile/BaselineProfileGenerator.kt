@@ -14,7 +14,7 @@ import org.junit.runner.RunWith
  * Generator Baseline Profile Apotek Lestari (optimasi startup, 2026-11-15).
  *
  * Dijalankan lewat tugas Gradle `:app:generateBaselineProfile` (bukan
- * langsung sebagai tes) di HP fisik yang tersambung — POCO F5, API 33+,
+ * langsung sebagai tes) di HP fisik yang tersambung, POCO F5, API 33+,
  * tanpa root. Hasilnya disalin plugin ke
  * `app/src/main/generated/baselineProfiles/` (baseline-prof.txt +
  * startup-prof.txt); commit kedua berkas itu supaya APK release
@@ -62,7 +62,7 @@ class BaselineProfileGenerator {
 
     /**
      * Gerbang login L6: tombol "Lewati — Pakai Tanpa Akun". Kalau HP
-     * sudah masuk (akun tersimpan), gerbang tidak muncul — lewati saja.
+     * sudah masuk (akun tersimpan), gerbang tidak muncul, lewati saja.
      */
     private fun lewatiGerbangJikaAda(device: UiDevice) {
         if (device.wait(Until.hasObject(By.textStartsWith("Lewati")), 5_000)) {

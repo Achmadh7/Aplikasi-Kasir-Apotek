@@ -208,7 +208,6 @@ class SyncManager(private val repository: Repository) {
                 }
             }
 
-            // Gabungkan obat duplikat lokal lalu tandai tombstone di awan.
             tombstoneObatAwan(repository.gabungkanObatDuplikat())
 
             // Push baris kotor per batch 400 (induk dulu, lalu item).

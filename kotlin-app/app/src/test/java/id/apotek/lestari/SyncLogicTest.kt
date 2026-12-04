@@ -20,7 +20,7 @@ import org.junit.Test
 /**
  * Unit test JVM untuk logika sinkronisasi Mode Online (SyncLogic):
  * pemetaan Entity <-> peta dokumen Firestore harus bolak-balik utuh,
- * dan aturan konflik last-write-wins harus konsisten — regresinya
+ * dan aturan konflik last-write-wins harus konsisten, regresinya
  * tertangkap di CI, bukan di HP.
  */
 class SyncLogicTest {

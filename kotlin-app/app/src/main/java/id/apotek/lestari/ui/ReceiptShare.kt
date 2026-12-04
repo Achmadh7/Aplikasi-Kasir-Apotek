@@ -156,7 +156,7 @@ private class ReceiptPrintAdapter(
             val pdf = PrintedPdfDocument(context, attrs)
             try {
                 // Struk panjang dibagi ke beberapa halaman (pas-lebar) supaya
-                // teks tetap terbaca — bukan dikecilkan ke 1 halaman.
+                // teks tetap terbaca, bukan dikecilkan ke 1 halaman.
                 val written = mutableListOf<PageRange>()
                 for (range in pages) {
                     val start = range.start.coerceAtLeast(0)

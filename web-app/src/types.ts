@@ -1,4 +1,4 @@
-// Models & Helpers — 100% compatible with Kotlin Android (Models.kt, SyncLogic.kt, TutupBukuLogic.kt, Theme.kt)
+// Models & Helpers, 100% compatible with Kotlin Android (Models.kt, SyncLogic.kt, TutupBukuLogic.kt, Theme.kt)
 
 export const CATEGORIES = [
   'Obat Bebas',

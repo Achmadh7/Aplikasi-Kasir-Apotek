@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity() {
                     isAppearanceLightNavigationBars = !isDark
                 }
             }
-            // Bahasa aplikasi (id/en) — tersimpan seperti tema, dan disalin
+            // Bahasa aplikasi (id/en), tersimpan seperti tema, dan disalin
             // ke AppLang.code yang dibaca tr() di semua layar.
             var appLang by remember { mutableStateOf(prefs.getString("app_language", "id") ?: "id") }
             AppLang.code = appLang
@@ -1521,7 +1521,7 @@ fun LayarLogin(
 }
 
 // Logo "G" Google digambar dengan Canvas (empat warna resmi di atas cakram
-// putih) — tanpa aset gambar tambahan.
+// putih), tanpa aset gambar tambahan.
 @Composable
 private fun LogoGoogle(modifier: Modifier = Modifier) {
     Canvas(modifier) {

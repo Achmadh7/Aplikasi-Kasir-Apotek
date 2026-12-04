@@ -23,7 +23,7 @@ class AutoBackupTest {
             timeZone = TimeZone.getTimeZone("Asia/Jakarta")
         }.parse("2026-11-12")!!
         // R5 (audit 2026-11-15): stempel jam-menit-detik ditambahkan.
-        // R3 (audit 2026-11-18): + milidetik (SSS) — tengah malam = 000.
+        // R3 (audit 2026-11-18): + milidetik (SSS), tengah malam = 000.
         assertEquals("backup-otomatis-2026-11-12-000000000.json", namaFileBackupOtomatis(tanggal))
     }
 
@@ -31,7 +31,7 @@ class AutoBackupTest {
     fun namaFile_tanpaArgumen_memakaiHariIni() {
         // R3 (audit 2026-11-18): nama memakai milidetik, jadi kesamaan
         // persis dengan "sekarang" yang ditangkap terpisah bisa meleset
-        // bila batas milidetik terlewati di antara dua panggilan — cek
+        // bila batas milidetik terlewati di antara dua panggilan, cek
         // bentuknya saja (tanggal hari ini + 9 digit jam + .json).
         val hariIni = SimpleDateFormat("yyyy-MM-dd", Locale("id", "ID")).apply {
             timeZone = TimeZone.getTimeZone("Asia/Jakarta")
