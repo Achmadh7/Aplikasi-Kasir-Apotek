@@ -201,7 +201,7 @@ fun ReceiptPreviewCard(
                         Text(tr("Metode Bayar", "Payment Method"), color = InvoiceMuted, style = MaterialTheme.typography.bodyMedium)
                         Text(method, color = InvoiceInk, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                     }
-                    if (method == "Tunai") {
+                    if (method.equals("Tunai", ignoreCase = true)) {
                         Spacer(Modifier.height(SpaceS))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(tr("Dibayar", "Paid"), color = InvoiceMuted, style = MaterialTheme.typography.bodyMedium)
@@ -300,7 +300,7 @@ fun InvoiceDetailCard(sale: Sale, modifier: Modifier = Modifier, graphicsLayer: 
             }
             Spacer(Modifier.height(SpaceS))
             Row(horizontalArrangement = Arrangement.spacedBy(SpaceS), modifier = Modifier.fillMaxWidth()) {
-                InvoiceInfoBox(tr("Metode bayar", "Payment method"), if (sale.paymentMethod == "Tunai") tr("Tunai", "Cash") else sale.paymentMethod, Modifier.weight(1f))
+                InvoiceInfoBox(tr("Metode bayar", "Payment method"), if (sale.paymentMethod.equals("Tunai", ignoreCase = true)) tr("Tunai", "Cash") else sale.paymentMethod, Modifier.weight(1f))
                 InvoiceInfoBox(tr("Isi invoice", "Items"), tr("${sale.items.size} item", "${sale.items.size} items"), Modifier.weight(1f))
             }
             Spacer(Modifier.height(SpaceL))
@@ -327,7 +327,7 @@ fun InvoiceDetailCard(sale: Sale, modifier: Modifier = Modifier, graphicsLayer: 
                         Text(tr("Subtotal (${sale.items.size} item)", "Subtotal (${sale.items.size} items)"), color = InvoiceMuted, style = MaterialTheme.typography.bodyMedium)
                         Text(formatIDR(sale.total), color = InvoiceInk, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                     }
-                    if (sale.paymentMethod == "Tunai") {
+                    if (sale.paymentMethod.equals("Tunai", ignoreCase = true)) {
                         Spacer(Modifier.height(SpaceS))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(tr("Dibayar", "Paid"), color = InvoiceMuted, style = MaterialTheme.typography.bodyMedium)
@@ -641,7 +641,7 @@ fun RiwayatScreen() {
                         HorizontalDivider(modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            "${daySales.size} transaksi • ${formatIDR(dayTotal)}",
+                            tr("${daySales.size} transaksi • ${formatIDR(dayTotal)}", "${daySales.size} transactions • ${formatIDR(dayTotal)}"),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                     }

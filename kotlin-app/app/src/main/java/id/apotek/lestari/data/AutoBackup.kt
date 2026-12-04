@@ -72,6 +72,56 @@ fun namaFileBackupOtomatis(tanggal: Date = Date()): String =
         timeZone = TimeZone.getTimeZone("Asia/Jakarta")
     }.format(tanggal) + ".json"
 
+/** Konversi SAF tree URI ke document URI agar createDocument dan query DISPLAY_NAME bekerja. */
+fun safTreeDocumentUri(uri: Uri): Uri =
+    runCatching {
+        val docId = DocumentsContract.getTreeDocumentId(uri)
+        DocumentsContract.buildDocumentUriUsingTree(uri, docId)
+    }.getOrDefault(uri)
+
+internal enum class HasilSimpanSaf { BERHASIL, RETRY, GAGAL_IZIN }
+
+internal inline fun <T> simpanSafBertahap(
+    createTemp: () -> T?,
+    writeTemp: (T) -> Boolean,
+    renameTemp: (T) -> T?,
+    deleteTemp: (T) -> Unit
+): HasilSimpanSaf {
+    var tempRef: T? = null
+    return try {
+        tempRef = createTemp() ?: return HasilSimpanSaf.RETRY
+        val tulisOk = try {
+            writeTemp(tempRef)
+        } catch (e: SecurityException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+        if (!tulisOk) {
+            runCatching { deleteTemp(tempRef) }
+            return HasilSimpanSaf.RETRY
+        }
+        val finalRef = try {
+            renameTemp(tempRef)
+        } catch (e: SecurityException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        if (finalRef == null) {
+            runCatching { deleteTemp(tempRef) }
+            return HasilSimpanSaf.RETRY
+        }
+        HasilSimpanSaf.BERHASIL
+    } catch (_: SecurityException) {
+        if (tempRef != null) runCatching { deleteTemp(tempRef) }
+        HasilSimpanSaf.GAGAL_IZIN
+    } catch (_: Exception) {
+        if (tempRef != null) runCatching { deleteTemp(tempRef) }
+        HasilSimpanSaf.RETRY
+    }
+}
+
 /** Hapus file *.tmp di folder backup yang lebih lama dari 1 jam. */
 private fun sapuTmpLama(context: Context, folderUri: Uri) {
     val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
@@ -144,45 +194,40 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) :
         if (!DatabaseProvider.isInitialized()) DatabaseProvider.init(applicationContext)
         val hasil = Repository().exportBackup()
         if (hasil !is ApiResult.Success) return Result.retry()
-        return try {
-            val nama = namaFileBackupOtomatis()
-            // Tulis ke file sementara lalu rename agar kegagalan tulis tidak meninggalkan file rusak.
-            val tempUri = DocumentsContract.createDocument(
-                applicationContext.contentResolver, folderUri, "application/json", "$nama.tmp"
-            ) ?: return Result.retry()
-            val tulisOk = try {
+        val parentDocUri = safTreeDocumentUri(folderUri)
+        val nama = namaFileBackupOtomatis()
+        val payloadBytes = hasil.data.toByteArray(Charsets.UTF_8)
+        val statusSimpan = simpanSafBertahap(
+            createTemp = {
+                DocumentsContract.createDocument(
+                    applicationContext.contentResolver, parentDocUri, "application/json", "$nama.tmp"
+                )
+            },
+            writeTemp = { tempUri ->
                 applicationContext.contentResolver.openOutputStream(tempUri)?.use {
-                    it.write(hasil.data.toByteArray(Charsets.UTF_8))
+                    it.write(payloadBytes)
                 } != null
-            } catch (e: Exception) {
-                false
-            }
-            if (!tulisOk) {
-                runCatching { DocumentsContract.deleteDocument(applicationContext.contentResolver, tempUri) }
-                return Result.retry()
-            }
-            val finalUri = try {
+            },
+            renameTemp = { tempUri ->
                 DocumentsContract.renameDocument(applicationContext.contentResolver, tempUri, nama)
-            } catch (e: Exception) {
-                null
+            },
+            deleteTemp = { tempUri ->
+                DocumentsContract.deleteDocument(applicationContext.contentResolver, tempUri)
             }
-            if (finalUri == null) {
-                runCatching { DocumentsContract.deleteDocument(applicationContext.contentResolver, tempUri) }
-                return Result.retry()
+        )
+        return when (statusSimpan) {
+            HasilSimpanSaf.GAGAL_IZIN -> Result.failure() // Izin folder dicabut pengguna.
+            HasilSimpanSaf.RETRY -> Result.retry()
+            HasilSimpanSaf.BERHASIL -> {
+                val stamp = System.currentTimeMillis()
+                prefs.edit()
+                    .putLong(PREF_AUTO_BACKUP_TERAKHIR, stamp)
+                    .putString(PREF_AUTO_BACKUP_NAMA_TERAKHIR, nama)
+                    .putLong("last_backup_at", stamp)
+                    .putString("last_backup_name", nama)
+                    .apply()
+                Result.success()
             }
-            val stamp = System.currentTimeMillis()
-            prefs.edit()
-                .putLong(PREF_AUTO_BACKUP_TERAKHIR, stamp)
-                .putString(PREF_AUTO_BACKUP_NAMA_TERAKHIR, nama)
-                .putLong("last_backup_at", stamp)
-                .putString("last_backup_name", nama)
-                .apply()
-            Result.success()
-        } catch (e: SecurityException) {
-            // Izin folder dicabut pengguna — retry tidak akan menolong.
-            Result.failure()
-        } catch (e: Exception) {
-            Result.retry()
         }
     }
 }

@@ -116,7 +116,8 @@ fun BackupScreen() {
             return@rememberLauncherForActivityResult
         }
         val nama = runCatching {
-            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            val docUri = safTreeDocumentUri(uri)
+            context.contentResolver.query(docUri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
         }.getOrNull()?.takeIf { it.isNotBlank() } ?: tr("Folder pilihan", "Chosen folder")
         prefs.edit()
             .putString(PREF_AUTO_BACKUP_FOLDER_URI, uri.toString())

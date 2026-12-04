@@ -19,34 +19,38 @@ import android.print.PrintDocumentInfo
 import android.print.PrintManager
 import android.print.pdf.PrintedPdfDocument
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 
 // Tangkap struk menjadi PNG untuk bagikan/cetak; indeks halaman PrintDocumentAdapter dimulai dari 0.
 
-/** Simpan bitmap struk sebagai PNG di cache dan bagikan; bersihkan file lama setelah penulisan baru selesai. */
-fun shareReceiptBitmap(context: Context, bitmap: Bitmap, invoiceNo: String) {
+/** Simpan bitmap struk sebagai PNG di cache (IO) dan bagikan; bersihkan file lama setelah penulisan baru selesai. */
+suspend fun shareReceiptBitmap(context: Context, bitmap: Bitmap, invoiceNo: String) {
     if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
         throw IllegalStateException(tr("Struk belum siap dibagikan", "The receipt is not ready to share"))
     }
     try {
-        val dir = File(context.cacheDir, "receipts").apply { mkdirs() }
-        // Sanitasi '/' pada nomor invoice ("INV - dd/MM/yy") agar tidak terbaca sebagai pemisah subdirektori.
-        val safeName = invoiceNo.replace(Regex("[^A-Za-z0-9._-]"), "-").replace(Regex("-+"), "-")
-        val file = File(dir, "Struk-$safeName-${System.currentTimeMillis()}.png")
-        FileOutputStream(file).use { out ->
-            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
-                throw IOException("Gagal menulis gambar struk")
+        val uri = withContext(Dispatchers.IO) {
+            val dir = File(context.cacheDir, "receipts").apply { mkdirs() }
+            // Sanitasi '/' pada nomor invoice ("INV - dd/MM/yy") agar tidak terbaca sebagai pemisah subdirektori.
+            val safeName = invoiceNo.replace(Regex("[^A-Za-z0-9._-]"), "-").replace(Regex("-+"), "-")
+            val file = File(dir, "Struk-$safeName-${System.currentTimeMillis()}.png")
+            FileOutputStream(file).use { out ->
+                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                    throw IOException("Gagal menulis gambar struk")
+                }
             }
+            // Bersihkan PNG struk lama (> 1 jam) selain file yang baru ditulis ini
+            // supaya URI struk yang baru dibagikan ke aplikasi lain tetap terbaca.
+            val batasRetensi = System.currentTimeMillis() - 3_600_000L
+            dir.listFiles()?.filter { it != file && it.lastModified() < batasRetensi }?.forEach {
+                runCatching { it.delete() }
+            }
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         }
-        // Bersihkan PNG struk lama (> 1 jam) selain file yang baru ditulis ini
-        // supaya URI struk yang baru dibagikan ke aplikasi lain tetap terbaca.
-        val batasRetensi = System.currentTimeMillis() - 3_600_000L
-        dir.listFiles()?.filter { it != file && it.lastModified() < batasRetensi }?.forEach {
-            runCatching { it.delete() }
-        }
-        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "image/png"
             putExtra(Intent.EXTRA_STREAM, uri)

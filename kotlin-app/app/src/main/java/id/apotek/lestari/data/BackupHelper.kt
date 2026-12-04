@@ -46,6 +46,7 @@ object BackupHelper {
             o.put("id", m.id)
             o.put("name", m.name)
             o.put("category", m.category)
+            o.put("medicineType", m.medicineType)
             o.put("unit", m.unit)
             o.put("sellPrice", m.sellPrice)
             o.put("wholesalePrice", m.wholesalePrice)
@@ -194,6 +195,7 @@ object BackupHelper {
                         id = reqInt(o, "id", label),
                         name = reqString(o, "name", label),
                         category = o.optString("category", "Umum"),
+                        medicineType = o.optString("medicineType", "").trim(),
                         unit = o.optString("unit", "Strip"),
                         buyPrice = o.optInt("buyPrice", 0),
                         sellPrice = reqInt(o, "sellPrice", label),

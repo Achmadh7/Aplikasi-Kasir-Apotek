@@ -110,7 +110,7 @@ class Repository {
 
 
     private fun MedicineEntity.toModel() = Medicine(
-        id, name, category, unit, buyPrice, sellPrice, wholesalePrice, stock, expiryDate, barcode, createdAt
+        id, name, category, medicineType, unit, buyPrice, sellPrice, wholesalePrice, stock, expiryDate, barcode, createdAt
     )
 
     private fun CashEntryEntity.toModel() = CashEntry(
@@ -156,16 +156,12 @@ class Repository {
                 else if (e.type == "out") monthOut += e.amount
             }
         }
-        // Stok perlu perhatian: Habis (0) + Rendah (1-9) pada skala status
-        // stok yang baru — dipakai Beranda sebagai penanda ada stok mendesak.
-        val lowStockCount = meds.count { it.stock < 10 }
         // Sertakan obat yang sudah lewat tanggal maupun akan kedaluwarsa dalam 30 hari ke depan (WIB).
         val expiringCount = meds.count {
             val exp = it.expiryDate
             !exp.isNullOrBlank() && exp <= in30Key
         }
         val todaySales = salesRows.filter { (instantOf(it.createdAt) ?: -1) in startToday until endToday }
-        val monthSales = salesRows.filter { (instantOf(it.createdAt) ?: -1) in startMonth until endToday }
         // "Obat yang Terjual" di Beranda hanya dari penjualan hari ini.
         val todaySaleIds = todaySales.map { it.id }.toSet()
         val bestSellers = items.filter { it.saleId in todaySaleIds }
@@ -190,27 +186,16 @@ class Repository {
         Dashboard(
             todayIn = todayIn.toIntClamped(), yesterdayIn = yesterdayIn.toIntClamped(), todayOut = todayOut.toIntClamped(), todayProfit = (todayIn - todayOut).toIntClamped(),
             monthIn = monthIn.toIntClamped(), monthOut = monthOut.toIntClamped(), monthProfit = (monthIn - monthOut).toIntClamped(),
-            totalMedicines = meds.size, lowStockCount = lowStockCount, expiringCount = expiringCount,
-            totalSalesToday = todaySales.size, totalSalesMonth = monthSales.size, bestSellers = bestSellers, last7Days = last7Days,
-            // "Penjualan Terakhir" di Beranda juga hanya hari ini.
-            recentSales = todaySales.take(5).map { RecentSale(it.id, it.invoiceNo, it.total, it.createdAt) }
+            totalMedicines = meds.size, expiringCount = expiringCount,
+            bestSellers = bestSellers, last7Days = last7Days
         )
     }
 
     suspend fun listMedicines(search: String = ""): ApiResult<ListMedicinesResponse> = call {
-        val rows = DatabaseProvider.db.medicineDao().getAll()
+        val dao = DatabaseProvider.db.medicineDao()
         val q = search.trim()
-        val filtered = if (q.isBlank()) rows else rows.filter {
-            it.name.contains(q, ignoreCase = true) ||
-                it.category.contains(q, ignoreCase = true) ||
-                (it.barcode?.contains(q, ignoreCase = true) == true)
-        }
+        val filtered = if (q.isBlank()) dao.getAll() else dao.searchActive(q)
         ListMedicinesResponse(filtered.map { it.toModel() })
-    }
-
-    suspend fun findByBarcode(code: String): ApiResult<FindByBarcodeResponse> = call {
-        val med = DatabaseProvider.db.medicineDao().findByBarcode(code.trim())
-        FindByBarcodeResponse(med?.toModel())
     }
 
     suspend fun createMedicine(args: MedicineArgs): ApiResult<IdResponse> = call {
@@ -230,7 +215,7 @@ class Repository {
                 // Hidupkan ulang tombstone jika barcode sama agar tidak menabrak indeks unik SQLite.
                 dao.update(
                     dup.copy(
-                        name = args.name, category = args.category, unit = args.unit,
+                        name = args.name, category = args.category, medicineType = args.medicineType.trim(), unit = args.unit,
                         sellPrice = args.sellPrice,
                         buyPrice = args.buyPrice,
                         wholesalePrice = args.wholesalePrice, stock = args.stock,
@@ -243,7 +228,7 @@ class Repository {
         }
         val id = dao.insert(
             MedicineEntity(
-                name = args.name, category = args.category, unit = args.unit,
+                name = args.name, category = args.category, medicineType = args.medicineType.trim(), unit = args.unit,
                 buyPrice = args.buyPrice, sellPrice = args.sellPrice,
                 wholesalePrice = args.wholesalePrice,
                 stock = args.stock,
@@ -272,7 +257,9 @@ class Repository {
         val old = dao.getById(args.id)
         val changed = dao.update(
             MedicineEntity(
-                id = args.id, name = args.name, category = args.category, unit = args.unit,
+                id = args.id, name = args.name, category = args.category,
+                medicineType = (args.medicineType ?: old?.medicineType ?: "").trim(),
+                unit = args.unit,
                 buyPrice = args.buyPrice, sellPrice = args.sellPrice,
                 wholesalePrice = args.wholesalePrice,
                 stock = args.stock,
@@ -340,7 +327,9 @@ class Repository {
                 if (existing != null) {
                     dao.update(
                         existing.copy(
-                            name = item.name, category = item.category, unit = item.unit,
+                            name = item.name, category = item.category,
+                            medicineType = item.medicineType.trim().ifBlank { existing.medicineType },
+                            unit = item.unit,
                             sellPrice = if (item.sellPrice > 0) item.sellPrice else existing.sellPrice,
                             // Pertahankan nilai grosir/beli/kadaluarsa/barcode lama bila sel impor kosong.
                             wholesalePrice = if (item.wholesalePrice > 0) item.wholesalePrice else existing.wholesalePrice,
@@ -355,7 +344,7 @@ class Repository {
                 } else {
                     dao.insert(
                         MedicineEntity(
-                            name = item.name, category = item.category, unit = item.unit,
+                            name = item.name, category = item.category, medicineType = item.medicineType.trim(), unit = item.unit,
                             buyPrice = item.buyPrice, sellPrice = item.sellPrice,
                             wholesalePrice = item.wholesalePrice,
                             stock = item.stock,
@@ -369,12 +358,6 @@ class Repository {
         }
         BulkImportResponse(inserted = inserted, updated = updated, skipped = skipped, total = args.items.size)
     }
-
-    suspend fun downloadTemplate(): ApiResult<DownloadResponse> =
-        ApiResult.Error("Download template tidak tersedia di mode offline")
-
-    suspend fun downloadExport(): ApiResult<DownloadResponse> =
-        ApiResult.Error("Export tidak tersedia di mode offline")
 
 
     suspend fun createSale(args: CreateSaleArgs, context: Context? = null): ApiResult<CreateSaleResponse> = call {
@@ -526,7 +509,8 @@ class Repository {
 
     // Muat seluruh entri kas agar perhitungan Saldo Kas selalu lengkap.
     suspend fun listCashEntries(limit: Int = Int.MAX_VALUE): ApiResult<ListCashResponse> = call {
-        val entries = DatabaseProvider.db.cashDao().getAll().take(limit).map { it.toModel() }
+        val dao = DatabaseProvider.db.cashDao()
+        val entries = (if (limit == Int.MAX_VALUE) dao.getAll() else dao.getRecent(limit)).map { it.toModel() }
         ListCashResponse(entries)
     }
 
@@ -600,7 +584,6 @@ class Repository {
 
         val periodOut = entries.filter { it.type == "out" && inPeriod(it.createdAt) }
         val operationalExpense = periodOut.filter { !it.category.trim().equals("Beli Stok", ignoreCase = true) }.sumOf { it.amount.toLong() }.toIntClamped()
-        val stockPurchaseExpense = periodOut.filter { it.category.trim().equals("Beli Stok", ignoreCase = true) }.sumOf { it.amount.toLong() }.toIntClamped()
         val laba = hitungLaba(revenue, hpp, operationalExpense)
         val netProfit = laba.netProfit
         val marginPct = laba.marginPct
@@ -609,7 +592,6 @@ class Repository {
         val medAgg = linkedMapOf<Int, Agg>()
         val medName = mutableMapOf<Int, String>()
         val medCategory = mutableMapOf<Int, String>()
-        val catAgg = linkedMapOf<String, Agg>()
         for (it in periodItems) {
             val category = medById[it.medicineId]?.category ?: "Lainnya"
             val cur = medAgg.getOrPut(it.medicineId) { Agg() }
@@ -617,14 +599,9 @@ class Repository {
             // Nama tampilan: nama obat saat ini, fallback ke snapshot nama item.
             medName[it.medicineId] = medById[it.medicineId]?.name ?: it.medicineName
             medCategory[it.medicineId] = category
-            val cc = catAgg.getOrPut(category) { Agg() }
-            cc.qty += it.qty; cc.revenue += it.subtotal.toLong()
         }
         val byMedicine = medAgg.entries.map { (id, a) ->
             ProfitByMedicine(medName[id] ?: "", medCategory[id] ?: "Lainnya", a.qty, a.revenue.toIntClamped())
-        }.sortedByDescending { it.revenue }
-        val byCategory = catAgg.entries.map { (category, a) ->
-            ProfitByCategory(category, a.qty, a.revenue.toIntClamped())
         }.sortedByDescending { it.revenue }
 
         // Mode "Hari Ini" tetap menampilkan grafik 7 hari terakhir; mode "Semua" dibatasi 365 hari.
@@ -681,10 +658,10 @@ class Repository {
             marginPct = marginPct, hpp = laba.hpp,
             grossProfit = laba.grossProfit, grossMarginPct = laba.grossMarginPct,
             operationalExpense = operationalExpense,
-            stockPurchaseExpense = stockPurchaseExpense, netProfit = netProfit,
+            netProfit = netProfit,
             transactionCount = periodSales.size, itemsSold = itemsSold,
             byMedicine = byMedicine,
-            byCategory = byCategory, daily = daily
+            daily = daily
         )
     }
 
@@ -744,19 +721,35 @@ class Repository {
         val (start, end) = rentangBulan(bulan)
             ?: throw IllegalArgumentException(tr("Bulan tidak valid: $bulan", "Invalid month: $bulan"))
         val db = DatabaseProvider.db
-        val salesRows = db.saleDao().getAll()
-        val items = db.saleDao().getAllItems()
+        val sinceIso = sqlWindowStart(start)
+        val salesRows = db.saleDao().getSince(sinceIso)
+        val items = db.saleDao().getItemsSince(sinceIso)
         val meds = db.medicineDao().getAll()
-        val medById = meds.associateBy { it.id }
-        agregatRekapPenjualan(salesRows, items, medById, start, end, bulan)
+        withContext(Dispatchers.Default) {
+            val medById = meds.associateBy { it.id }
+            agregatRekapPenjualan(salesRows, items, medById, start, end, bulan)
+        }
+    }
+
+    /** Rekap penjualan banyak bulan dalam satu baca database untuk TutupBukuScreen. */
+    suspend fun getRekapPenjualanBulanan(bulanList: List<String>): ApiResult<Map<String, RekapPenjualan>> = call {
+        val rentangList = bulanList.distinct().mapNotNull { b -> rentangBulan(b)?.let { b to it } }
+        if (rentangList.isEmpty()) return@call emptyMap()
+        val minStart = rentangList.minOf { it.second.first }
+        val db = DatabaseProvider.db
+        val sinceIso = sqlWindowStart(minStart)
+        val salesRows = db.saleDao().getSince(sinceIso)
+        val items = db.saleDao().getItemsSince(sinceIso)
+        val meds = db.medicineDao().getAll()
+        withContext(Dispatchers.Default) {
+            val medById = meds.associateBy { it.id }
+            agregatRekapPenjualanPerBulan(rentangList.map { it.first }, salesRows, items, medById)
+        }
     }
 
 
     suspend fun getBestSellers(period: String = "month"): ApiResult<List<BestSeller>> = call {
         val db = DatabaseProvider.db
-        val salesRows = db.saleDao().getAll()
-        val items = db.saleDao().getAllItems()
-        val medById = db.medicineDao().getAll().associateBy { it.id }
         val startToday = jakartaDayStartMillis(0)
         val endToday = jakartaDayStartMillis(1)
         val startMonth = jakartaMonthStartMillis()
@@ -769,6 +762,10 @@ class Repository {
             else -> throw IllegalArgumentException(tr("Periode tidak dikenal: $period", "Unknown period: $period"))
         }
         val end = if (period == "all") Long.MAX_VALUE else endToday
+        val sinceIso = if (period == "all") null else sqlWindowStart(start)
+        val salesRows = if (sinceIso != null) db.saleDao().getSince(sinceIso) else db.saleDao().getAll()
+        val items = if (sinceIso != null) db.saleDao().getItemsSince(sinceIso) else db.saleDao().getAllItems()
+        val medById = db.medicineDao().getAll().associateBy { it.id }
         fun inPeriod(iso: String): Boolean {
             val t = parseISODate(iso)?.time ?: return false
             return t in start until end
@@ -780,12 +777,6 @@ class Repository {
             .sortedByDescending { it.qty }
             .take(20)
     }
-
-    suspend fun downloadProfitReport(period: String = "month"): ApiResult<DownloadResponse> =
-        ApiResult.Error("Download laporan tidak tersedia di mode offline")
-
-    suspend fun getWebAppManifest(): ApiResult<ManifestResponse> =
-        ApiResult.Error("Manifest web tidak tersedia di mode offline")
 
     // Pembelian PBF bersifat catatan saja (tidak mengubah stok, saldo kas, atau harga beli obat).
 
@@ -1024,12 +1015,12 @@ class Repository {
             suppliers = db.supplierDao().getAll(),
             closedMonths = db.closedMonthDao().getAll().map { it.bulan }
         )
-        BackupHelper.buildJson(data)
+        withContext(Dispatchers.Default) { BackupHelper.buildJson(data) }
     }
 
     /** Baca dan validasi JSON backup untuk pratinjau tanpa mengubah database lokal. */
     suspend fun previewBackup(json: String): ApiResult<Pair<BackupData, BackupData>> = call {
-        val fileData = BackupHelper.parseJson(json) // melempar kalau format bukan backup
+        val fileData = withContext(Dispatchers.Default) { BackupHelper.parseJson(json) } // melempar kalau format bukan backup
         val db = DatabaseProvider.db
         val current = BackupData(
             medicines = db.medicineDao().getAll(),
@@ -1045,7 +1036,7 @@ class Repository {
 
     /** Ganti seluruh data lokal dari backup JSON secara atomik (mempertahankan ID relasi). */
     suspend fun importBackup(json: String): ApiResult<String> = call {
-        val data = BackupHelper.parseJson(json) // melempar kalau format bukan backup
+        val data = withContext(Dispatchers.Default) { BackupHelper.parseJson(json) } // melempar kalau format bukan backup
         val db = DatabaseProvider.db
         val restoreAt = nowMillis()
         db.withTransaction {
@@ -1092,7 +1083,6 @@ class Repository {
     suspend fun itemPbfKotor(): List<PurchaseItemEntity> = DatabaseProvider.db.purchaseDao().getKotorItems()
     suspend fun pemasokKotor(): List<SupplierEntity> = DatabaseProvider.db.supplierDao().getKotor()
 
-    /** True jika ada baris kotor di tabel mana pun; mencegah putaran sync kosong. */
     /** Kosongkan semua tabel lokal (Reset Semua Data). */
     suspend fun hapusSemuaDataLokal() {
         withContext(Dispatchers.IO) { DatabaseProvider.db.clearAllTables() }
@@ -1184,6 +1174,10 @@ class Repository {
     suspend fun pembelianByIdSync(id: Int): PurchaseEntity? =
         DatabaseProvider.db.purchaseDao().getByIdAny(id)
 
+    /** Jalankan sekumpulan operasi Room secara atomik dalam satu transaksi WAL. */
+    suspend fun <T> dalamTransaksi(block: suspend () -> T): T =
+        DatabaseProvider.db.withTransaction { block() }
+
     /** Terapkan baris obat LWW dari awan dan gabungkan duplikat beridentitas sama; kembalikan remoteId duplikat bila ada. */
     suspend fun terapkanRemoteObat(e: MedicineEntity): String? {
         val dao = DatabaseProvider.db.medicineDao()
@@ -1235,15 +1229,16 @@ class Repository {
     /** Gabungkan obat duplikat lokal dan alihkan itemnya; kembalikan daftar remoteId terhapus untuk dibersihkan di awan. */
     suspend fun gabungkanObatDuplikat(): List<String> {
         val db = DatabaseProvider.db
+        fun keyOf(m: MedicineEntity) = Pair(
+            Triple(m.name.trim().lowercase(), m.category.trim().lowercase(), m.unit.trim().lowercase()),
+            m.barcode?.trim()?.lowercase()?.ifBlank { null }
+        )
+        // Skip membuka transaksi tulis saat tidak ada kandidat duplikat.
+        if (db.medicineDao().getAll().groupBy(::keyOf).values.none { it.size >= 2 }) return emptyList()
         val dihapus = mutableListOf<String>()
         val sekarang = nowMillis()
         db.withTransaction {
-            val grup = db.medicineDao().getAll().groupBy {
-                Pair(
-                    Triple(it.name.trim().lowercase(), it.category.trim().lowercase(), it.unit.trim().lowercase()),
-                    it.barcode?.trim()?.lowercase()?.ifBlank { null }
-                )
-            }
+            val grup = db.medicineDao().getAll().groupBy(::keyOf)
             for ((_, baris) in grup) {
                 if (baris.size < 2) continue
                 val dipertahankan = baris.sortedWith(compareByDescending<MedicineEntity> { it.updatedAt }.thenBy { it.id }).first()
@@ -1252,12 +1247,10 @@ class Repository {
                 for (lain in baris) {
                     if (lain.id == dipertahankan.id) continue
                     // Lewati penggabungan jika obat kalah dipakai oleh item di bulan tertutup.
-                    val saleIds = db.saleDao().saleIdsForMedicine(lain.id)
-                    var adaTertutup = false
-                    for (sid in saleIds) {
-                        val induk = db.saleDao().getByIdAny(sid)
-                        val bulan = induk?.createdAt?.let { bulanKeyDariIso(it) }
-                        if (bulan != null && bulanTerkunci(bulan)) { adaTertutup = true; break }
+                    val saleDates = db.saleDao().saleDatesForMedicine(lain.id)
+                    val adaTertutup = saleDates.any { iso ->
+                        val bulan = bulanKeyDariIso(iso)
+                        bulan != null && bulanTerkunci(bulan)
                     }
                     if (adaTertutup) continue
                     val terjualKalah = db.saleDao().totalQtyTerjualSetelah(lain.id, dipertahankan.updatedAt)
@@ -1457,7 +1450,6 @@ class Repository {
         DatabaseProvider.db.supplierDao().tandaiBersih(remoteId, updatedAt)
     }
 
-    /** Buang fisik tombstone yang sudah terkirim ke awan. */
     /** Catat di log jika total penjualan awan tidak sama dengan subtotal item tanpa menghapus datanya. */
     suspend fun rekonsiliasiPenjualanDitarik(): Int {
         val dao = DatabaseProvider.db.saleDao()
@@ -1475,13 +1467,15 @@ class Repository {
 
     suspend fun purgeTombstones() {
         val db = DatabaseProvider.db
-        db.medicineDao().purge()
-        db.saleDao().purge()
-        db.saleDao().purgeItems()
-        db.cashDao().purge()
-        db.purchaseDao().purge()
-        db.purchaseDao().purgeItems()
-        db.supplierDao().purge()
+        db.withTransaction {
+            db.medicineDao().purge()
+            db.saleDao().purge()
+            db.saleDao().purgeItems()
+            db.cashDao().purge()
+            db.purchaseDao().purge()
+            db.purchaseDao().purgeItems()
+            db.supplierDao().purge()
+        }
     }
 }
 
@@ -1608,4 +1602,25 @@ fun agregatRekapPenjualan(
         totalRevenue = periodItems.sumOf { it.subtotal.toLong() }.toIntClamped(),
         totalHpp = periodItems.sumOf { it.qty.toLong() * it.buyPrice.toLong() }.toIntClamped()
     )
+}
+
+/** Bangun rekap penjualan untuk banyak bulan sekaligus dalam satu pindai O(S + I + B). */
+fun agregatRekapPenjualanPerBulan(
+    bulanList: List<String>,
+    sales: List<SaleEntity>,
+    items: List<SaleItemEntity>,
+    medById: Map<Int, MedicineEntity>
+): Map<String, RekapPenjualan> {
+    val kunciValid = bulanList.distinct().filter { bulanValid(it) }
+    if (kunciValid.isEmpty()) return emptyMap()
+    val salesByBulan = sales.groupBy { bulanKeyDariIso(it.createdAt) }
+    val itemsBySaleId = items.groupBy { it.saleId }
+    val hasil = LinkedHashMap<String, RekapPenjualan>(kunciValid.size)
+    for (bulan in kunciValid) {
+        val (start, end) = rentangBulan(bulan) ?: continue
+        val salesBulan = salesByBulan[bulan].orEmpty()
+        val itemsBulan = if (salesBulan.isEmpty()) emptyList() else salesBulan.flatMap { itemsBySaleId[it.id].orEmpty() }
+        hasil[bulan] = agregatRekapPenjualan(salesBulan, itemsBulan, medById, start, end, bulan)
+    }
+    return hasil
 }

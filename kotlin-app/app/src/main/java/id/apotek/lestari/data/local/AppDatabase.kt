@@ -27,6 +27,7 @@ data class MedicineEntity(
     @PrimaryKey(autoGenerate = true) val id: Int = 0,
     val name: String,
     val category: String,
+    @ColumnInfo(defaultValue = "") val medicineType: String = "",
     val unit: String,
     val buyPrice: Int,
     val sellPrice: Int,
@@ -155,11 +156,11 @@ interface MedicineDao {
     @Query("SELECT * FROM medicines WHERE terhapus = 0 ORDER BY id DESC")
     suspend fun getAll(): List<MedicineEntity>
 
+    @Query("SELECT * FROM medicines WHERE terhapus = 0 AND (name LIKE '%' || :q || '%' OR category LIKE '%' || :q || '%' OR barcode LIKE '%' || :q || '%') ORDER BY id DESC")
+    suspend fun searchActive(q: String): List<MedicineEntity>
+
     @Query("SELECT * FROM medicines WHERE id = :id AND terhapus = 0")
     suspend fun getById(id: Int): MedicineEntity?
-
-    @Query("SELECT * FROM medicines WHERE barcode = :barcode AND terhapus = 0 LIMIT 1")
-    suspend fun findByBarcode(barcode: String): MedicineEntity?
 
     // Tanpa saringan terhapus: dipakai jalur sinkronisasi (tombstone ikut)
     // dan pemeriksaan barcode saat menghidupkan lagi obat yang terhapus.
@@ -284,8 +285,8 @@ interface SaleDao {
     @Query("UPDATE sale_items SET kotor = 0 WHERE remoteId = :remoteId AND updatedAt = :updatedAt")
     suspend fun tandaiBersihItem(remoteId: String, updatedAt: Long): Int
 
-    @Query("SELECT DISTINCT saleId FROM sale_items WHERE medicineId = :medicineId")
-    suspend fun saleIdsForMedicine(medicineId: Int): List<Int>
+    @Query("SELECT DISTINCT s.createdAt FROM sale_items si INNER JOIN sales s ON s.id = si.saleId WHERE si.medicineId = :medicineId")
+    suspend fun saleDatesForMedicine(medicineId: Int): List<String>
 
     // Alihkan item ke obat pemenang dedup dan tandai kotor agar remoteId baru ikut tersinkron.
     @Query("UPDATE sale_items SET medicineId = :keId, kotor = 1, updatedAt = :now WHERE medicineId = :dariId")
@@ -328,6 +329,9 @@ interface SaleDao {
 interface CashDao {
     @Query("SELECT * FROM cash_entries WHERE terhapus = 0 ORDER BY id DESC")
     suspend fun getAll(): List<CashEntryEntity>
+
+    @Query("SELECT * FROM cash_entries WHERE terhapus = 0 ORDER BY id DESC LIMIT :limit")
+    suspend fun getRecent(limit: Int): List<CashEntryEntity>
 
     @Query("SELECT * FROM cash_entries WHERE terhapus = 0 AND createdAt >= :sinceIso ORDER BY id DESC")
     suspend fun getSince(sinceIso: String): List<CashEntryEntity>
@@ -668,7 +672,13 @@ val MIGRATION_17_18 = object : Migration(17, 18) {
     }
 }
 
-const val DATABASE_VERSION = 18
+val MIGRATION_18_19 = object : Migration(18, 19) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `medicines` ADD COLUMN `medicineType` TEXT NOT NULL DEFAULT ''")
+    }
+}
+
+const val DATABASE_VERSION = 19
 
 @Database(
     entities = [MedicineEntity::class, SaleEntity::class, SaleItemEntity::class, CashEntryEntity::class, PurchaseEntity::class, PurchaseItemEntity::class, SupplierEntity::class, ClosedMonthEntity::class],
@@ -739,7 +749,7 @@ object DatabaseProvider {
                         context.applicationContext,
                         AppDatabase::class.java,
                         "apotek-lestari.db"
-                    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18).build()
+                    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19).build()
                 }
             }
         }

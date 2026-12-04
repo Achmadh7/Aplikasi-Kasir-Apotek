@@ -288,7 +288,7 @@ export const PbfScreen: React.FC = () => {
             onSubmit={handleSavePurchase}
             className="xl:col-span-5 min-w-0 rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-5 space-y-3 text-sm h-fit shadow-[0_1px_2px_rgba(17,40,34,0.04)]"
           >
-            <h3 className="font-extrabold text-base text-[#112822]">Catat Faktur PBF Baru</h3>
+            <h2 className="font-extrabold text-base text-[#112822]">Catat Faktur PBF Baru</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="min-w-0">
                 <label htmlFor="pbf-name" className="block text-xs font-bold text-[#1A1816] mb-1">
@@ -543,7 +543,7 @@ export const PbfScreen: React.FC = () => {
             }}
             className="xl:col-span-4 rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-5 space-y-3 text-sm h-fit shadow-[0_1px_2px_rgba(17,40,34,0.04)]"
           >
-            <h3 className="font-extrabold text-base text-[#112822]">Tambah Supplier PBF</h3>
+            <h2 className="font-extrabold text-base text-[#112822]">Tambah Supplier PBF</h2>
             <div>
               <label htmlFor="sup-name" className="block text-xs font-bold text-[#1A1816] mb-1">
                 Nama Supplier *
@@ -647,9 +647,9 @@ export const PbfScreen: React.FC = () => {
         >
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#CBD7D0]">
             <div>
-              <h3 id="pbf-edit-modal-title" className="text-lg font-extrabold text-[#112822]">
+              <h2 id="pbf-edit-modal-title" className="text-lg font-extrabold text-[#112822]">
                 Edit Faktur PBF
-              </h3>
+              </h2>
               <p className="text-xs text-[#57534E]">
                 Tambah obat yang terlewat atau perbaiki jumlah, harga, dan info faktur.
               </p>

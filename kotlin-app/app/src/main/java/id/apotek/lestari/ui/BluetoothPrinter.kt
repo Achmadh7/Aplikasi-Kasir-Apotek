@@ -11,7 +11,9 @@ import id.apotek.lestari.data.Sale
 import id.apotek.lestari.ui.theme.formatDateTimeID
 import id.apotek.lestari.ui.theme.formatIDR
 import id.apotek.lestari.ui.theme.tr
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -232,19 +234,25 @@ private const val WRITE_TIMEOUT_MS = 10_000L
 /** Mutex cetak: hanya satu pencetakan dalam satu waktu supaya dua struk tidak interleave bila tombol Cetak diketuk 2×. */
 private val printMutex = Mutex()
 
-/** Jalankan blok I/O soket berbatas waktu dan tunggu thread berhenti setelah soket ditutup sebelum mutex dilepas. */
-private fun awaitSocketIo(timeoutMs: Long, timeoutMsg: String, socket: Closeable, block: () -> Unit) {
+/** Jalankan blok I/O soket berbatas waktu dan tangani cancel coroutine dengan menutup soket sebelum mutex dilepas. */
+private suspend fun awaitSocketIo(timeoutMs: Long, timeoutMsg: String, socket: Closeable, block: () -> Unit) {
     val executor = Executors.newSingleThreadExecutor()
+    val future = executor.submit { block() }
     try {
-        val future = executor.submit { block() }
-        try {
-            future.get(timeoutMs, TimeUnit.MILLISECONDS)
-        } catch (_: TimeoutException) {
-            runCatching { socket.close() }
-            throw IOException(timeoutMsg)
-        } catch (e: java.util.concurrent.ExecutionException) {
-            throw e.cause ?: e
+        runInterruptible(Dispatchers.IO) {
+            try {
+                future.get(timeoutMs, TimeUnit.MILLISECONDS)
+            } catch (_: TimeoutException) {
+                runCatching { socket.close() }
+                throw IOException(timeoutMsg)
+            } catch (e: java.util.concurrent.ExecutionException) {
+                throw e.cause ?: e
+            }
         }
+    } catch (e: CancellationException) {
+        future.cancel(true)
+        runCatching { socket.close() }
+        throw e
     } finally {
         executor.shutdownNow()
         runCatching { executor.awaitTermination(1500, TimeUnit.MILLISECONDS) }
@@ -282,6 +290,8 @@ suspend fun printReceiptToPrinter(context: Context, address: String, bytes: Byte
                     runCatching { socket.close() }
                 }
                 Result.success(Unit)
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: SecurityException) {
                 Result.failure(IllegalStateException("Izin Bluetooth belum diberikan"))
             } catch (e: Exception) {

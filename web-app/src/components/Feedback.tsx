@@ -234,9 +234,9 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 <AlertTriangle className="w-5 h-5" aria-hidden="true" />
               </div>
               <div>
-                <h3 id="confirm-modal-title" className="font-bold text-[#112822] text-base">
+                <h2 id="confirm-modal-title" className="font-bold text-[#112822] text-base">
                   {confirmState.title}
-                </h3>
+                </h2>
                 <p className="text-sm text-[#57534E] mt-1">{confirmState.message}</p>
               </div>
             </div>

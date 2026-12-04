@@ -92,9 +92,9 @@ export const BackupAndTutupBukuScreen: React.FC = () => {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-5 space-y-4 shadow-[0_1px_2px_rgba(17,40,34,0.04)]">
-          <h3 className="font-extrabold text-base text-[#112822]">
+          <h2 className="font-extrabold text-base text-[#112822]">
             Backup &amp; Restore (.json Android / Web)
-          </h3>
+          </h2>
           <p className="text-xs text-[#57534E]">
             File JSON dari Web ini bisa di-restore langsung di aplikasi Android, dan file backup dari HP Android juga bisa di-restore di sini.
           </p>
@@ -150,9 +150,9 @@ export const BackupAndTutupBukuScreen: React.FC = () => {
         </div>
 
         <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-5 space-y-3 shadow-[0_1px_2px_rgba(17,40,34,0.04)]">
-          <h3 className="font-extrabold text-base text-[#112822]">
+          <h2 className="font-extrabold text-base text-[#112822]">
             Tutup Buku Bulanan (Kunci Periode)
-          </h3>
+          </h2>
           <p className="text-xs text-[#57534E]">
             Bulan yang sudah ditutup terkunci dari penambahan/penghapusan kas, penjualan, dan faktur PBF.
           </p>

@@ -1,5 +1,4 @@
 // Firebase configuration from kotlin-app/app/google-services.json
-// Syncs Web data to shared `apotek/main/web_{collection}/{remoteId}` (isolated from Android APK `users/{uid}`).
 
 import { initializeApp } from 'firebase/app';
 import {
@@ -19,7 +18,6 @@ import {
   getDocs,
   onSnapshot,
   setDoc,
-  deleteDoc,
   deleteField,
   query,
   runTransaction,
@@ -28,6 +26,7 @@ import {
 } from 'firebase/firestore';
 import { computeAtomicStockUpdates } from './syncMerge';
 import {
+  DEFAULT_AUTHORITY_EMAILS,
   Medicine,
   Sale,
   SaleItem,
@@ -35,7 +34,13 @@ import {
   Purchase,
   PurchaseItem,
   Supplier,
+  isEmailAuthorized,
+  normalizeEmail,
+  normalizeEmailList,
+  resolveAuthorityConfigDoc,
 } from './types';
+
+export { DEFAULT_AUTHORITY_EMAILS, normalizeEmail, isEmailAuthorized };
 
 const firebaseConfig = {
   apiKey: 'AIzaSyCxL9iEy1pvuNjD33i6YIorMf-10hNwEME',
@@ -52,39 +57,11 @@ export const db = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-export const DEFAULT_AUTHORITY_EMAILS = [
-  'achmadhida66@gmail.com',
-  'hanyrahayu19@gmail.com',
-];
-
 export type AuthorityRole = 'owner' | 'kasir';
 
 export interface AuthorityConfig {
   emails: string[];
   ownerEmails: string[];
-}
-
-export function normalizeEmail(email?: string | null): string {
-  return (email || '').trim().toLowerCase();
-}
-
-function normalizeEmailList(list: unknown): string[] {
-  if (!Array.isArray(list)) return [];
-  const seen = new Set<string>();
-  for (const item of list) {
-    if (typeof item !== 'string') continue;
-    const clean = normalizeEmail(item);
-    if (clean && clean.includes('@')) seen.add(clean);
-  }
-  return Array.from(seen);
-}
-
-function resolveOwnerEmails(emails: string[], rawOwners: unknown): string[] {
-  const parsed = normalizeEmailList(rawOwners).filter((e) => emails.includes(e));
-  if (parsed.length > 0) return parsed;
-  const defaults = DEFAULT_AUTHORITY_EMAILS.filter((e) => emails.includes(e));
-  if (defaults.length > 0) return defaults;
-  return emails.length > 0 ? [emails[0]] : [...DEFAULT_AUTHORITY_EMAILS];
 }
 
 const AUTHORITY_CACHE_KEY = 'apotek_lestari_authority_cfg_v1';
@@ -108,7 +85,8 @@ function readAuthorityCache(): AuthorityConfig | null {
 
 function writeAuthorityCache(cfg: AuthorityConfig) {
   try {
-    localStorage.setItem(AUTHORITY_CACHE_KEY, JSON.stringify({ emails: cfg.emails }));
+    const allowed = Array.from(new Set([...cfg.emails, ...cfg.ownerEmails]));
+    localStorage.setItem(AUTHORITY_CACHE_KEY, JSON.stringify({ emails: allowed }));
   } catch {
     // ignore storage quota errors
   }
@@ -127,22 +105,12 @@ export async function fetchAuthorityConfig(seedIfEmpty = false): Promise<Authori
   try {
     const snap = await getDoc(ref);
     if (snap.exists()) {
-      const data = snap.data();
-      const parsed = normalizeEmailList(data?.emails);
-      if (parsed.length > 0) {
-        const cfg = {
-          emails: parsed,
-          ownerEmails: resolveOwnerEmails(parsed, data?.ownerEmails),
-        };
-        writeAuthorityCache(cfg);
-        return cfg;
-      }
+      const cfg = resolveAuthorityConfigDoc(true, snap.data());
+      writeAuthorityCache(cfg);
+      return cfg;
     }
     if (seedIfEmpty) {
-      const defCfg = {
-        emails: [...DEFAULT_AUTHORITY_EMAILS],
-        ownerEmails: [...DEFAULT_AUTHORITY_EMAILS],
-      };
+      const defCfg = resolveAuthorityConfigDoc(false);
       await setDoc(
         ref,
         {
@@ -170,14 +138,14 @@ export async function saveAuthorityConfig(
   emails: string[],
   ownerEmails: string[]
 ): Promise<AuthorityConfig> {
-  const cleanEmails = normalizeEmailList(emails);
-  if (cleanEmails.length === 0) {
-    throw new Error('Minimal harus ada 1 email di kolom Authority.');
-  }
-  const cleanOwners = normalizeEmailList(ownerEmails).filter((e) => cleanEmails.includes(e));
+  const cleanOwners = normalizeEmailList(ownerEmails);
   if (cleanOwners.length === 0) {
     throw new Error('Minimal harus ada 1 akun dengan role Owner.');
   }
+  const cleanEmails = normalizeEmailList([
+    ...(Array.isArray(emails) ? emails : []),
+    ...cleanOwners,
+  ]);
   await setDoc(
     doc(db, 'authority', 'config'),
     {
@@ -190,31 +158,15 @@ export async function saveAuthorityConfig(
   return { emails: cleanEmails, ownerEmails: cleanOwners };
 }
 
-export function isEmailAuthorized(email: string | null | undefined, allowed: string[]): boolean {
-  const norm = normalizeEmail(email);
-  return Boolean(norm) && allowed.includes(norm);
-}
-
 export function subscribeAuthorityConfig(onUpdate: (cfg: AuthorityConfig) => void): () => void {
   const ref = doc(db, 'authority', 'config');
   return onSnapshot(
     ref,
     (snap) => {
-      if (!snap.exists()) {
-        onUpdate({
-          emails: [...DEFAULT_AUTHORITY_EMAILS],
-          ownerEmails: [...DEFAULT_AUTHORITY_EMAILS],
-        });
-        return;
+      const cfg = resolveAuthorityConfigDoc(snap.exists(), snap.exists() ? snap.data() : null);
+      if (snap.exists()) {
+        writeAuthorityCache(cfg);
       }
-      const data = snap.data();
-      const parsed = normalizeEmailList(data?.emails);
-      const emails = parsed.length > 0 ? parsed : [...DEFAULT_AUTHORITY_EMAILS];
-      const cfg = {
-        emails,
-        ownerEmails: resolveOwnerEmails(emails, data?.ownerEmails),
-      };
-      writeAuthorityCache(cfg);
       onUpdate(cfg);
     },
     () => {
@@ -596,43 +548,29 @@ export const FirestoreMapper = {
 };
 
 // Prefix with `web_` so web-app data stays isolated from APK:
-// `web_obat` lives in shared `apotek/main`; sales/profit/cash/PBF/suppliers stay isolated per account in `users/{uid}`.
+// all 7 `web_*` collections live in shared `apotek/main` so Owner and Kasir share ledger & Firestore rules.
 const webCol = (colName: string) => `web_${colName}`;
 const SHARED_ROOT = ['apotek', 'main'] as const;
-const ACCOUNT_SCOPED_COLS = new Set([
+export const SHARED_WEB_COLS = [
+  'obat',
   'penjualan',
   'penjualan_item',
   'kas',
   'pbf',
   'pbf_item',
   'pemasok',
-]);
+] as const;
+const IMMUTABLE_FOR_KASIR_COLS = new Set(['penjualan', 'penjualan_item']);
 
-function colTuple(colName: string, uid?: string): [string, string, string] {
-  if (ACCOUNT_SCOPED_COLS.has(colName)) {
-    if (!uid) throw new Error(`UID akun diperlukan untuk sinkronisasi ${colName}`);
-    return ['users', uid, webCol(colName)];
-  }
+function colTuple(colName: string): [string, string, string] {
   return [SHARED_ROOT[0], SHARED_ROOT[1], webCol(colName)];
-}
-
-export async function pushSingleDoc(
-  colName: string,
-  remoteId: string,
-  data: Record<string, any>,
-  uid?: string
-) {
-  const [r0, r1, cName] = colTuple(colName, uid);
-  const ref = doc(db, r0, r1, cName, remoteId);
-  await setDoc(ref, data);
 }
 
 export async function pushBatchDocs(
   colName: string,
-  items: Array<{ remoteId: string; data: Record<string, any> }>,
-  uid?: string
+  items: Array<{ remoteId: string; data: Record<string, any> }>
 ) {
-  const [r0, r1, cName] = colTuple(colName, uid);
+  const [r0, r1, cName] = colTuple(colName);
   for (let i = 0; i < items.length; i += 400) {
     const batch = writeBatch(db);
     for (const item of items.slice(i, i + 400)) {
@@ -642,43 +580,49 @@ export async function pushBatchDocs(
   }
 }
 
-export async function fetchCollectionDocs(colName: string, sinceMs: number = 0, uid?: string) {
-  const [r0, r1, cName] = colTuple(colName, uid);
+export async function fetchCollectionDocs(colName: string, sinceMs: number = 0) {
+  const [r0, r1, cName] = colTuple(colName);
   const colRef = collection(db, r0, r1, cName);
   const q = sinceMs > 0 ? query(colRef, where('updatedAt', '>', sinceMs)) : colRef;
   const snap = await getDocs(q);
   return snap.docs.map((d) => ({ id: d.id, data: d.data() }));
 }
 
-export async function deleteCloudDoc(colName: string, remoteId: string, uid?: string) {
-  const [r0, r1, cName] = colTuple(colName, uid);
-  await deleteDoc(doc(db, r0, r1, cName, remoteId));
-}
-
 export async function hasLegacyWebMigrationMarker(uid: string): Promise<boolean> {
   try {
     const snap = await getDoc(doc(db, 'users', uid));
-    return snap.exists() && Number(snap.data()?.webMigratedAt) > 0;
+    return snap.exists() && Number(snap.data()?.webAllSharedMigratedAt) > 0;
   } catch {
     return false;
   }
 }
 
-// One-time migration from legacy per-account `users/{uid}/web_obat` into shared `apotek/main/web_obat`.
-// Sales/cash/PBF/suppliers stay scoped to each account under `users/{uid}/web_*`.
+// One-time migration from legacy per-account `users/{uid}/web_*` into shared `apotek/main/web_*`.
 export async function migrateLegacyUserWebData(
   uid: string,
-  existingObat: Array<{ id: string; data: Record<string, any> }>
+  existingByCol: Partial<Record<string, Array<{ id: string; data: Record<string, any> }>>>,
+  isOwner = false
 ): Promise<number> {
   let migrated = 0;
-  const legacySnap = await getDocs(collection(db, 'users', uid, webCol('obat')));
-  if (!legacySnap.empty) {
-    const existingMap = new Map(existingObat.map((d) => [d.id, d]));
+  for (const colName of SHARED_WEB_COLS) {
+    const legacySnap = await getDocs(collection(db, 'users', uid, webCol(colName)));
+    if (legacySnap.empty) continue;
+    const targetList = existingByCol[colName] ?? (existingByCol[colName] = []);
+    const existingMap = new Map(targetList.map((d) => [d.id, d]));
     const toWrite: Array<{ id: string; data: Record<string, any> }> = [];
 
     for (const d of legacySnap.docs) {
       const legacyData = d.data();
       const cur = existingMap.get(d.id);
+      if (!cur && legacyData.terhapus === true) continue;
+      if (
+        cur &&
+        !isOwner &&
+        (IMMUTABLE_FOR_KASIR_COLS.has(colName) ||
+          (colName === 'kas' && (cur.data?.source === 'sale' || legacyData?.source === 'sale')))
+      ) {
+        continue;
+      }
       const legacyUpdated = Number(legacyData.updatedAt) || 0;
       const curUpdated = cur ? Number(cur.data.updatedAt) || 0 : -1;
       if (!cur || legacyUpdated > curUpdated) {
@@ -687,7 +631,7 @@ export async function migrateLegacyUserWebData(
           cur.data = legacyData;
         } else {
           const entry = { id: d.id, data: legacyData };
-          existingObat.push(entry);
+          targetList.push(entry);
           existingMap.set(d.id, entry);
         }
       }
@@ -696,42 +640,60 @@ export async function migrateLegacyUserWebData(
     for (let i = 0; i < toWrite.length; i += 400) {
       const batch = writeBatch(db);
       for (const item of toWrite.slice(i, i + 400)) {
-        batch.set(doc(db, SHARED_ROOT[0], SHARED_ROOT[1], webCol('obat'), item.id), item.data);
+        batch.set(doc(db, SHARED_ROOT[0], SHARED_ROOT[1], webCol(colName), item.id), item.data);
       }
       await batch.commit();
       migrated += Math.min(400, toWrite.length - i);
     }
   }
-  await setDoc(doc(db, 'users', uid), { webMigratedAt: Date.now() }, { merge: true }).catch(() => {});
+  const now = Date.now();
+  await setDoc(
+    doc(db, 'users', uid),
+    { webMigratedAt: now, webAllSharedMigratedAt: now },
+    { merge: true }
+  ).catch(() => {});
   return migrated;
 }
 
-export async function fetchCloudSyncMeta(
-  uid?: string
-): Promise<{ sharedResetAt: number; userResetAt: number }> {
-  const readResetAt = async (ref: ReturnType<typeof doc>) => {
-    try {
-      const snap = await getDoc(ref);
-      return snap.exists() ? Number(snap.data()?.resetAt) || 0 : 0;
-    } catch {
-      return 0;
-    }
+export interface CloudSyncMeta {
+  sharedResetAt: number;
+  userResetAt: number;
+  closedMonths: string[];
+  closedMonthsUpdatedAt: number;
+}
+
+export async function fetchCloudSyncMeta(): Promise<CloudSyncMeta> {
+  let sharedData: Record<string, any> | null = null;
+  try {
+    const snap = await getDoc(doc(db, SHARED_ROOT[0], SHARED_ROOT[1], 'web_meta', 'sync'));
+    sharedData = snap.exists() ? snap.data() : null;
+  } catch {
+    sharedData = null;
+  }
+  return {
+    sharedResetAt: Number(sharedData?.resetAt) || 0,
+    userResetAt: 0,
+    closedMonths: Array.isArray(sharedData?.closedMonths)
+      ? sharedData.closedMonths.filter((b): b is string => typeof b === 'string')
+      : [],
+    closedMonthsUpdatedAt: Number(sharedData?.closedMonthsUpdatedAt) || 0,
   };
-  const sharedPromise = readResetAt(doc(db, SHARED_ROOT[0], SHARED_ROOT[1], 'web_meta', 'sync'));
-  const userPromise = uid
-    ? readResetAt(doc(db, 'users', uid, 'web_meta', 'sync'))
-    : Promise.resolve(0);
-  const [sharedResetAt, userResetAt] = await Promise.all([sharedPromise, userPromise]);
-  return { sharedResetAt, userResetAt };
+}
+
+export async function pushCloudClosedMonths(closedMonths: string[], updatedAt: number) {
+  await setDoc(
+    doc(db, SHARED_ROOT[0], SHARED_ROOT[1], 'web_meta', 'sync'),
+    { closedMonths, closedMonthsUpdatedAt: updatedAt },
+    { merge: true }
+  );
 }
 
 export async function tombstoneCloudDocs(
   colName: string,
   docsToTombstone: Array<{ id: string; data: Record<string, any> }>,
-  updatedAt: number,
-  uid?: string
+  updatedAt: number
 ) {
-  const [r0, r1, cName] = colTuple(colName, uid);
+  const [r0, r1, cName] = colTuple(colName);
   for (let i = 0; i < docsToTombstone.length; i += 400) {
     const batch = writeBatch(db);
     for (const d of docsToTombstone.slice(i, i + 400)) {
@@ -758,7 +720,6 @@ export class StockConflictError extends Error {
 }
 
 export async function commitAtomicSaleToCloud(params: {
-  uid: string;
   deductions: Array<{ medicine: Medicine; qty: number }>;
   sale: Sale;
   items: SaleItem[];
@@ -790,17 +751,17 @@ export async function commitAtomicSaleToCloud(params: {
     });
 
     tx.set(
-      doc(db, 'users', params.uid, webCol('penjualan'), params.sale.remoteId),
+      doc(db, SHARED_ROOT[0], SHARED_ROOT[1], webCol('penjualan'), params.sale.remoteId),
       FirestoreMapper.penjualanToMap(params.sale)
     );
     for (const it of params.items) {
       tx.set(
-        doc(db, 'users', params.uid, webCol('penjualan_item'), it.remoteId),
+        doc(db, SHARED_ROOT[0], SHARED_ROOT[1], webCol('penjualan_item'), it.remoteId),
         FirestoreMapper.itemJualToMap(it)
       );
     }
     tx.set(
-      doc(db, 'users', params.uid, webCol('kas'), params.cash.remoteId),
+      doc(db, SHARED_ROOT[0], SHARED_ROOT[1], webCol('kas'), params.cash.remoteId),
       FirestoreMapper.kasToMap(params.cash)
     );
     return updatedStocks;
@@ -845,18 +806,20 @@ export async function resetAllCloudData(
   };
 
   if (options?.resetSharedMedicines !== false) {
-    await wipeCol(collection(db, SHARED_ROOT[0], SHARED_ROOT[1], webCol('obat')));
+    // Write resetAt before batch deletes so interrupted resets stay idempotent across clients.
     await setDoc(
       doc(db, SHARED_ROOT[0], SHARED_ROOT[1], 'web_meta', 'sync'),
-      { resetAt },
+      { resetAt, closedMonths: [], closedMonthsUpdatedAt: resetAt },
       { merge: true }
     );
+    for (const colName of SHARED_WEB_COLS) {
+      await wipeCol(collection(db, SHARED_ROOT[0], SHARED_ROOT[1], webCol(colName)));
+    }
   }
 
   if (uid) {
-    for (const colName of ACCOUNT_SCOPED_COLS) {
-      await wipeCol(collection(db, 'users', uid, webCol(colName)));
+    for (const colName of SHARED_WEB_COLS) {
+      await wipeCol(collection(db, 'users', uid, webCol(colName))).catch(() => {});
     }
-    await setDoc(doc(db, 'users', uid, 'web_meta', 'sync'), { resetAt }, { merge: true });
   }
 }

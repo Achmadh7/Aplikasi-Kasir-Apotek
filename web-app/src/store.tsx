@@ -23,6 +23,7 @@ import {
   buildUpdatedMedicineFromImport,
   computeDeltaSinceMs,
   computeRealtimeMedicineSinceMs,
+  mergeClosedMonthsLww,
   mergeMedicineDeltaRows,
   mergeSyncIntoState,
   nextMonotonicTimestamp,
@@ -41,6 +42,7 @@ import {
   fetchCollectionDocs,
   fetchCloudSyncMeta,
   pushBatchDocs,
+  pushCloudClosedMonths,
   tombstoneCloudDocs,
   hasLegacyWebMigrationMarker,
   migrateLegacyUserWebData,
@@ -56,7 +58,7 @@ import {
 } from './firebase';
 import { idbDel, idbGet, idbSet } from './idb';
 
-export type SyncStatus = 'NONAKTIF' | 'BELUM_MASUK' | 'PROSES' | 'BERHASIL' | 'GAGAL';
+export type SyncStatus = 'BELUM_MASUK' | 'PROSES' | 'BERHASIL' | 'GAGAL';
 
 const STORAGE_KEY = 'apotek_lestari_web_db_v1';
 const storageKeyForUid = (uid?: string | null) =>
@@ -71,6 +73,7 @@ const emptyDB = (): LocalDB => ({
   purchaseItems: [],
   suppliers: [],
   closedMonths: [],
+  closedMonthsUpdatedAt: 0,
   lastSyncAt: 0,
   pendingCloudReplaceAt: 0,
   lastResetSeenAt: 0,
@@ -88,6 +91,7 @@ function normalizeDB(parsed: any): LocalDB {
     purchaseItems: Array.isArray(parsed.purchaseItems) ? parsed.purchaseItems : [],
     suppliers: Array.isArray(parsed.suppliers) ? parsed.suppliers : [],
     closedMonths: Array.isArray(parsed.closedMonths) ? parsed.closedMonths : [],
+    closedMonthsUpdatedAt: Number(parsed.closedMonthsUpdatedAt) || 0,
     lastSyncAt: Number(parsed.lastSyncAt) || 0,
     pendingCloudReplaceAt: Number(parsed.pendingCloudReplaceAt) || 0,
     lastResetSeenAt: Number(parsed.lastResetSeenAt) || 0,
@@ -175,7 +179,6 @@ interface StoreContextType {
     }
   ) => void;
   markPurchasePaid: (id: number) => void;
-  setPurchaseDueDate: (id: number, dueDate: string) => void;
   deletePurchase: (id: number) => void;
   saveSupplier: (name: string, contact: string, editId?: number) => void;
   deleteSupplier: (id: number) => void;
@@ -343,7 +346,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setIdbReady(false);
       const cfg = await fetchAuthorityConfig(true);
       if (!active) return;
-      if (!isEmailAuthorized(u.email, cfg.emails)) {
+      if (!isEmailAuthorized(u.email, cfg.emails, cfg.ownerEmails)) {
         await wipeLocalSessionData(u.uid);
         await logoutFirebase().catch(() => {});
         if (!active) return;
@@ -362,7 +365,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setDbState(nextDb);
       activeCacheUidRef.current = u.uid;
       setAuthError(null);
-      setAuthorityEmails(cfg.emails);
+      setAuthorityEmails(Array.from(new Set([...cfg.emails, ...cfg.ownerEmails])));
       setOwnerEmails(cfg.ownerEmails);
       setUser(u);
       setIdbReady(true);
@@ -408,9 +411,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     let active = true;
     const unsub = subscribeAuthorityConfig((cfg) => {
       if (!active) return;
-      setAuthorityEmails(cfg.emails);
+      setAuthorityEmails(Array.from(new Set([...cfg.emails, ...cfg.ownerEmails])));
       setOwnerEmails(cfg.ownerEmails);
-      if (!isEmailAuthorized(user.email, cfg.emails)) {
+      if (!isEmailAuthorized(user.email, cfg.emails, cfg.ownerEmails)) {
         setAuthError(
           `Akses dicabut: email ${user.email || '(tanpa email)'} telah dihapus dari kolom Authority.`
         );
@@ -444,7 +447,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const setAuthorityRole = async (email: string, role: AuthorityRole) => {
     const clean = normalizeEmail(email);
-    if (!authorityEmails.includes(clean)) {
+    if (!authorityEmails.includes(clean) && !ownerEmails.includes(clean)) {
       throw new Error('Email tidak ditemukan di kolom Authority.');
     }
     const nextOwners =
@@ -514,12 +517,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const rawSnap = dbRef.current;
       let pushed = 0;
 
-      // Read both shared stock reset meta and per-account transaction reset meta
-      const { sharedResetAt, userResetAt } = await fetchCloudSyncMeta(uid);
-      const snapMed = applyCloudResetEpoch(rawSnap, sharedResetAt, 'medicines');
-      const snap = applyCloudResetEpoch(snapMed, userResetAt, 'account');
+      const {
+        sharedResetAt,
+        closedMonths: remoteClosedMonths,
+        closedMonthsUpdatedAt: remoteClosedMonthsUpdatedAt,
+      } = await fetchCloudSyncMeta();
+      const snap = applyCloudResetEpoch(rawSnap, sharedResetAt, 'all');
+      const closedMerge = mergeClosedMonthsLww({
+        localMonths: snap.closedMonths,
+        localUpdatedAt: snap.closedMonthsUpdatedAt || 0,
+        remoteMonths: remoteClosedMonths,
+        remoteUpdatedAt: remoteClosedMonthsUpdatedAt,
+        isOwner: currentRole === 'owner',
+      });
+      const activeClosedUpdatedAt =
+        closedMerge.shouldPushToCloud && !closedMerge.closedMonthsUpdatedAt
+          ? nextMonotonicTimestamp(Date.now(), 0, snap.lastSyncAt)
+          : closedMerge.closedMonthsUpdatedAt;
 
-      const legacyFlagKey = `apotek_lestari_migrated_shared_${uid}`;
+      const legacyFlagKey = `apotek_lestari_migrated_shared_v2_${uid}`;
       let alreadyMigrated = false;
       try {
         alreadyMigrated = localStorage.getItem(legacyFlagKey) === '1';
@@ -545,14 +561,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         lastResetSeenAt: rawSnap.lastResetSeenAt || 0,
         forceFull,
       });
-      const accountSinceMs = computeDeltaSinceMs({
-        lastSyncAt: snap.lastSyncAt,
-        alreadyMigrated: true,
-        pendingCloudReplaceAt: snap.pendingCloudReplaceAt || 0,
-        remoteResetAt: userResetAt,
-        lastResetSeenAt: rawSnap.lastUserResetSeenAt || 0,
-        forceFull,
-      });
 
       const [
         remObat,
@@ -563,18 +571,29 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         remItemJual,
         remItemPbf,
       ] = await Promise.all([
-        fetchCollectionDocs('obat', sharedSinceMs, uid),
-        fetchCollectionDocs('penjualan', accountSinceMs, uid),
-        fetchCollectionDocs('pbf', accountSinceMs, uid),
-        fetchCollectionDocs('kas', accountSinceMs, uid),
-        fetchCollectionDocs('pemasok', accountSinceMs, uid),
-        fetchCollectionDocs('penjualan_item', accountSinceMs, uid),
-        fetchCollectionDocs('pbf_item', accountSinceMs, uid),
+        fetchCollectionDocs('obat', sharedSinceMs),
+        fetchCollectionDocs('penjualan', sharedSinceMs),
+        fetchCollectionDocs('pbf', sharedSinceMs),
+        fetchCollectionDocs('kas', sharedSinceMs),
+        fetchCollectionDocs('pemasok', sharedSinceMs),
+        fetchCollectionDocs('penjualan_item', sharedSinceMs),
+        fetchCollectionDocs('pbf_item', sharedSinceMs),
       ]);
 
-      // One-time migration of legacy `users/{uid}/web_obat` into shared `apotek/main/web_obat`
       if (!alreadyMigrated) {
-        const migratedCount = await migrateLegacyUserWebData(uid, remObat);
+        const migratedCount = await migrateLegacyUserWebData(
+          uid,
+          {
+            obat: remObat,
+            penjualan: remJual,
+            penjualan_item: remItemJual,
+            kas: remKas,
+            pbf: remPbf,
+            pbf_item: remItemPbf,
+            pemasok: remPemasok,
+          },
+          currentRole === 'owner'
+        );
         pushed += migratedCount;
         try {
           localStorage.setItem(legacyFlagKey, '1');
@@ -622,7 +641,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           marked.push([e.remoteId, e.updatedAt]);
         }
         if (toPush.length > 0) {
-          await pushBatchDocs(colName, toPush, uid);
+          await pushBatchDocs(colName, toPush);
           pushed += toPush.length;
         }
         for (const [rid, uAt] of marked) {
@@ -630,7 +649,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       };
 
-      const closedSet = new Set(snap.closedMonths);
+      const closedSet = new Set(closedMerge.closedMonths);
       const isClosedMonth = (iso?: string | null) => {
         const b = bulanKeyDariIso(iso);
         return Boolean(b && closedSet.has(b));
@@ -642,7 +661,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const canPushMonth = (iso?: string | null) =>
         shouldPushRowForMonth(isClosedMonth(iso), replaceAt);
 
-      // Push dirty local rows from snapshot (parents before children; skip closed months unless restoring)
+      // Push parents before children; skip closed months unless restoring.
       await pushTable(snap.medicines, 'obat', remoteUpdatedMap(remObat), pushedWatermarks.medicines, FirestoreMapper.obatToMap);
       await pushTable(snap.sales, 'penjualan', remoteUpdatedMap(remJual), pushedWatermarks.sales, FirestoreMapper.penjualanToMap, (e) => canPushMonth(e.createdAt));
       await pushTable(snap.purchases, 'pbf', remoteUpdatedMap(remPbf), pushedWatermarks.purchases, FirestoreMapper.pbfToMap, (e) => canPushMonth(e.date));
@@ -682,13 +701,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             (d) => !keepSet.has(d.id) && d.data?.terhapus !== true && (Number(d.data?.updatedAt) || 0) <= replaceAt
           );
           if (staleDocs.length > 0) {
-            await tombstoneCloudDocs(colName, staleDocs, replaceAt, uid);
+            await tombstoneCloudDocs(colName, staleDocs, replaceAt);
             pushed += staleDocs.length;
             for (const d of staleDocs) {
               d.data = { ...d.data, terhapus: true, updatedAt: replaceAt };
             }
           }
         }
+      }
+
+      if (closedMerge.shouldPushToCloud) {
+        await pushCloudClosedMonths(closedMerge.closedMonths, activeClosedUpdatedAt);
       }
 
       // Pull & merge atomically against live React state without clobbering mid-sync mutations
@@ -702,7 +725,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         pbf_item: remItemPbf,
       };
       const nowMs = Date.now();
-      const mergeOpts = { replaceHandledAt: replaceAt, sharedResetAt, userResetAt };
+      const mergeOpts = {
+        replaceHandledAt: replaceAt,
+        remoteResetAt: sharedResetAt,
+        remoteClosedMonths: closedMerge.shouldPushToCloud
+          ? closedMerge.closedMonths
+          : remoteClosedMonths,
+        remoteClosedMonthsUpdatedAt: closedMerge.shouldPushToCloud
+          ? activeClosedUpdatedAt
+          : remoteClosedMonthsUpdatedAt,
+        isOwner: currentRole === 'owner',
+      };
       if (activeCacheUidRef.current !== uid) return;
       const preview = mergeSyncIntoState(
         dbRef.current,
@@ -1046,7 +1079,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (auth.currentUser && isOnline) {
       try {
         const serverStocks = await commitAtomicSaleToCloud({
-          uid: auth.currentUser.uid,
           deductions,
           sale: newSale,
           items: newItems,
@@ -1360,30 +1392,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     queueAutoSync();
   };
 
-  const setPurchaseDueDate = (id: number, dueDate: string) => {
-    const p = dbRef.current.purchases.find((x) => x.id === id);
-    if (!p) return;
-    const bKey = bulanKeyDariIso(p.date);
-    if (bKey && bulanTerkunci(bKey)) {
-      throw new Error(`Bulan ${bKey} sudah ditutup, jatuh tempo tidak bisa diubah`);
-    }
-    const now = Date.now();
-    setDbState((prev) => ({
-      ...prev,
-      purchases: prev.purchases.map((x) =>
-        x.id === id
-          ? {
-              ...x,
-              dueDate: dueDate.trim(),
-              updatedAt: nextMonotonicTimestamp(now, x.updatedAt, prev.lastSyncAt),
-              kotor: true,
-            }
-          : x
-      ),
-    }));
-    queueAutoSync();
-  };
-
   const deletePurchase = (id: number) => {
     const p = dbRef.current.purchases.find((x) => x.id === id);
     if (!p) return;
@@ -1497,7 +1505,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setDbState((prev) => ({
       ...prev,
       closedMonths: [bulan, ...prev.closedMonths].sort().reverse(),
+      closedMonthsUpdatedAt: nextMonotonicTimestamp(
+        Date.now(),
+        prev.closedMonthsUpdatedAt || 0,
+        prev.lastSyncAt
+      ),
     }));
+    queueAutoSync();
   };
 
   const bukaBulan = (bulan: string) => {
@@ -1505,7 +1519,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setDbState((prev) => ({
       ...prev,
       closedMonths: prev.closedMonths.filter((b) => b !== bulan),
+      closedMonthsUpdatedAt: nextMonotonicTimestamp(
+        Date.now(),
+        prev.closedMonthsUpdatedAt || 0,
+        prev.lastSyncAt
+      ),
     }));
+    queueAutoSync();
   };
 
   const exportBackupJson = (): string => {
@@ -1560,6 +1580,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       purchaseItems: withOrphanTombstones(cur.purchaseItems, parsed.purchaseItems),
       suppliers: withOrphanTombstones(cur.suppliers, parsed.suppliers),
       closedMonths: unionClosed,
+      closedMonthsUpdatedAt: Math.max(nowMs, cur.closedMonthsUpdatedAt || 0),
       lastSyncAt: cur.lastSyncAt,
       pendingCloudReplaceAt: nowMs,
       lastResetSeenAt: cur.lastResetSeenAt || 0,
@@ -1588,6 +1609,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
     setDbState({
       ...emptyDB(),
+      closedMonthsUpdatedAt: resetAt,
       lastResetSeenAt: resetAt,
       lastUserResetSeenAt: resetAt,
     });
@@ -1659,7 +1681,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         createPurchase,
         updatePurchase,
         markPurchasePaid,
-        setPurchaseDueDate,
         deletePurchase,
         saveSupplier,
         deleteSupplier,

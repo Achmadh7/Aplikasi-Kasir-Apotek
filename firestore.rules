@@ -1,8 +1,8 @@
 rules_version = '2';
 
 // Apotek Lestari - Mode Online:
-// 1) Koleksi bersama web_* di apotek/main diakses akun terverifikasi yang terdaftar di Authority (delete khusus Owner).
-// 2) Koleksi web_* lama di users/{uid} tetap diizinkan untuk migrasi otomatis ke apotek/main.
+// 1) Semua koleksi web_* di apotek/main diakses akun terverifikasi yang terdaftar di Authority (delete khusus Owner; Kasir dilarang mengubah/menghapus penjualan & kas penjualan).
+// 2) Koleksi web_* lama di users/{uid} hanya boleh dibaca untuk migrasi 1x ke apotek/main (write baru ditolak).
 // 3) Koleksi non-web_ (APK Android) tetap terisolasi per users/{uid}.
 // 4) Dokumen authority/config hanya bisa dibaca akun Authority & ditulis akun ber-role Owner.
 // 5) Dokumen authority/pin hanya bisa dibaca & ditulis oleh Owner.
@@ -83,9 +83,15 @@ service cloud.firestore {
     }
 
     match /users/{uid}/{col}/{docId} {
-      allow read, write: if col.matches('web_.*')
+      allow read: if col.matches('web_.*')
         ? (isAuthorized() && request.auth.uid == uid)
         : (request.auth != null && request.auth.uid == uid);
+      allow delete: if col.matches('web_.*')
+        ? (isOwner() && request.auth.uid == uid)
+        : (request.auth != null && request.auth.uid == uid);
+      allow create, update: if !col.matches('web_.*')
+        && request.auth != null
+        && request.auth.uid == uid;
     }
 
     match /users/{uid}/{col}/{docId}/{rest=**} {

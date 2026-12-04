@@ -107,15 +107,19 @@ fun TutupBukuScreen(onMintaSync: () -> Unit = {}) {
                         mundur = bulanSebelumnya(b)
                     }
                     val kunci = (listOf(bulanIni, bulanLalu) + kandidat + r.data.map { it.bulan }).distinct().filter { it.isNotEmpty() }
-                    val isi = mutableMapOf<String, RekapPenjualan>()
-                    for (b in kunci) {
-                        when (val rk = repo.getRekapPenjualanBulan(b)) {
-                            is ApiResult.Success -> { isi[b] = rk.data; gagalMuat = gagalMuat - b }
-                            else -> { gagalMuat = gagalMuat + b }
+                    when (val rkAll = repo.getRekapPenjualanBulanan(kunci)) {
+                        is ApiResult.Success -> {
+                            rekapPerBulan = rkAll.data
+                            gagalMuat = kunci.filter { !rkAll.data.containsKey(it) }.toSet()
+                            terlewat = kandidat.filter { (rkAll.data[it]?.totalTransactions ?: 0) > 0 }
                         }
+                        is ApiResult.Error -> {
+                            rekapPerBulan = emptyMap()
+                            gagalMuat = kunci.toSet()
+                            msg = pesanGagalMuat + rkAll.message
+                        }
+                        is ApiResult.Loading -> Unit
                     }
-                    rekapPerBulan = isi
-                    terlewat = kandidat.filter { (isi[it]?.totalTransactions ?: 0) > 0 }
                 }
                 is ApiResult.Error -> msg = pesanGagalMuat + r.message
                 is ApiResult.Loading -> Unit

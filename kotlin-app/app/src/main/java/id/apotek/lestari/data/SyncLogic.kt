@@ -96,6 +96,7 @@ object SyncLogic {
     fun obatKePeta(e: MedicineEntity): Map<String, Any?> = dasar(e.remoteId, e.updatedAt, e.terhapus).apply {
         put("name", e.name)
         put("category", e.category)
+        put("medicineType", e.medicineType.trim())
         put("unit", e.unit)
         put("buyPrice", e.buyPrice.toLong())
         put("sellPrice", e.sellPrice.toLong())
@@ -112,6 +113,7 @@ object SyncLogic {
             id = 0,
             name = m.teksWajib("name"),
             category = m.teks("category") ?: "Umum",
+            medicineType = m.teks("medicineType")?.trim() ?: "",
             unit = m.teks("unit") ?: "Strip",
             buyPrice = m.int("buyPrice"),
             sellPrice = m.int("sellPrice"),

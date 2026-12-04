@@ -6,6 +6,7 @@ data class Medicine(
     val id: Int = 0,
     val name: String = "",
     val category: String = "Umum",
+    val medicineType: String = "",
     val unit: String = "Strip",
     val buyPrice: Int = 0,
     val sellPrice: Int = 0,
@@ -80,7 +81,6 @@ data class Supplier(
 
 data class BestSeller(val name: String = "", val qty: Int = 0, val revenue: Int = 0)
 data class DayCash(val date: String = "", val label: String = "", val income: Int = 0, val expense: Int = 0)
-data class RecentSale(val id: Int = 0, val invoiceNo: String = "", val total: Int = 0, val createdAt: String = "")
 
 data class Dashboard(
     val todayIn: Int = 0,
@@ -91,17 +91,12 @@ data class Dashboard(
     val monthOut: Int = 0,
     val monthProfit: Int = 0,
     val totalMedicines: Int = 0,
-    val lowStockCount: Int = 0,
     val expiringCount: Int = 0,
-    val totalSalesToday: Int = 0,
-    val totalSalesMonth: Int = 0,
     val bestSellers: List<BestSeller> = emptyList(),
-    val last7Days: List<DayCash> = emptyList(),
-    val recentSales: List<RecentSale> = emptyList()
+    val last7Days: List<DayCash> = emptyList()
 )
 
 data class ProfitByMedicine(val name: String = "", val category: String = "", val qty: Int = 0, val revenue: Int = 0, val hpp: Int = 0)
-data class ProfitByCategory(val category: String = "", val qty: Int = 0, val revenue: Int = 0)
 data class ProfitDaily(val date: String = "", val label: String = "", val revenue: Int = 0, val profit: Int = 0)
 
 data class ProfitReport(
@@ -112,12 +107,10 @@ data class ProfitReport(
     val grossProfit: Int = 0,
     val grossMarginPct: Double = 0.0,
     val operationalExpense: Int = 0,
-    val stockPurchaseExpense: Int = 0,
     val netProfit: Int = 0,
     val transactionCount: Int = 0,
     val itemsSold: Int = 0,
     val byMedicine: List<ProfitByMedicine> = emptyList(),
-    val byCategory: List<ProfitByCategory> = emptyList(),
     val daily: List<ProfitDaily> = emptyList()
 )
 
@@ -133,8 +126,8 @@ data class RekapPenjualan(
     val totalHpp: Int = 0
 )
 
-data class MedicineArgs(val name: String, val category: String, val unit: String, val sellPrice: Int, val stock: Int, val expiryDate: String? = null, val barcode: String? = null, val wholesalePrice: Int = 0, val buyPrice: Int = 0)
-data class UpdateMedicineArgs(val id: Int, val name: String, val category: String, val unit: String, val sellPrice: Int, val stock: Int, val expiryDate: String? = null, val barcode: String? = null, val wholesalePrice: Int = 0, val buyPrice: Int = 0)
+data class MedicineArgs(val name: String, val category: String, val unit: String, val sellPrice: Int, val stock: Int, val expiryDate: String? = null, val barcode: String? = null, val wholesalePrice: Int = 0, val buyPrice: Int = 0, val medicineType: String = "")
+data class UpdateMedicineArgs(val id: Int, val name: String, val category: String, val unit: String, val sellPrice: Int, val stock: Int, val expiryDate: String? = null, val barcode: String? = null, val wholesalePrice: Int = 0, val buyPrice: Int = 0, val medicineType: String? = null)
 data class BulkImportArgs(val items: List<MedicineArgs>)
 data class CreateSaleItemArgs(val medicineId: Int, val qty: Int, val useWholesale: Boolean = false)
 data class CreateSaleArgs(val items: List<CreateSaleItemArgs>, val paymentMethod: String, val amountPaid: Int)
@@ -145,17 +138,14 @@ data class SupplierArgs(val name: String, val contact: String = "")
 data class UpdateSupplierArgs(val id: Int, val name: String, val contact: String = "")
 
 data class ListMedicinesResponse(val medicines: List<Medicine> = emptyList())
-data class FindByBarcodeResponse(val medicine: Medicine? = null)
 data class IdResponse(val id: Int = 0)
 data class OkResponse(val ok: Boolean = true)
 data class BulkImportResponse(val inserted: Int = 0, val updated: Int = 0, val skipped: Int = 0, val total: Int = 0)
-data class DownloadResponse(val ok: Boolean = false, val url: String = "", val filename: String = "", val message: String = "")
 data class CreateSaleResponse(val id: Int = 0, val invoiceNo: String = "", val total: Int = 0, val changeAmount: Int = 0)
 data class ListSalesResponse(val sales: List<Sale> = emptyList())
 data class ListCashResponse(val entries: List<CashEntry> = emptyList())
 data class ListPurchasesResponse(val purchases: List<Purchase> = emptyList())
 data class ListSuppliersResponse(val suppliers: List<Supplier> = emptyList())
-data class ManifestResponse(val ok: Boolean = true, val url: String = "")
 
 sealed class ApiResult<out T> {
     data class Success<T>(val data: T) : ApiResult<T>()

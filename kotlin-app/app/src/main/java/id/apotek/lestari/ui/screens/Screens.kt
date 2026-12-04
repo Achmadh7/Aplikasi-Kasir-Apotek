@@ -73,15 +73,6 @@ val UNITS = listOf("Strip","Botol","Vial","Ampul","Box","Tablet","Kapsul","Tube"
 val LocalWindowWidthClass = compositionLocalOf { WindowWidthSizeClass.Compact }
 
 
-/** Jumlah kolom grid adaptif menurut kelas lebar jendela. */
-@Composable
-fun adaptiveColumns(compact: Int, medium: Int, expanded: Int): Int = when (LocalWindowWidthClass.current) {
-    WindowWidthSizeClass.Medium -> medium
-    WindowWidthSizeClass.Expanded -> expanded
-    else -> compact
-}
-
-
 /** Lebar maksimal bottom sheet: selebar layar di HP potret, 360dp di HP lanskap, 640dp di tablet. */
 @Composable
 fun adaptiveSheetMaxWidth() = when {

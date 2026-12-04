@@ -49,8 +49,8 @@ export function useEscapeLayer(active: boolean, onClose: () => void) {
   }, [active]);
 }
 
-export const ACTIVE_PILL_CLS = 'bg-[#15803D] text-white border-[#15803D]';
-export const INACTIVE_PILL_CLS =
+const ACTIVE_PILL_CLS = 'bg-[#15803D] text-white border-[#15803D]';
+const INACTIVE_PILL_CLS =
   'bg-white text-[#1A1816] border-[#6E8779] hover:border-[#15803D] hover:bg-[#EEF3EF]';
 
 export function filterPillClass(isActive: boolean): string {

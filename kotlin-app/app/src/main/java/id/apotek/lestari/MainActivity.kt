@@ -2,8 +2,8 @@ package id.apotek.lestari
 
 import android.app.Activity
 import android.content.Context
-import android.graphics.Canvas
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.core.view.WindowCompat
@@ -11,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.clickable
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.CloudSync
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.DeleteForever
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
@@ -51,10 +54,14 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInHorizontally
@@ -71,17 +78,25 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.core.view.drawToBitmap
 import androidx.compose.material3.*
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.Modifier
@@ -104,6 +119,7 @@ import id.apotek.lestari.data.jadwalkanBackupOtomatis
 import id.apotek.lestari.data.jadwalkanSyncBerkala
 import id.apotek.lestari.data.local.DatabaseProvider
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -223,7 +239,7 @@ fun ApotekApp(isDark: Boolean, onToggleTheme: () -> Unit, appLang: String, onLan
     val repoOnline = remember { Repository() }
     val onlineSiap = remember { FirebaseKit.siap(context) }
     var emailOnline by remember { mutableStateOf(if (onlineSiap) FirebaseKit.emailMasuk() else null) }
-    var lewatiLogin by remember { mutableStateOf(false) }
+    var lewatiLogin by rememberSaveable { mutableStateOf(false) }
     var statusSync by remember {
         mutableStateOf(
             // Mulai dengan BELUM_MASUK (bukan BERHASIL/PROSES) agar guard sync pertama tidak terblokir.
@@ -321,7 +337,6 @@ fun ApotekApp(isDark: Boolean, onToggleTheme: () -> Unit, appLang: String, onLan
                     .apply {
                         if (resetUid != null) {
                             remove("online_sync_synced_at_$resetUid")
-                            remove("online_sync_delta_at_$resetUid")
                         }
                     }
                     .remove("last_backup_at")
@@ -419,8 +434,8 @@ fun ApotekApp(isDark: Boolean, onToggleTheme: () -> Unit, appLang: String, onLan
         }
     }
     // Nonce memastikan navigasi berulang dari Pengingat dengan query obat yang sama tetap memicu filter Stok.
-    var stokCariAwal by remember { mutableStateOf("") }
-    var stokCariNonce by remember { mutableIntStateOf(0) }
+    var stokCariAwal by rememberSaveable { mutableStateOf("") }
+    var stokCariNonce by rememberSaveable { mutableIntStateOf(0) }
     // Sub-menu yang ditumpuk di atas tab (dari Beranda/Lainnya) — dipakai
     // logika Kembali di goToTab dan penyama durasi transisi NavHost.
     val subRoutes = listOf("laba", "pengingat", "riwayat", "backup", "terlaris", "tentang", "pbf", "pemasok", "tutupBuku")
@@ -687,7 +702,6 @@ if (tampilKonfirmasiReset) {
                                     .apply {
                                         if (uidBaru != null) {
                                             remove("online_sync_synced_at_$uidBaru")
-                                            remove("online_sync_delta_at_$uidBaru")
                                         }
                                     }
                                     .apply()
@@ -957,8 +971,23 @@ fun LainnyaScreen(
     }
 }
 
-// Gerbang login Google Mode Online (hanya tampil saat Firebase aktif dan belum masuk).
-@OptIn(ExperimentalMaterial3Api::class)
+private data class LoginPillar(
+    val id: String,
+    val label: String,
+    val title: String,
+    val desc: String
+)
+
+private val LoginEaseOut = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+
+internal fun salamWaktuWib(hourOfDay: Int): String = when (hourOfDay) {
+    in 4..10 -> tr("Selamat pagi.", "Good morning.")
+    in 11..14 -> tr("Selamat siang.", "Good afternoon.")
+    in 15..17 -> tr("Selamat sore.", "Good afternoon.")
+    else -> tr("Selamat malam.", "Good evening.")
+}
+
+// Gerbang login Google Mode Online (Horizon Prism Sheet adaptif Terang/Gelap).
 @Composable
 fun LayarLogin(
     googleSiap: Boolean,
@@ -967,136 +996,523 @@ fun LayarLogin(
     onGoogle: () -> Unit,
     onLewati: () -> Unit
 ) {
-    val bgBrush = Brush.verticalGradient(
-        colors = listOf(ForestLoginBgTop, ForestLoginBgBottom)
+    val context = LocalContext.current
+    val isDark = LocalIsDarkTheme.current
+    val density = LocalDensity.current
+
+    val reduceMotion = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }.getOrDefault(false)
+    }
+
+    var entered by remember { mutableStateOf(reduceMotion) }
+    LaunchedEffect(reduceMotion) { entered = true }
+
+    var nowMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(15_000L)
+            nowMillis = System.currentTimeMillis()
+        }
+    }
+
+    val wibCal = remember(nowMillis) {
+        Calendar.getInstance(JAKARTA_TZ).apply { timeInMillis = nowMillis }
+    }
+    val clockLabel = remember(nowMillis) {
+        SimpleDateFormat("HH:mm", Locale.US).apply { timeZone = JAKARTA_TZ }.format(Date(nowMillis)) + " WIB"
+    }
+    val greeting = salamWaktuWib(wibCal.get(Calendar.HOUR_OF_DAY))
+
+    val pillars = listOf(
+        LoginPillar(
+            id = "kasir",
+            label = tr("Kasir", "Cashier"),
+            title = tr("Transaksi cepat & struk Bluetooth", "Fast checkout & Bluetooth receipts"),
+            desc = tr(
+                "Tunai, QRIS, Transfer langsung cetak thermal 58/80mm dan simpan riwayat harian.",
+                "Cash, QRIS, and Transfer with 58/80mm thermal printing and daily history."
+            )
+        ),
+        LoginPillar(
+            id = "stok",
+            label = tr("Stok & ED", "Stock & Exp"),
+            title = tr("Pantau stok menipis & batas ED", "Track low stock & expiry dates"),
+            desc = tr(
+                "Peringatan otomatis obat hampir habis serta kedaluwarsa 30 hari sebelumnya.",
+                "Automatic alerts for low-stock medicines and items expiring within 30 days."
+            )
+        ),
+        LoginPillar(
+            id = "pbf",
+            label = tr("PBF & Laba", "PBF & Profit"),
+            title = tr("Faktur PBF, arus kas, dan laba bersih", "PBF invoices, cash flow & net profit"),
+            desc = tr(
+                "Kelola faktur tunai/kredit supplier, tutup buku bulanan, dan ekspor Excel.",
+                "Manage cash or credit supplier invoices, monthly closing, and Excel exports."
+            )
+        )
     )
-    Box(
+    var selectedPillarIdx by rememberSaveable { mutableStateOf(0) }
+    val activePillar = pillars[selectedPillarIdx.coerceIn(0, pillars.lastIndex)]
+
+    val horizonScale by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = if (reduceMotion) tween(0) else tween(420, easing = LoginEaseOut),
+        label = "horizonLine"
+    )
+    val sheetProgress by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = if (reduceMotion) tween(0) else expressiveSpring(),
+        label = "sheetRise"
+    )
+    val errorShakeX = remember { Animatable(0f) }
+    LaunchedEffect(pesan, reduceMotion) {
+        if (pesan != null && !reduceMotion) {
+            errorShakeX.snapTo(0f)
+            for (target in listOf(-4f, 3f, -1.5f, 0f)) {
+                errorShakeX.animateTo(target, tween(55, easing = LoginEaseOut))
+            }
+        } else {
+            errorShakeX.snapTo(0f)
+        }
+    }
+
+    // Token warna terverifikasi WCAG AA untuk sheet Mode Terang & Mode Gelap.
+    val canopyBrush = Brush.verticalGradient(listOf(Color(0xFF091713), Color(0xFF112822)))
+    val wrapBg = if (isDark) Color(0xFF0E1714) else Color(0xFFEFF4F1)
+    val sheetBg = if (isDark) Color(0xFF17231F) else Color(0xFFFAFDFB)
+    val sheetBorder = if (isDark) Color(0x2E6EE7B7) else Color(0xFFCBD7D0)
+    val tabsBg = if (isDark) Color(0xFF0F1C18) else Color(0xFFEEF5F1)
+    val tabsBorder = if (isDark) Color(0x246EE7B7) else Color(0xFFDCE5DF)
+    val tabInactive = if (isDark) Color(0xFFB3D8CA) else Color(0xFF45524C)
+    val tabActiveBg = if (isDark) Color(0xFF20352E) else Color.White
+    val tabActiveInk = if (isDark) Color(0xFFECFDF5) else Color(0xFF112822)
+    val pillarBg = if (isDark) Color(0xFF13221D) else Color(0xFFF2F7F4)
+    val pillarBorder = if (isDark) Color(0x246EE7B7) else Color(0xFFDCE5DF)
+    val sheetInk = if (isDark) Color(0xFFECFDF5) else Color(0xFF112822)
+    val sheetMuted = if (isDark) Color(0xFFB3D8CA) else Color(0xFF45524C)
+    val dividerColor = if (isDark) Color(0x336EE7B7) else Color(0xFFDCE5DF)
+    val metaBorder = if (isDark) Color(0x246EE7B7) else Color(0xFFE5ECE8)
+    val metaInk = if (isDark) Color(0xFFCBE7DC) else Color(0xFF3F4E48)
+    val metaIcon = if (isDark) ForestMint else Color(0xFF15803D)
+    val ctaBg = if (isDark) Color(0xFF34D399) else Color(0xFF15803D)
+    val ctaInk = if (isDark) ForestOnAccent else Color.White
+    val secBg = if (isDark) Color.Transparent else Color.White
+    val secBorder = if (isDark) Color(0x73A7F3D0) else Color(0xFFB7C9BF)
+    val secInk = if (isDark) ForestMintSoft else Color(0xFF142E27)
+    val errBg = if (isDark) Color(0xFF3B1518) else Color(0xFFFEF2F2)
+    val errBorder = if (isDark) Color(0x61FECACA) else Color(0xFFFECACA)
+    val errInk = if (isDark) Color(0xFFFECACA) else Color(0xFF991B1B)
+
+    val googleInteraction = remember { MutableInteractionSource() }
+    val googlePressed by googleInteraction.collectIsPressedAsState()
+    val googleScale by animateFloatAsState(
+        targetValue = if (googlePressed && !reduceMotion) 0.97f else 1f,
+        animationSpec = tween(120, easing = LoginEaseOut),
+        label = "googlePress"
+    )
+
+    val guestInteraction = remember { MutableInteractionSource() }
+    val guestPressed by guestInteraction.collectIsPressedAsState()
+    val guestScale by animateFloatAsState(
+        targetValue = if (guestPressed && !reduceMotion) 0.97f else 1f,
+        animationSpec = tween(120, easing = LoginEaseOut),
+        label = "guestPress"
+    )
+
+    Column(
         Modifier
             .fillMaxSize()
-            .background(bgBrush)
+            .background(wrapBg)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 32.dp),
-        contentAlignment = Alignment.Center
     ) {
-        Column(
+        // Kanopi botani gelap di bagian atas (tanpa subjudul sync) + garis aksen zamrud.
+        Box(
             Modifier
                 .fillMaxWidth()
-                .widthIn(max = 400.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .background(canopyBrush)
         ) {
-            val logoGate = rememberLogoBitmap()
-            Box(
+            Column(
                 Modifier
-                    .size(96.dp)
-                    .border(1.dp, ForestMint.copy(alpha = 0.25f), RoundedCornerShape(RadiusHero))
-                    .padding(4.dp)
-                    .clip(RoundedCornerShape(RadiusHeader))
-                    .background(Color.White),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 16.dp, bottom = 44.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                if (logoGate != null) {
-                    Image(logoGate, tr("Logo Apotek Lestari", "Apotek Lestari Logo"), contentScale = ContentScale.Fit, modifier = Modifier.padding(8.dp).fillMaxSize())
-                } else {
-                    Icon(Icons.Default.LocalPharmacy, null, tint = ForestHeroLightStart, modifier = Modifier.padding(20.dp).fillMaxSize())
+                Column(Modifier.fillMaxWidth().widthIn(max = 420.dp)) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                            val logoGate = rememberLogoBitmap()
+                            Box(
+                                Modifier
+                                    .size(42.dp)
+                                    .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(11.dp))
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(Color.White),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (logoGate != null) {
+                                    Image(
+                                        logoGate,
+                                        tr("Logo Apotek Lestari", "Apotek Lestari Logo"),
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.padding(3.dp).fillMaxSize()
+                                    )
+                                } else {
+                                    Icon(
+                                        Icons.Default.LocalPharmacy,
+                                        null,
+                                        tint = ForestHeroLightStart,
+                                        modifier = Modifier.padding(8.dp).fillMaxSize()
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Column {
+                                Text(
+                                    "Apotek Lestari",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White
+                                )
+                                Text(
+                                    tr("Kasir & Inventori Obat", "Pharmacy Cashier & Inventory"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFB7DDD0)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            clockLabel,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF4ADE80)
+                        )
+                    }
+
+                    HorizontalDivider(color = Color(0x732E6253))
+                    Spacer(Modifier.height(22.dp))
+
+                    Text(
+                        "$greeting\n${tr("Siap melayani kasir.", "Ready for cashier shift.")}",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        lineHeight = 30.sp,
+                        letterSpacing = (-0.5).sp,
+                        color = Color.White
+                    )
                 }
             }
-            Spacer(Modifier.height(16.dp))
-            Text(
-                "Apotek Lestari",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = ForestMintLight
+
+            // Garis aksen zamrud tergambar dari tengah ke tepi sekali saat masuk.
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .graphicsLayer { scaleX = horizonScale }
+                    .background(
+                        Brush.horizontalGradient(
+                            0.04f to Color.Transparent,
+                            0.50f to Color(0xFF34D399),
+                            0.96f to Color.Transparent
+                        )
+                    )
             )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                tr("Kasir & manajemen stok apotek", "Pharmacy cashier & stock control"),
-                style = MaterialTheme.typography.bodyMedium,
-                color = ForestMintMuted.copy(alpha = 0.85f),
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(24.dp))
+        }
+
+        // Lembar aksi yang menumpang halus di batas kanopi gelap.
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .offset(y = (-20).dp)
+                .padding(horizontal = 14.dp)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
+            contentAlignment = Alignment.TopCenter
+        ) {
             Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(RadiusHero),
-                color = ForestHeroDarkStart.copy(alpha = 0.6f),
-                border = BorderStroke(1.dp, ForestMint.copy(alpha = 0.16f))
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 420.dp)
+                    .graphicsLayer {
+                        translationY = (1f - sheetProgress) * with(density) { 18.dp.toPx() }
+                        alpha = 0.72f + 0.28f * sheetProgress
+                    },
+                shape = RoundedCornerShape(24.dp),
+                color = sheetBg,
+                border = BorderStroke(1.dp, sheetBorder),
+                shadowElevation = if (isDark) 0.dp else 6.dp
             ) {
-                Column(
-                    Modifier.padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 18.dp)) {
+                    // Tab 3 modul operasional (Kasir, Stok & ED, PBF & Laba).
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp),
+                        color = tabsBg,
+                        border = BorderStroke(1.dp, tabsBorder)
+                    ) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            pillars.forEachIndexed { idx, pillar ->
+                                val isSelected = idx == selectedPillarIdx
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 44.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(if (isSelected) tabActiveBg else Color.Transparent)
+                                        .semantics { selected = isSelected }
+                                        .clickable(role = Role.Tab) { selectedPillarIdx = idx }
+                                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        pillar.label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isSelected) tabActiveInk else tabInactive,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // Ringkasan modul aktif dengan crossfade halus dari opacity 0.65.
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(13.dp),
+                        color = pillarBg,
+                        border = BorderStroke(1.dp, pillarBorder)
+                    ) {
+                        AnimatedContent(
+                            targetState = activePillar,
+                            transitionSpec = {
+                                if (reduceMotion) {
+                                    fadeIn(tween(100)) togetherWith fadeOut(tween(80))
+                                } else {
+                                    (fadeIn(tween(170, easing = LoginEaseOut), initialAlpha = 0.65f) +
+                                        slideInVertically(tween(170, easing = LoginEaseOut)) { it / 12 }) togetherWith
+                                        fadeOut(tween(90))
+                                }
+                            },
+                            label = "loginPillarContent"
+                        ) { item ->
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 76.dp)
+                                    .padding(horizontal = 13.dp, vertical = 12.dp)
+                            ) {
+                                Text(
+                                    item.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = sheetInk
+                                )
+                                Spacer(Modifier.height(3.dp))
+                                Text(
+                                    item.desc,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = sheetMuted,
+                                    lineHeight = 18.sp
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+                    HorizontalDivider(color = metaBorder)
+                    Spacer(Modifier.height(12.dp))
+
+                    // Info ringkas akurat perilaku Android (sync antar HP akun sama + JSON/Excel).
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.CloudDone,
+                                contentDescription = null,
+                                tint = metaIcon,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(9.dp))
+                            Text(
+                                tr("Cadangan cloud & sinkron antar HP", "Cloud backup & sync across phones"),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = metaInk
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Default.Backup,
+                                contentDescription = null,
+                                tint = metaIcon,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(9.dp))
+                            Text(
+                                tr("Mendukung cadangan JSON & ekspor Excel", "Supports JSON backup & Excel export"),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = metaInk
+                            )
+                        }
+                    }
+
+                    // Banner galat dengan animasi buka vertikal + ikon peringatan + TalkBack live region.
+                    AnimatedVisibility(
+                        visible = pesan != null,
+                        enter = if (reduceMotion) fadeIn(tween(100)) else expandVertically(tween(200, easing = LoginEaseOut)) + fadeIn(tween(160)),
+                        exit = if (reduceMotion) fadeOut(tween(80)) else shrinkVertically(tween(160, easing = LoginEaseOut)) + fadeOut(tween(120))
+                    ) {
+                        Column {
+                            Spacer(Modifier.height(12.dp))
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer { translationX = with(density) { errorShakeX.value.dp.toPx() } }
+                                    .semantics { liveRegion = LiveRegionMode.Polite },
+                                shape = RoundedCornerShape(12.dp),
+                                color = errBg,
+                                border = BorderStroke(1.dp, errBorder)
+                            ) {
+                                Row(
+                                    Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Icon(
+                                        Icons.Default.ErrorOutline,
+                                        contentDescription = tr("Peringatan", "Alert"),
+                                        tint = errInk,
+                                        modifier = Modifier.size(18.dp).padding(top = 1.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        pesan.orEmpty(),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = errInk,
+                                        lineHeight = 18.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+                    HorizontalDivider(color = metaBorder)
+                    Spacer(Modifier.height(14.dp))
+
+                    // Blok tombol aksi login yang rapat dan ergonomis.
                     if (googleSiap) {
                         Button(
                             onClick = onGoogle,
                             enabled = !sibuk,
+                            interactionSource = googleInteraction,
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color.White,
-                                contentColor = ForestInkDark
+                                containerColor = ctaBg,
+                                contentColor = ctaInk,
+                                disabledContainerColor = ctaBg.copy(alpha = 0.68f),
+                                disabledContentColor = ctaInk.copy(alpha = 0.85f)
                             ),
-                            shape = RoundedCornerShape(RadiusCard),
-                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .graphicsLayer {
+                                    scaleX = googleScale
+                                    scaleY = googleScale
+                                }
                         ) {
                             if (sibuk) {
-                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = ForestInkDark)
+                                CircularProgressIndicator(
+                                    Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = ctaInk
+                                )
                             } else {
                                 LogoGoogle(Modifier.size(20.dp))
                             }
-                            Spacer(Modifier.width(12.dp))
-                            Text(tr("Masuk dengan Google", "Sign in with Google"), fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                if (sibuk) tr("Membuka Google...", "Opening Google...")
+                                else tr("Masuk dengan Google", "Sign in with Google"),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     } else {
                         Text(
                             tr("Masuk dengan Google belum tersedia di build ini.", "Google sign-in is not available in this build."),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = ForestMintMuted.copy(alpha = 0.88f),
-                            textAlign = TextAlign.Center
+                            style = MaterialTheme.typography.bodySmall,
+                            color = sheetMuted,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    if (pesan != null) {
-                        Spacer(Modifier.height(12.dp))
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(RadiusSmall),
-                            color = ForestErrorDarkBg.copy(alpha = 0.35f),
-                            border = BorderStroke(1.dp, ForestErrorSoft.copy(alpha = 0.35f))
-                        ) {
-                            Text(
-                                pesan,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ForestErrorSoft,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
+
+                    Spacer(Modifier.height(9.dp))
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        HorizontalDivider(modifier = Modifier.weight(1f), color = ForestMint.copy(alpha = 0.25f))
+                        HorizontalDivider(modifier = Modifier.weight(1f), color = dividerColor)
                         Text(
                             tr("atau", "or"),
                             style = MaterialTheme.typography.bodySmall,
-                            color = ForestMintMuted.copy(alpha = 0.88f),
-                            modifier = Modifier.padding(horizontal = 12.dp)
+                            color = sheetMuted,
+                            modifier = Modifier.padding(horizontal = 10.dp)
                         )
-                        HorizontalDivider(modifier = Modifier.weight(1f), color = ForestMint.copy(alpha = 0.25f))
+                        HorizontalDivider(modifier = Modifier.weight(1f), color = dividerColor)
                     }
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(9.dp))
+
                     OutlinedButton(
                         onClick = onLewati,
                         enabled = !sibuk,
-                        border = BorderStroke(1.dp, ForestMint.copy(alpha = 0.75f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = ForestMint),
-                        shape = RoundedCornerShape(RadiusCard),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                        interactionSource = guestInteraction,
+                        border = BorderStroke(1.dp, secBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = secBg,
+                            contentColor = secInk
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .graphicsLayer {
+                                scaleX = guestScale
+                                scaleY = guestScale
+                            }
                     ) {
-                        Text(tr("Lewati, pakai tanpa akun", "Skip, use without an account"), fontWeight = FontWeight.SemiBold)
+                        Text(
+                            tr("Lewati, pakai tanpa akun", "Skip, use without an account"),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
-                    Spacer(Modifier.height(12.dp))
+
+                    Spacer(Modifier.height(10.dp))
                     Text(
                         tr("Mode tamu: data hanya tersimpan di HP ini", "Guest mode: data is only stored on this phone"),
                         style = MaterialTheme.typography.bodySmall,
-                        color = ForestMintMuted.copy(alpha = 0.85f),
-                        textAlign = TextAlign.Center
+                        color = sheetMuted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }

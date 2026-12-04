@@ -8,7 +8,7 @@ import type {
   SaleItem,
   Supplier,
 } from './types.ts';
-import { bulanKeyDariIso, remoteMenang } from './types.ts';
+import { bulanKeyDariIso, bulanValid, remoteMenang } from './types.ts';
 
 export interface LocalDB {
   medicines: Medicine[];
@@ -19,6 +19,7 @@ export interface LocalDB {
   purchaseItems: PurchaseItem[];
   suppliers: Supplier[];
   closedMonths: string[];
+  closedMonthsUpdatedAt?: number;
   lastSyncAt: number;
   pendingCloudReplaceAt?: number;
   lastResetSeenAt?: number;
@@ -105,6 +106,10 @@ export function applyCloudResetEpoch(
     purchaseItems,
     suppliers,
     closedMonths: resetAccount && noTransactionsLeft ? [] : prev.closedMonths,
+    closedMonthsUpdatedAt:
+      scope === 'all' || (resetAccount && noTransactionsLeft)
+        ? Math.max(prev.closedMonthsUpdatedAt || 0, resetAt)
+        : prev.closedMonthsUpdatedAt || 0,
     lastSyncAt: prev.lastSyncAt,
     pendingCloudReplaceAt:
       (prev.pendingCloudReplaceAt || 0) > resetAt ? prev.pendingCloudReplaceAt : 0,
@@ -299,6 +304,46 @@ function mergeRemoteChildTable<T extends BaseEntity>(
   return { items, pulled, stillDirty };
 }
 
+export function mergeClosedMonthsLww(params: {
+  localMonths: readonly string[];
+  localUpdatedAt: number;
+  remoteMonths?: readonly string[];
+  remoteUpdatedAt: number;
+  isOwner: boolean;
+}): {
+  closedMonths: string[];
+  closedMonthsUpdatedAt: number;
+  shouldPushToCloud: boolean;
+} {
+  const norm = (rows?: readonly string[]) =>
+    Array.from(new Set((rows || []).filter((b) => bulanValid(b))))
+      .sort()
+      .reverse();
+  const localNorm = norm(params.localMonths);
+  const remoteNorm = norm(params.remoteMonths);
+  const localAt = params.localUpdatedAt || 0;
+  const remoteAt = params.remoteUpdatedAt || 0;
+
+  if (remoteAt > localAt) {
+    return { closedMonths: remoteNorm, closedMonthsUpdatedAt: remoteAt, shouldPushToCloud: false };
+  }
+  if (localAt > remoteAt) {
+    return {
+      closedMonths: localNorm,
+      closedMonthsUpdatedAt: localAt,
+      shouldPushToCloud: params.isOwner,
+    };
+  }
+  if (remoteAt === 0 && localNorm.length > 0) {
+    return {
+      closedMonths: localNorm,
+      closedMonthsUpdatedAt: localAt,
+      shouldPushToCloud: params.isOwner,
+    };
+  }
+  return { closedMonths: localNorm, closedMonthsUpdatedAt: localAt, shouldPushToCloud: false };
+}
+
 /**
  * Pure LWW merge applied inside React functional state update (`setDbState(prev => ...)`),
  * preserving concurrent local edits and enforcing `closedMonths` locks.
@@ -314,6 +359,9 @@ export function mergeSyncIntoState(
     remoteResetAt?: number;
     sharedResetAt?: number;
     userResetAt?: number;
+    remoteClosedMonths?: string[];
+    remoteClosedMonthsUpdatedAt?: number;
+    isOwner?: boolean;
   }
 ): { nextDb: LocalDB; pulled: number; stillDirty: boolean } {
   let basePrev =
@@ -326,7 +374,21 @@ export function mergeSyncIntoState(
   if (options?.userResetAt && options.userResetAt > (basePrev.lastUserResetSeenAt || 0)) {
     basePrev = applyCloudResetEpoch(basePrev, options.userResetAt, 'account');
   }
-  const closedSet = new Set(basePrev.closedMonths);
+  const mergedClosed =
+    options?.remoteClosedMonthsUpdatedAt !== undefined
+      ? mergeClosedMonthsLww({
+          localMonths: basePrev.closedMonths,
+          localUpdatedAt: basePrev.closedMonthsUpdatedAt || 0,
+          remoteMonths: options.remoteClosedMonths,
+          remoteUpdatedAt: options.remoteClosedMonthsUpdatedAt,
+          isOwner: Boolean(options.isOwner),
+        })
+      : {
+          closedMonths: basePrev.closedMonths,
+          closedMonthsUpdatedAt: basePrev.closedMonthsUpdatedAt || 0,
+          shouldPushToCloud: false,
+        };
+  const closedSet = new Set(mergedClosed.closedMonths);
   const isClosedIso = (iso?: string | null): boolean => {
     const b = bulanKeyDariIso(iso);
     return Boolean(b && closedSet.has(b));
@@ -445,7 +507,8 @@ export function mergeSyncIntoState(
       purchases: mPbf.rows,
       purchaseItems: mPbfItems.items,
       suppliers: mSup.rows,
-      closedMonths: basePrev.closedMonths,
+      closedMonths: mergedClosed.closedMonths,
+      closedMonthsUpdatedAt: mergedClosed.closedMonthsUpdatedAt,
       lastSyncAt: Math.max(nowMs, basePrev.lastSyncAt || 0, maxRemoteUpdatedAt),
       pendingCloudReplaceAt:
         options?.replaceHandledAt && basePrev.pendingCloudReplaceAt === options.replaceHandledAt

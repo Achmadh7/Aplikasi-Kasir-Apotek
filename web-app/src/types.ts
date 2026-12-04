@@ -545,16 +545,171 @@ export function extractGreetingName(
   return '';
 }
 
+export const DEFAULT_AUTHORITY_EMAILS = [
+  'achmadhida66@gmail.com',
+  'hanyrahayu19@gmail.com',
+];
+
+export function normalizeEmail(email?: string | null): string {
+  return (email || '').trim().toLowerCase();
+}
+
+export function normalizeEmailList(list: unknown): string[] {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set<string>();
+  for (const item of list) {
+    if (typeof item !== 'string') continue;
+    const clean = normalizeEmail(item);
+    if (clean && clean.includes('@')) seen.add(clean);
+  }
+  return Array.from(seen);
+}
+
 /**
- * Menentukan jadwal verifikasi PIN otomatis:
- * - 4-5 digit dicek diam-diam setelah jeda ketik singkat agar pengguna PIN 6 digit tidak terinterupsi,
- * - 6 digit (maksimal) diverifikasi seketika dan menghitung kegagalan jika tidak cocok.
+ * Resolves authority config consistently with firestore.rules:
+ * - Missing doc falls back to default owners/emails.
+ * - Existing doc preserves `emails` (even if empty) and resolves `ownerEmails`
+ *   independently, falling back ONLY to default owners (never `emails[0]`).
  */
-export function getPinAutoCheckPlan(
-  pin: string
-): { delayMs: number; failOnMismatch: boolean } | null {
-  if (!/^\d{4,6}$/.test(pin)) return null;
-  return pin.length === 6
-    ? { delayMs: 0, failOnMismatch: true }
-    : { delayMs: 180, failOnMismatch: false };
+export function resolveAuthorityConfigDoc(
+  exists: boolean,
+  data?: Record<string, any> | null
+): { emails: string[]; ownerEmails: string[] } {
+  if (!exists) {
+    return {
+      emails: [...DEFAULT_AUTHORITY_EMAILS],
+      ownerEmails: [...DEFAULT_AUTHORITY_EMAILS],
+    };
+  }
+  const emails = normalizeEmailList(data?.emails);
+  const parsedOwners = normalizeEmailList(data?.ownerEmails);
+  return {
+    emails,
+    ownerEmails:
+      parsedOwners.length > 0 ? parsedOwners : [...DEFAULT_AUTHORITY_EMAILS],
+  };
+}
+
+export function isEmailAuthorized(
+  email: string | null | undefined,
+  allowed: string[],
+  ownerAllowed: string[] = []
+): boolean {
+  const norm = normalizeEmail(email);
+  return (
+    Boolean(norm) && (allowed.includes(norm) || ownerAllowed.includes(norm))
+  );
+}
+
+export const PIN_MAX_FAILED_ATTEMPTS = 5;
+export const PIN_COOLDOWN_MS = 30 * 1000;
+export const PIN_LOCK_STATE_KEY = 'apotek_lestari_pin_lock_state_v1';
+export const LEGACY_PIN_LOCK_KEY = 'apotek_lestari_pin_lock_until';
+
+export interface PinLockState {
+  failedAttempts: number;
+  lockedUntil: number;
+}
+
+export interface PinLockStorageLike {
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+  removeItem?: (key: string) => void;
+}
+
+export function readPinLockState(
+  storage?: PinLockStorageLike | null,
+  legacySessionStorage?: PinLockStorageLike | null,
+  nowMs: number = Date.now()
+): PinLockState {
+  let failedAttempts = 0;
+  let lockedUntil = 0;
+
+  try {
+    const raw = storage?.getItem(PIN_LOCK_STATE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const rawFails = Number(parsed?.failedAttempts);
+      if (Number.isFinite(rawFails) && rawFails > 0) {
+        failedAttempts = Math.min(PIN_MAX_FAILED_ATTEMPTS, Math.trunc(rawFails));
+      }
+      const rawUntil = Number(parsed?.lockedUntil);
+      if (Number.isFinite(rawUntil) && rawUntil > nowMs) {
+        lockedUntil = Math.trunc(rawUntil);
+      } else if (Number.isFinite(rawUntil) && rawUntil > 0 && rawUntil <= nowMs) {
+        failedAttempts = 0;
+        storage?.removeItem?.(PIN_LOCK_STATE_KEY);
+      }
+    }
+  } catch {
+    // ignore storage/parse errors
+  }
+
+  try {
+    const legacyRaw = Number(legacySessionStorage?.getItem(LEGACY_PIN_LOCK_KEY) || 0);
+    if (Number.isFinite(legacyRaw) && legacyRaw > nowMs) {
+      lockedUntil = Math.max(lockedUntil, Math.trunc(legacyRaw));
+      failedAttempts = Math.max(failedAttempts, PIN_MAX_FAILED_ATTEMPTS);
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  return { failedAttempts, lockedUntil };
+}
+
+export function writePinLockState(
+  state: PinLockState,
+  storage?: PinLockStorageLike | null,
+  legacySessionStorage?: PinLockStorageLike | null,
+  nowMs: number = Date.now()
+): void {
+  const safeFails = Math.max(
+    0,
+    Math.min(PIN_MAX_FAILED_ATTEMPTS, Math.trunc(state.failedAttempts) || 0)
+  );
+  const safeUntil =
+    Number.isFinite(state.lockedUntil) && state.lockedUntil > nowMs
+      ? Math.trunc(state.lockedUntil)
+      : 0;
+
+  try {
+    if (safeFails === 0 && safeUntil === 0) {
+      storage?.removeItem?.(PIN_LOCK_STATE_KEY);
+    } else {
+      storage?.setItem(
+        PIN_LOCK_STATE_KEY,
+        JSON.stringify({ failedAttempts: safeFails, lockedUntil: safeUntil })
+      );
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  try {
+    if (safeUntil === 0) {
+      legacySessionStorage?.removeItem?.(LEGACY_PIN_LOCK_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function recordPinFailure(
+  prev: PinLockState,
+  nowMs: number = Date.now()
+): PinLockState & { justLocked: boolean } {
+  const nextFails = Math.max(0, Math.trunc(prev.failedAttempts) || 0) + 1;
+  if (nextFails >= PIN_MAX_FAILED_ATTEMPTS) {
+    return {
+      failedAttempts: PIN_MAX_FAILED_ATTEMPTS,
+      lockedUntil: nowMs + PIN_COOLDOWN_MS,
+      justLocked: true,
+    };
+  }
+  return {
+    failedAttempts: nextFails,
+    lockedUntil: 0,
+    justLocked: false,
+  };
 }

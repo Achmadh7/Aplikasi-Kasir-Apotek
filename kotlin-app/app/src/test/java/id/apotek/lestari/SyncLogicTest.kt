@@ -1,5 +1,7 @@
 package id.apotek.lestari
 
+import id.apotek.lestari.data.BackupData
+import id.apotek.lestari.data.BackupHelper
 import id.apotek.lestari.data.ExcelHelper
 import id.apotek.lestari.data.SyncLogic
 import id.apotek.lestari.data.local.CashEntryEntity
@@ -40,7 +42,7 @@ class SyncLogicTest {
     @Test
     fun obat_bolakBalikPeta() {
         val asal = MedicineEntity(
-            id = 7, name = "Paracetamol 500mg", category = "Pereda Nyeri", unit = "Strip",
+            id = 7, name = "Paracetamol 500mg", category = "Pereda Nyeri", medicineType = "Analgesik & Antipiretik", unit = "Strip",
             buyPrice = 3000, sellPrice = 5000, wholesalePrice = 4500, stock = 33,
             expiryDate = "2026-11-30", barcode = "8991234567890",
             createdAt = "2026-10-26T00:15:00.000Z",
@@ -50,6 +52,7 @@ class SyncLogicTest {
         assertEquals(0, hasil.id)
         assertEquals(asal.name, hasil.name)
         assertEquals(asal.category, hasil.category)
+        assertEquals(asal.medicineType, hasil.medicineType)
         assertEquals(asal.buyPrice, hasil.buyPrice) // HPP kembali 2026-11-15: Harga Beli ikut tersinkron
         assertEquals(asal.sellPrice, hasil.sellPrice)
         assertEquals(asal.wholesalePrice, hasil.wholesalePrice)
@@ -253,5 +256,73 @@ class SyncLogicTest {
         assertTrue(SyncLogic.bolehDorongBulanTertutup(bulanTerkunci = false, pendingRestoreAt = 0L))
         assertFalse(SyncLogic.bolehDorongBulanTertutup(bulanTerkunci = true, pendingRestoreAt = 0L))
         assertTrue(SyncLogic.bolehDorongBulanTertutup(bulanTerkunci = true, pendingRestoreAt = 1_700_000_000_000L))
+    }
+
+    @Test
+    fun backupHelper_medicineType_bolakBalikDanKompatibelJsonLama() {
+        val asal = BackupData(
+            medicines = listOf(
+                MedicineEntity(
+                    id = 1, name = "Amoxicillin 500mg", category = "Obat Keras",
+                    medicineType = "Antibiotik", unit = "Strip",
+                    buyPrice = 4000, sellPrice = 7000, wholesalePrice = 6000, stock = 15,
+                    expiryDate = "2028-01-01", barcode = null,
+                    createdAt = "2026-11-01T00:00:00.000Z", remoteId = "obat-1", updatedAt = 100L
+                )
+            )
+        )
+        val json = BackupHelper.buildJson(asal)
+        val parsed = BackupHelper.parseJson(json)
+        assertEquals("Antibiotik", parsed.medicines.single().medicineType)
+
+        // Pastikan JSON backup lama tanpa key medicineType tetap lolos dengan default "".
+        val legacyJson = json.replace("\"medicineType\": \"Antibiotik\",", "")
+        val parsedLegacy = BackupHelper.parseJson(legacyJson)
+        assertEquals("", parsedLegacy.medicines.single().medicineType)
+    }
+
+    @Test
+    fun obatDariPeta_dokumenLamaTanpaMedicineType_defaultKosong() {
+        val peta = SyncLogic.obatKePeta(
+            MedicineEntity(
+                name = "X", category = "Umum", unit = "Strip",
+                buyPrice = 1, sellPrice = 2, stock = 5, expiryDate = null,
+                barcode = null, createdAt = "", remoteId = "obat-x"
+            )
+        ).toMutableMap().apply { remove("medicineType") }
+        assertEquals("", SyncLogic.obatDariPeta(peta)!!.medicineType)
+    }
+
+    @Test
+    fun backupHelper_menolakPurchaseIdYatimDanRemoteIdDuplikat() {
+        val yatimJson = """
+            {
+              "version": 1,
+              "app": "apotek-lestari",
+              "medicines": [],
+              "sales": [],
+              "saleItems": [],
+              "cashEntries": [],
+              "purchases": [],
+              "purchaseItems": [
+                { "id": 1, "purchaseId": 99, "medicineName": "Obat", "qty": 2, "unit": "Strip", "buyPrice": 1000, "subtotal": 2000 }
+              ]
+            }
+        """.trimIndent()
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            BackupHelper.parseJson(yatimJson)
+        }
+
+        val duplikatRemoteJson = BackupHelper.buildJson(
+            BackupData(
+                medicines = listOf(
+                    MedicineEntity(id = 1, name = "A", category = "Umum", unit = "Strip", buyPrice = 100, sellPrice = 200, stock = 1, expiryDate = null, barcode = null, createdAt = "", remoteId = "rid-sama"),
+                    MedicineEntity(id = 2, name = "B", category = "Umum", unit = "Strip", buyPrice = 100, sellPrice = 200, stock = 1, expiryDate = null, barcode = null, createdAt = "", remoteId = "rid-sama")
+                )
+            )
+        )
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            BackupHelper.parseJson(duplikatRemoteJson)
+        }
     }
 }

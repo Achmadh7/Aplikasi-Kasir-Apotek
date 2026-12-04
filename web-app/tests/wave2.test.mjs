@@ -20,13 +20,19 @@ import {
   computeAtomicStockUpdates,
   computeDeltaSinceMs,
   computeRealtimeMedicineSinceMs,
+  mergeClosedMonthsLww,
   mergeMedicineDeltaRows,
   mergeSyncIntoState,
   nextMonotonicTimestamp,
   shouldPushRowForMonth,
 } from '../src/syncMerge.ts';
 import {
+  DEFAULT_AUTHORITY_EMAILS,
+  LEGACY_PIN_LOCK_KEY,
   MAX_INT32,
+  PIN_COOLDOWN_MS,
+  PIN_LOCK_STATE_KEY,
+  PIN_MAX_FAILED_ATTEMPTS,
   assertInt32Range,
   cleanNumericDigits,
   compareNameID,
@@ -36,13 +42,17 @@ import {
   formatFullDateWIB,
   formatLocaleDateTimeWIB,
   formatThousandID,
-  getPinAutoCheckPlan,
   getWibGreeting,
+  isEmailAuthorized,
   isWithinInt32Range,
   mergeClosedIntoPastMonths,
   nextProgressiveLimit,
   paginateSlice,
   parseThousandID,
+  readPinLockState,
+  recordPinFailure,
+  resolveAuthorityConfigDoc,
+  writePinLockState,
 } from '../src/types.ts';
 
 let seq = 1;
@@ -429,13 +439,18 @@ test('mergeMedicineDeltaRows applies newer remote stock and ignores self-echo or
   assert.equal(updated.medicines[0].updatedAt, 6000);
 });
 
-test('root and web-app firestore.rules stay identical and protect sales & sale cash from kasir updates', () => {
+test('root and web-app firestore.rules stay identical, lock users web_* writes, and firebase.ts uses shared apotek/main', () => {
   const webRules = fs.readFileSync(path.resolve('firestore.rules'), 'utf8');
   const rootRules = fs.readFileSync(path.resolve('..', 'firestore.rules'), 'utf8');
+  const firebaseSrc = fs.readFileSync(path.resolve('src', 'firebase.ts'), 'utf8');
   assert.equal(webRules, rootRules);
   assert.match(webRules, /!\(col in \['web_penjualan', 'web_penjualan_item'\]\)/);
   assert.match(webRules, /resource\.data\.source != 'sale' && request\.resource\.data\.source != 'sale'/);
   assert.match(webRules, /request\.resource\.data\.terhapus == false/);
+  assert.match(webRules, /allow create, update: if !col\.matches\('web_\.\*'\)/);
+  assert.doesNotMatch(firebaseSrc, /ACCOUNT_SCOPED_COLS/);
+  assert.doesNotMatch(firebaseSrc, /doc\(db,\s*'users',\s*params\.uid/);
+  assert.match(firebaseSrc, /webAllSharedMigratedAt/);
 });
 
 test('sanitizeExcelCellValue escapes formula prefixes and firebase.json defines security headers', () => {
@@ -884,11 +899,385 @@ test('paginateSlice clamps page bounds and slices 60-item pages accurately', () 
   });
 });
 
-test('getPinAutoCheckPlan triggers silent debounced check for 4-5 digits and immediate full check at 6 digits', () => {
-  assert.equal(getPinAutoCheckPlan(''), null);
-  assert.equal(getPinAutoCheckPlan('123'), null);
-  assert.equal(getPinAutoCheckPlan('12a4'), null);
-  assert.deepEqual(getPinAutoCheckPlan('1234'), { delayMs: 180, failOnMismatch: false });
-  assert.deepEqual(getPinAutoCheckPlan('12345'), { delayMs: 180, failOnMismatch: false });
-  assert.deepEqual(getPinAutoCheckPlan('123456'), { delayMs: 0, failOnMismatch: true });
+test('Authority PIN failure counter persists across tab switches/reloads and triggers cooldown after 5 attempts', () => {
+  const mem = new Map();
+  const sessionMem = new Map();
+  const makeStorage = (map) => ({
+    getItem: (k) => map.get(k) ?? null,
+    setItem: (k, v) => map.set(k, v),
+    removeItem: (k) => map.delete(k),
+  });
+  const local = makeStorage(mem);
+  const session = makeStorage(sessionMem);
+
+  const t0 = 1_700_000_000_000;
+  let state = readPinLockState(local, session, t0);
+  assert.deepEqual(state, { failedAttempts: 0, lockedUntil: 0 });
+
+  for (let i = 1; i < PIN_MAX_FAILED_ATTEMPTS; i++) {
+    state = recordPinFailure(state, t0 + i * 1000);
+    assert.equal(state.justLocked, false);
+    assert.equal(state.failedAttempts, i);
+    writePinLockState(state, local, session, t0 + i * 1000);
+  }
+
+  // Simulates tab switch / browser reload: count stays at 4 instead of resetting to 0
+  const reloaded = readPinLockState(local, session, t0 + 5000);
+  assert.equal(reloaded.failedAttempts, 4);
+  assert.equal(reloaded.lockedUntil, 0);
+
+  // 5th failed attempt locks for PIN_COOLDOWN_MS and persists across reload
+  const locked = recordPinFailure(reloaded, t0 + 6000);
+  assert.equal(locked.justLocked, true);
+  assert.equal(locked.lockedUntil, t0 + 6000 + PIN_COOLDOWN_MS);
+  writePinLockState(locked, local, session, t0 + 6000);
+  assert.equal(readPinLockState(local, session, t0 + 10_000).lockedUntil, locked.lockedUntil);
+
+  // Once cooldown expires, attempt counter resets cleanly
+  const afterCooldown = readPinLockState(local, session, locked.lockedUntil + 1);
+  assert.deepEqual(afterCooldown, { failedAttempts: 0, lockedUntil: 0 });
+  assert.equal(mem.has(PIN_LOCK_STATE_KEY), false);
+
+  // Legacy sessionStorage lock migrates cleanly while active
+  sessionMem.set(LEGACY_PIN_LOCK_KEY, String(t0 + 50_000));
+  const fromLegacy = readPinLockState(local, session, t0 + 40_000);
+  assert.equal(fromLegacy.lockedUntil, t0 + 50_000);
+  assert.equal(fromLegacy.failedAttempts, PIN_MAX_FAILED_ATTEMPTS);
+});
+
+test('resolveAuthorityConfigDoc and isEmailAuthorized match firestore.rules without promoting kasir', () => {
+  const missing = resolveAuthorityConfigDoc(false, null);
+  assert.deepEqual(missing.emails, DEFAULT_AUTHORITY_EMAILS);
+  assert.deepEqual(missing.ownerEmails, DEFAULT_AUTHORITY_EMAILS);
+
+  // Existing doc with owner outside `emails` preserves owner and does not promote kasir[0]
+  const ownerOutsideEmails = resolveAuthorityConfigDoc(true, {
+    emails: ['kasir1@apotek.id', 'kasir2@apotek.id'],
+    ownerEmails: ['OwnerBoss@Apotek.id'],
+  });
+  assert.deepEqual(ownerOutsideEmails.emails, ['kasir1@apotek.id', 'kasir2@apotek.id']);
+  assert.deepEqual(ownerOutsideEmails.ownerEmails, ['ownerboss@apotek.id']);
+  assert.equal(
+    isEmailAuthorized('ownerboss@apotek.id', ownerOutsideEmails.emails, ownerOutsideEmails.ownerEmails),
+    true
+  );
+  assert.equal(
+    ownerOutsideEmails.ownerEmails.includes('kasir1@apotek.id'),
+    false
+  );
+
+  // Empty emails + empty ownerEmails preserves empty emails and falls back only to default owners
+  const emptyExisting = resolveAuthorityConfigDoc(true, { emails: [], ownerEmails: [] });
+  assert.deepEqual(emptyExisting.emails, []);
+  assert.deepEqual(emptyExisting.ownerEmails, DEFAULT_AUTHORITY_EMAILS);
+  assert.equal(
+    isEmailAuthorized(DEFAULT_AUTHORITY_EMAILS[0], emptyExisting.emails, emptyExisting.ownerEmails),
+    true
+  );
+  assert.equal(
+    isEmailAuthorized('stranger@gmail.com', emptyExisting.emails, emptyExisting.ownerEmails),
+    false
+  );
+});
+
+test('mergeClosedMonthsLww resolves Owner vs Kasir cloud sync and preserves valid months', () => {
+  const remoteWins = mergeClosedMonthsLww({
+    localMonths: ['2026-09'],
+    localUpdatedAt: 1000,
+    remoteMonths: ['2026-10', 'invalid', '2026-10'],
+    remoteUpdatedAt: 2000,
+    isOwner: false,
+  });
+  assert.deepEqual(remoteWins, {
+    closedMonths: ['2026-10'],
+    closedMonthsUpdatedAt: 2000,
+    shouldPushToCloud: false,
+  });
+
+  const ownerLocalWins = mergeClosedMonthsLww({
+    localMonths: ['2026-09', '2026-10'],
+    localUpdatedAt: 3000,
+    remoteMonths: ['2026-09'],
+    remoteUpdatedAt: 2000,
+    isOwner: true,
+  });
+  assert.deepEqual(ownerLocalWins, {
+    closedMonths: ['2026-10', '2026-09'],
+    closedMonthsUpdatedAt: 3000,
+    shouldPushToCloud: true,
+  });
+
+  const kasirNeverPushes = mergeClosedMonthsLww({
+    localMonths: ['2026-09'],
+    localUpdatedAt: 0,
+    remoteMonths: [],
+    remoteUpdatedAt: 0,
+    isOwner: false,
+  });
+  assert.equal(kasirNeverPushes.shouldPushToCloud, false);
+
+  const ownerUpgradeSeed = mergeClosedMonthsLww({
+    localMonths: ['2026-09'],
+    localUpdatedAt: 0,
+    remoteMonths: [],
+    remoteUpdatedAt: 0,
+    isOwner: true,
+  });
+  assert.equal(ownerUpgradeSeed.shouldPushToCloud, true);
+});
+
+test('mergeSyncIntoState applies remote closedMonths before blocking remote closed-month pulls', () => {
+  const base = {
+    medicines: [],
+    sales: [],
+    saleItems: [],
+    cashEntries: [],
+    purchases: [],
+    purchaseItems: [],
+    suppliers: [],
+    closedMonths: [],
+    closedMonthsUpdatedAt: 0,
+    lastSyncAt: 0,
+    pendingCloudReplaceAt: 0,
+    lastResetSeenAt: 0,
+  };
+  const remote = {
+    obat: [],
+    penjualan: [
+      {
+        id: 'jual-closed',
+        data: {
+          remoteId: 'jual-closed',
+          updatedAt: 5000,
+          terhapus: false,
+          invoiceNo: 'INV - 05/10/26',
+          total: 10000,
+          paymentMethod: 'Tunai',
+          amountPaid: 10000,
+          changeAmount: 0,
+          createdAt: '2026-10-05T03:00:00.000Z',
+        },
+      },
+    ],
+    pbf: [],
+    kas: [],
+    pemasok: [],
+    penjualan_item: [],
+    pbf_item: [],
+  };
+  const emptyPush = {
+    medicines: new Map(),
+    sales: new Map(),
+    purchases: new Map(),
+    cashEntries: new Map(),
+    suppliers: new Map(),
+    saleItems: new Map(),
+    purchaseItems: new Map(),
+  };
+  const mappers = {
+    obatFromMap: () => null,
+    penjualanFromMap: (m, id) => ({
+      id,
+      remoteId: m.remoteId,
+      updatedAt: m.updatedAt,
+      terhapus: false,
+      invoiceNo: m.invoiceNo,
+      total: m.total,
+      paymentMethod: 'Tunai',
+      amountPaid: m.amountPaid,
+      changeAmount: m.changeAmount,
+      createdAt: m.createdAt,
+    }),
+    pbfFromMap: () => null,
+    kasFromMap: () => null,
+    pemasokFromMap: () => null,
+    itemJualFromMap: () => null,
+    itemPbfFromMap: () => null,
+  };
+
+  const merged = mergeSyncIntoState(base, remote, emptyPush, mappers, 6000, {
+    remoteClosedMonths: ['2026-10'],
+    remoteClosedMonthsUpdatedAt: 4000,
+    isOwner: false,
+  });
+  assert.deepEqual(merged.nextDb.closedMonths, ['2026-10']);
+  assert.equal(merged.nextDb.closedMonthsUpdatedAt, 4000);
+  assert.equal(merged.nextDb.sales.length, 0);
+});
+
+test('computeAtomicStockUpdates rejects deleted server medicines across multi-item carts', () => {
+  const mkMed = (id, name, stock) => ({
+    id,
+    name,
+    category: 'Obat Bebas',
+    medicineType: '',
+    unit: 'Strip',
+    buyPrice: 1000,
+    sellPrice: 2000,
+    wholesalePrice: 0,
+    stock,
+    expiryDate: null,
+    barcode: null,
+    createdAt: '2026-11-01T00:00:00.000Z',
+    remoteId: `obat-${id}`,
+    updatedAt: 1000,
+    terhapus: false,
+    kotor: false,
+  });
+  const m1 = mkMed(1, 'Obat Aktif', 10);
+  const m2 = mkMed(2, 'Obat Dihapus', 5);
+  const res = computeAtomicStockUpdates(
+    [
+      { medicine: m1, qty: 2 },
+      { medicine: m2, qty: 1 },
+    ],
+    [
+      { exists: true, data: { remoteId: 'obat-1', stock: 10, updatedAt: 1000, terhapus: false } },
+      { exists: true, data: { remoteId: 'obat-2', stock: 5, updatedAt: 2000, terhapus: true } },
+    ],
+    3000,
+    (m) => ({ ...m })
+  );
+  assert.equal(res.ok, false);
+  assert.equal(res.remoteId, 'obat-2');
+  assert.equal(res.serverStock, 0);
+});
+
+test('mergeSyncIntoState cascades parent sale tombstone to items and ignores orphan remote items', () => {
+  const base = {
+    medicines: [],
+    sales: [
+      {
+        id: 1,
+        remoteId: 'jual-1',
+        updatedAt: 1000,
+        terhapus: false,
+        kotor: false,
+        invoiceNo: 'INV-1',
+        total: 5000,
+        paymentMethod: 'Tunai',
+        amountPaid: 5000,
+        changeAmount: 0,
+        createdAt: '2026-12-02T03:00:00.000Z',
+      },
+    ],
+    saleItems: [
+      {
+        id: 1,
+        saleId: 1,
+        saleRemoteId: 'jual-1',
+        medicineId: 1,
+        medicineRemoteId: 'obat-1',
+        remoteId: 'jualitem-1',
+        updatedAt: 1000,
+        terhapus: false,
+        kotor: false,
+        medicineName: 'Paracetamol',
+        category: 'Umum',
+        unit: 'Strip',
+        qty: 1,
+        price: 5000,
+        priceType: 'ECER',
+        buyPrice: 2000,
+        subtotal: 5000,
+      },
+    ],
+    cashEntries: [],
+    purchases: [],
+    purchaseItems: [],
+    suppliers: [],
+    closedMonths: [],
+    lastSyncAt: 1000,
+  };
+  const emptyPush = {
+    medicines: new Map(),
+    sales: new Map(),
+    purchases: new Map(),
+    cashEntries: new Map(),
+    suppliers: new Map(),
+    saleItems: new Map(),
+    purchaseItems: new Map(),
+  };
+  const mappers = {
+    obatFromMap: () => null,
+    penjualanFromMap: (m, id) => ({
+      id,
+      remoteId: m.remoteId,
+      updatedAt: m.updatedAt,
+      terhapus: m.terhapus === true,
+      kotor: false,
+      invoiceNo: m.invoiceNo,
+      total: m.total,
+      paymentMethod: 'Tunai',
+      amountPaid: m.amountPaid,
+      changeAmount: m.changeAmount,
+      createdAt: m.createdAt,
+    }),
+    pbfFromMap: () => null,
+    kasFromMap: () => null,
+    pemasokFromMap: () => null,
+    itemJualFromMap: (m, id, saleId, medicineId) => ({
+      id,
+      saleId,
+      saleRemoteId: m.saleRemoteId,
+      medicineId,
+      medicineRemoteId: m.medicineRemoteId || '',
+      remoteId: m.remoteId,
+      updatedAt: m.updatedAt,
+      terhapus: m.terhapus === true,
+      kotor: false,
+      medicineName: m.medicineName,
+      category: 'Umum',
+      unit: 'Strip',
+      qty: m.qty,
+      price: m.price,
+      priceType: 'ECER',
+      buyPrice: 2000,
+      subtotal: m.subtotal,
+    }),
+    itemPbfFromMap: () => null,
+  };
+  const remote = {
+    obat: [],
+    penjualan: [
+      {
+        id: 'jual-1',
+        data: {
+          remoteId: 'jual-1',
+          updatedAt: 5000,
+          terhapus: true,
+          invoiceNo: 'INV-1',
+          total: 5000,
+          paymentMethod: 'Tunai',
+          amountPaid: 5000,
+          changeAmount: 0,
+          createdAt: '2026-12-02T03:00:00.000Z',
+        },
+      },
+    ],
+    pbf: [],
+    kas: [],
+    pemasok: [],
+    penjualan_item: [
+      {
+        id: 'jualitem-yatim',
+        data: {
+          remoteId: 'jualitem-yatim',
+          saleRemoteId: 'jual-hilang',
+          updatedAt: 5000,
+          terhapus: false,
+          medicineName: 'Orphan',
+          qty: 1,
+          price: 1000,
+          subtotal: 1000,
+        },
+      },
+    ],
+    pbf_item: [],
+  };
+
+  const res = mergeSyncIntoState(base, remote, emptyPush, mappers, 6000);
+  assert.equal(res.nextDb.sales[0].terhapus, true);
+  assert.equal(res.nextDb.saleItems.length, 1);
+  assert.equal(res.nextDb.saleItems[0].terhapus, true);
 });

@@ -2,7 +2,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ShieldCheck, Plus, Trash2, Lock, KeyRound, Eye, EyeOff } from 'lucide-react';
 import { useStore } from '../store';
 import { useFeedback } from './Feedback';
-import { getPinAutoCheckPlan } from '../types';
+import {
+  PIN_MAX_FAILED_ATTEMPTS,
+  readPinLockState,
+  recordPinFailure,
+  writePinLockState,
+} from '../types';
 import { PageHeader } from './ScreenShared';
 import { PageSkeleton } from './Skeleton';
 import {
@@ -16,31 +21,12 @@ import {
 } from '../firebase';
 
 const UNLOCK_TTL_MS = 5 * 60 * 1000;
-const MAX_FAILED_ATTEMPTS = 5;
-const COOLDOWN_MS = 30 * 1000;
-const PIN_LOCK_STORAGE_KEY = 'apotek_lestari_pin_lock_until';
 const cleanDigits = (value: string) => value.replace(/\D/g, '').slice(0, 6);
 
-function readPersistedLockUntil(): number {
-  try {
-    const raw = Number(sessionStorage.getItem(PIN_LOCK_STORAGE_KEY) || 0);
-    return Number.isFinite(raw) && raw > Date.now() ? raw : 0;
-  } catch {
-    return 0;
-  }
-}
-
-function writePersistedLockUntil(until: number) {
-  try {
-    if (until > Date.now()) {
-      sessionStorage.setItem(PIN_LOCK_STORAGE_KEY, String(until));
-    } else {
-      sessionStorage.removeItem(PIN_LOCK_STORAGE_KEY);
-    }
-  } catch {
-    // ignore storage errors
-  }
-}
+const getPinLockStorages = () =>
+  typeof window === 'undefined'
+    ? { local: null, session: null }
+    : { local: window.localStorage, session: window.sessionStorage };
 
 export const AuthorityScreen: React.FC = () => {
   const {
@@ -71,10 +57,18 @@ export const AuthorityScreen: React.FC = () => {
   const [inlinePinError, setInlinePinError] = useState<string | null>(null);
   const [shaking, setShaking] = useState(false);
   const [focusedField, setFocusedField] = useState<'pin' | 'confirm' | null>(null);
-  const [failedAttempts, setFailedAttempts] = useState(0);
-  const [lockedUntil, setLockedUntil] = useState(() => readPersistedLockUntil());
+  const [failedAttempts, setFailedAttempts] = useState(() => {
+    const s = getPinLockStorages();
+    return readPinLockState(s.local, s.session).failedAttempts;
+  });
+  const [lockedUntil, setLockedUntil] = useState(() => {
+    const s = getPinLockStorages();
+    return readPinLockState(s.local, s.session).lockedUntil;
+  });
   const [cooldownSec, setCooldownSec] = useState(() => {
-    const rem = Math.ceil((readPersistedLockUntil() - Date.now()) / 1000);
+    const s = getPinLockStorages();
+    const until = readPinLockState(s.local, s.session).lockedUntil;
+    const rem = Math.ceil((until - Date.now()) / 1000);
     return rem > 0 ? rem : 0;
   });
 
@@ -83,7 +77,6 @@ export const AuthorityScreen: React.FC = () => {
   const [confirmNewPin, setConfirmNewPin] = useState('');
 
   const mountedRef = useRef(true);
-  const verifySeqRef = useRef(0);
   const blockingVerifyRef = useRef(false);
   const unlockTimerRef = useRef<number | null>(null);
   const failedAttemptsRef = useRef(failedAttempts);
@@ -145,8 +138,9 @@ export const AuthorityScreen: React.FC = () => {
     const update = () => {
       const rem = Math.ceil((lockedUntil - Date.now()) / 1000);
       if (rem <= 0) {
+        const s = getPinLockStorages();
+        writePinLockState({ failedAttempts: 0, lockedUntil: 0 }, s.local, s.session);
         setLockedUntil(0);
-        writePersistedLockUntil(0);
         setCooldownSec(0);
         setFailedAttempts(0);
       } else {
@@ -169,7 +163,14 @@ export const AuthorityScreen: React.FC = () => {
   );
 
   const verifyPinAttempt = useCallback(
-    async (candidate: string, failOnMismatch: boolean) => {
+    async (candidate: string) => {
+      const storages = getPinLockStorages();
+      const persisted = readPinLockState(storages.local, storages.session);
+      if (persisted.lockedUntil > Date.now()) {
+        setLockedUntil(persisted.lockedUntil);
+        setFailedAttempts(persisted.failedAttempts);
+        return;
+      }
       if (
         !pinConfig ||
         cooldownSec > 0 ||
@@ -179,20 +180,18 @@ export const AuthorityScreen: React.FC = () => {
         return;
       }
 
-      const seq = ++verifySeqRef.current;
-      if (failOnMismatch) {
-        blockingVerifyRef.current = true;
-        setInlinePinError(null);
-        setVerifying(true);
-      }
+      blockingVerifyRef.current = true;
+      setInlinePinError(null);
+      setVerifying(true);
 
       try {
         const ok = await verifyAuthorityPin(candidate, pinConfig);
-        if (!mountedRef.current || seq !== verifySeqRef.current) return;
+        if (!mountedRef.current) return;
 
         if (ok) {
           setShaking(false);
           setInlinePinError(null);
+          writePinLockState({ failedAttempts: 0, lockedUntil: 0 }, storages.local, storages.session);
           setFailedAttempts(0);
           const prefersReduced =
             typeof window !== 'undefined' &&
@@ -217,53 +216,30 @@ export const AuthorityScreen: React.FC = () => {
           return;
         }
 
-        if (!failOnMismatch) return;
-
-        const nextFails = failedAttemptsRef.current + 1;
+        const curStored = readPinLockState(storages.local, storages.session);
+        const nextState = recordPinFailure({
+          failedAttempts: Math.max(failedAttemptsRef.current, curStored.failedAttempts),
+          lockedUntil: 0,
+        });
+        writePinLockState(nextState, storages.local, storages.session);
         setPinInput('');
-        if (nextFails >= MAX_FAILED_ATTEMPTS) {
-          const until = Date.now() + COOLDOWN_MS;
-          setLockedUntil(until);
-          writePersistedLockUntil(until);
-          setFailedAttempts(nextFails);
+        setFailedAttempts(nextState.failedAttempts);
+        if (nextState.justLocked) {
+          setLockedUntil(nextState.lockedUntil);
           triggerPinFeedback('Terlalu banyak percobaan salah. Tunggu 30 detik.');
         } else {
-          setFailedAttempts(nextFails);
-          triggerPinFeedback(`PIN salah (${nextFails}/${MAX_FAILED_ATTEMPTS}).`);
+          triggerPinFeedback(`PIN salah (${nextState.failedAttempts}/${PIN_MAX_FAILED_ATTEMPTS}).`);
         }
       } catch (err: any) {
-        if (!mountedRef.current || seq !== verifySeqRef.current) return;
-        if (failOnMismatch) {
-          triggerPinFeedback(err?.message || 'Verifikasi PIN gagal.');
-        }
+        if (!mountedRef.current) return;
+        triggerPinFeedback(err?.message || 'Verifikasi PIN gagal.');
       } finally {
-        if (failOnMismatch) {
-          blockingVerifyRef.current = false;
-          if (mountedRef.current) setVerifying(false);
-        }
+        blockingVerifyRef.current = false;
+        if (mountedRef.current) setVerifying(false);
       }
     },
     [pinConfig, cooldownSec, notify, triggerPinFeedback]
   );
-
-  useEffect(() => {
-    const isBlocked = cooldownSec > 0;
-    if (unlocked || unlocking || !isOwner || !pinConfig || showResetPin || isBlocked) return;
-
-    verifySeqRef.current += 1;
-    const plan = getPinAutoCheckPlan(pinInput);
-    if (!plan) return;
-
-    if (plan.delayMs === 0) {
-      void verifyPinAttempt(pinInput, plan.failOnMismatch);
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      void verifyPinAttempt(pinInput, plan.failOnMismatch);
-    }, plan.delayMs);
-    return () => window.clearTimeout(timer);
-  }, [pinInput, unlocked, unlocking, isOwner, pinConfig, showResetPin, cooldownSec, verifyPinAttempt]);
 
   const handleSetupPin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -289,7 +265,10 @@ export const AuthorityScreen: React.FC = () => {
       setShowPin(false);
       setFailedAttempts(0);
       setLockedUntil(0);
-      writePersistedLockUntil(0);
+      {
+        const s = getPinLockStorages();
+        writePinLockState({ failedAttempts: 0, lockedUntil: 0 }, s.local, s.session);
+      }
       setCooldownSec(0);
       setShowResetPin(false);
       setUnlocked(true);
@@ -308,7 +287,7 @@ export const AuthorityScreen: React.FC = () => {
       triggerPinFeedback('Masukkan PIN 4 sampai 6 digit angka.');
       return;
     }
-    await verifyPinAttempt(pinInput, true);
+    await verifyPinAttempt(pinInput);
   };
 
   const handleChangePin = async (e: React.FormEvent) => {
@@ -507,7 +486,7 @@ export const AuthorityScreen: React.FC = () => {
                     ? 'Atur PIN 4 sampai 6 digit angka.'
                     : isResetting
                       ? 'Masukkan PIN baru 4 sampai 6 digit lalu verifikasi Google.'
-                      : 'Masukkan PIN 4 sampai 6 digit untuk mengelola akses email.'}
+                      : 'Masukkan PIN 4 sampai 6 digit lalu tekan Buka Kunci untuk mengelola akses email.'}
                 </p>
               </div>
             </div>

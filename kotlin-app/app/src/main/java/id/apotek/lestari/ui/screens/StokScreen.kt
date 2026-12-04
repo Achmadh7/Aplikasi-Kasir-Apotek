@@ -153,9 +153,13 @@ fun StokScreen(cariAwal: String = "", cariNonce: Int = 0) {
     }
     var resumeKey by rememberResumeTrigger()
     val listState = rememberLazyListState()
-    // Sinkronkan filter awal dari Pengingat tanpa debounce saat layar dibuka.
+    var handledCariNonce by rememberSaveable { mutableIntStateOf(0) }
+    // Terapkan filter dari Pengingat hanya satu kali per nonce agar rotasi atau pindah tab tidak menimpa cari pengguna.
     LaunchedEffect(cariAwal, cariNonce) {
-        if (cariAwal.isNotBlank()) search = cariAwal
+        if (cariNonce > 0 && cariNonce != handledCariNonce && cariAwal.isNotBlank()) {
+            search = cariAwal
+            handledCariNonce = cariNonce
+        }
     }
     LaunchedEffect(resumeKey) { reload() }
     // Debounce pencarian 300ms dan lewati komposisi pertama (ditangani efek resume di atas).
@@ -225,7 +229,6 @@ fun StokScreen(cariAwal: String = "", cariNonce: Int = 0) {
                 }
             }
             Spacer(Modifier.height(SpaceL))
-            // Kartu Import / Export / Template Excel — isi banyak obat sekaligus.
             ExpressiveCard(shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -678,7 +681,7 @@ fun MedicineFormDialog(editing: Medicine?, onDismiss: () -> Unit, onSaved: () ->
                             val result = if (editing == null) {
                                 repo.createMedicine(MedicineArgs(name, cat, unt, s, st, exp, bc, wholesalePrice = parseDecimal(grosir.text), buyPrice = parseDecimal(beli.text)))
                             } else {
-                                repo.updateMedicine(UpdateMedicineArgs(editing.id, name, cat, unt, s, st, exp, bc, wholesalePrice = parseDecimal(grosir.text), buyPrice = parseDecimal(beli.text)))
+                                repo.updateMedicine(UpdateMedicineArgs(editing.id, name, cat, unt, s, st, exp, bc, wholesalePrice = parseDecimal(grosir.text), buyPrice = parseDecimal(beli.text), medicineType = editing.medicineType))
                             }
                             if (result is ApiResult.Success) {
                                 onSaved()

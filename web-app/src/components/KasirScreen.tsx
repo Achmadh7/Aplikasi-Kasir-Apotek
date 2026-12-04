@@ -10,6 +10,7 @@ import {
   formatIDR,
   formatCompactIDR,
   formatThousandID,
+  parseThousandID,
   cleanNumericDigits,
   filterAndRankMedicines,
 } from '../types';
@@ -551,9 +552,7 @@ export const KasirScreen: React.FC = () => {
     : lastCartBarRef.current;
 
   const paidNum =
-    paymentMethod !== 'Tunai'
-      ? cartTotal
-      : parseInt(amountPaidStr.replace(/\D/g, ''), 10) || 0;
+    paymentMethod !== 'Tunai' ? cartTotal : parseThousandID(amountPaidStr);
   const changeAmount = Math.max(0, paidNum - cartTotal);
 
   const handleCheckout = async () => {
@@ -956,9 +955,9 @@ export const KasirScreen: React.FC = () => {
       >
         <div className="px-4 py-3.5 border-b border-[#CBD7D0] flex items-center justify-between gap-2">
           <div>
-            <h3 id="kasir-held-title" className="font-extrabold text-base text-[#112822]">
+            <h2 id="kasir-held-title" className="font-extrabold text-base text-[#112822]">
               Transaksi Tertunda ({heldList.length})
-            </h3>
+            </h2>
             <p className="text-xs text-[#57534E]">
               Antrean tersimpan lokal sementara di perangkat ini
             </p>

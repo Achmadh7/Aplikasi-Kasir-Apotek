@@ -1,5 +1,6 @@
 package id.apotek.lestari
 
+import id.apotek.lestari.ui.theme.AppLang
 import id.apotek.lestari.ui.theme.dayKeyID
 import id.apotek.lestari.ui.theme.daysUntilExpiry
 import id.apotek.lestari.ui.theme.formatCompactIDR
@@ -107,5 +108,25 @@ class ThemeLogicTest {
         assertNull(daysUntilExpiry(""))
         assertNull(daysUntilExpiry(null))
         assertNull(daysUntilExpiry("bukan-tanggal"))
+    }
+
+    @Test
+    fun salamWaktuWib_followsWibTimeBands() {
+        val prev = AppLang.code
+        try {
+            AppLang.code = "id"
+            assertEquals("Selamat pagi.", salamWaktuWib(4))
+            assertEquals("Selamat pagi.", salamWaktuWib(10))
+            assertEquals("Selamat siang.", salamWaktuWib(11))
+            assertEquals("Selamat sore.", salamWaktuWib(15))
+            assertEquals("Selamat malam.", salamWaktuWib(18))
+            assertEquals("Selamat malam.", salamWaktuWib(2))
+            AppLang.code = "en"
+            assertEquals("Good morning.", salamWaktuWib(7))
+            assertEquals("Good afternoon.", salamWaktuWib(16))
+            assertEquals("Good evening.", salamWaktuWib(21))
+        } finally {
+            AppLang.code = prev
+        }
     }
 }

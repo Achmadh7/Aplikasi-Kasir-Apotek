@@ -192,9 +192,9 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
         <div className="lg:col-span-7 rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-4 sm:p-5 shadow-[0_1px_2px_rgba(17,40,34,0.04)] min-w-0">
           <div className="flex items-center justify-between gap-2 mb-3">
             <div>
-              <h3 className="font-extrabold text-sm sm:text-base text-[#112822]">
+              <h2 className="font-extrabold text-sm sm:text-base text-[#112822]">
                 Penjualan 7 Hari Terakhir
-              </h3>
+              </h2>
               <p className="text-xs text-[#57534E]">
                 Total omzet harian, langsung terbaca saat membuka tab
               </p>
@@ -257,9 +257,9 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
           <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-4 sm:p-5 shadow-[0_1px_2px_rgba(17,40,34,0.04)]">
             <div className="flex items-center justify-between mb-3 gap-2">
               <div>
-                <h3 className="font-extrabold text-sm text-[#112822]">
+                <h2 className="font-extrabold text-sm text-[#112822]">
                   Transaksi Terbaru
-                </h3>
+                </h2>
                 <p className="text-xs text-[#57534E]">
                   {dash.recentSales.length} penjualan terakhir
                 </p>
@@ -318,9 +318,9 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
           <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-4 sm:p-5 shadow-[0_1px_2px_rgba(17,40,34,0.04)]">
             <div className="flex items-center justify-between mb-3 gap-2">
               <div>
-                <h3 className="font-extrabold text-sm text-[#112822]">
+                <h2 className="font-extrabold text-sm text-[#112822]">
                   Pengingat Penting
-                </h3>
+                </h2>
                 <p className="text-xs text-[#57534E]">
                   Stok menipis, kadaluarsa &amp; tagihan
                 </p>

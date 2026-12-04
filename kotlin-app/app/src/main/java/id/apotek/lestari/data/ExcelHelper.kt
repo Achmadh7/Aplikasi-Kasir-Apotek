@@ -304,6 +304,7 @@ object ExcelHelper {
                     aliases.firstNotNullOfOrNull { colIndex[it] }
                 val nameCol = colOf("nama obat") ?: 0
                 val catCol = colOf("kategori", "golongan")
+                val typeCol = colOf("jenis obat")
                 val unitCol = colOf("satuan")
                 val sellCol = colOf("harga jual", "harga jual ecer")
                 val grosirCol = colOf("harga jual grosir", "harga grosir")
@@ -315,7 +316,7 @@ object ExcelHelper {
                     val cell = row.getCell(colIdx) ?: return ""
                     return formatter.formatCellValue(cell).trim()
                 }
-                val knownCols = listOfNotNull(nameCol, catCol, unitCol, sellCol, grosirCol, beliCol, stockCol, expiryCol, barcodeCol)
+                val knownCols = listOfNotNull(nameCol, catCol, typeCol, unitCol, sellCol, grosirCol, beliCol, stockCol, expiryCol, barcodeCol)
                 for (rowIdx in (headerRowIdx + 1)..sheet.lastRowNum) {
                     val row = sheet.getRow(rowIdx) ?: continue
                     val name = textAt(row, nameCol)
@@ -326,6 +327,7 @@ object ExcelHelper {
                     }
                     if (name.equals("TOTAL", ignoreCase = true)) continue
                     val category = catCol?.let { textAt(row, it) }.orEmpty().ifBlank { "Umum" }
+                    val medicineType = typeCol?.let { textAt(row, it) }.orEmpty().trim()
                     val unit = unitCol?.let { textAt(row, it) }.orEmpty().ifBlank { "Strip" }
                     fun parseOptionalInt(colIdx: Int?): Int? {
                         val txt = colIdx?.let { textAt(row, it) }.orEmpty()
@@ -350,7 +352,7 @@ object ExcelHelper {
                         continue
                     }
                     val barcode = barcodeCol?.let { textAt(row, it) }.orEmpty().ifBlank { null }
-                    items.add(MedicineArgs(name, category, unit, sell, stock, expiry, barcode = barcode, wholesalePrice = grosir, buyPrice = beli))
+                    items.add(MedicineArgs(name, category, unit, sell, stock, expiry, barcode = barcode, wholesalePrice = grosir, buyPrice = beli, medicineType = medicineType))
                 }
             } finally {
                 wb.close()

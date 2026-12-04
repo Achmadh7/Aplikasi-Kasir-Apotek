@@ -557,9 +557,9 @@ export const StokScreen: React.FC = () => {
         panelClassName="p-6 max-h-[90dvh] overflow-y-auto overscroll-contain"
       >
         <div className="flex items-center justify-between mb-4">
-          <h3 id="med-modal-title" className="text-lg font-extrabold text-[#112822]">
+          <h2 id="med-modal-title" className="text-lg font-extrabold text-[#112822]">
             {editing ? 'Ubah Data Obat' : 'Tambah Obat Baru'}
-          </h3>
+          </h2>
           <button
             type="button"
             onClick={() => setShowModal(false)}

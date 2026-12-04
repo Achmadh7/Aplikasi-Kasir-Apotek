@@ -94,8 +94,6 @@ object FirebaseKit {
         }
         throw IllegalStateException("Kredensial Google tidak dikenal")
     }
-
-    /** Kirim email atur ulang kata sandi (dibangunkan Firebase Auth). */
 }
 
 sealed interface HasilReset {
@@ -161,7 +159,7 @@ class SyncManager(private val repository: Repository) {
         if (!FirebaseKit.siap(context)) return HasilSync.BelumDikonfigurasi
         val uid = FirebaseKit.auth()?.currentUser?.uid ?: return HasilSync.BelumMasuk
         val fs = FirebaseKit.firestore() ?: return HasilSync.BelumDikonfigurasi
-        cacheAwan.clear() // R50: peta guard selalu segar per sinkron.
+        cacheAwan.clear() // Segarkan peta guard di tiap siklus sinkron.
         return try {
             var didorong = 0
             var ditarik = 0
@@ -250,9 +248,11 @@ class SyncManager(private val repository: Repository) {
                         batch.set(akar.collection(koleksi).document(rid), payload)
                     }
                     batch.commit().await()
-                    for ((rid, uAt, _) in potongan) {
-                        tandaiBersih(rid, uAt)
-                        didorong++
+                    repository.dalamTransaksi {
+                        for ((rid, uAt, _) in potongan) {
+                            tandaiBersih(rid, uAt)
+                            didorong++
+                        }
                     }
                 }
             }
@@ -380,57 +380,70 @@ class SyncManager(private val repository: Repository) {
                 return hasil
             }
 
+            val daftarObat = bacaDanBersihkan("obat", aktifIds?.obat)
             val duplikatObatAwan = mutableListOf<String>()
             var maxDupUpdatedAt = 0L
-            for (data in bacaDanBersihkan("obat", aktifIds?.obat)) {
-                val e = SyncLogic.obatDariPeta(data) ?: continue
-                val digabung = repository.terapkanRemoteObat(e)
-                if (digabung != null) {
-                    duplikatObatAwan.add(digabung)
-                    if (e.updatedAt >= maxDupUpdatedAt) maxDupUpdatedAt = e.updatedAt + 1L
+            repository.dalamTransaksi {
+                for (data in daftarObat) {
+                    val e = SyncLogic.obatDariPeta(data) ?: continue
+                    val digabung = repository.terapkanRemoteObat(e)
+                    if (digabung != null) {
+                        duplikatObatAwan.add(digabung)
+                        if (e.updatedAt >= maxDupUpdatedAt) maxDupUpdatedAt = e.updatedAt + 1L
+                    }
+                    ditarik++
                 }
-                ditarik++
             }
             tombstoneObatAwan(duplikatObatAwan, maxDupUpdatedAt)
-            for (data in bacaDanBersihkan("penjualan", aktifIds?.penjualan)) {
-                val e = SyncLogic.penjualanDariPeta(data) ?: continue
-                repository.terapkanRemotePenjualan(e)
-                ditarik++
-            }
-            for (data in bacaDanBersihkan("pbf", aktifIds?.pbf)) {
-                val e = SyncLogic.pbfDariPeta(data) ?: continue
-                repository.terapkanRemotePbf(e)
-                ditarik++
-            }
-            for (data in bacaDanBersihkan("kas", aktifIds?.kas)) {
-                val e = SyncLogic.kasDariPeta(data) ?: continue
-                repository.terapkanRemoteKas(e)
-                ditarik++
-            }
-            for (data in bacaDanBersihkan("pemasok", aktifIds?.pemasok)) {
-                val e = SyncLogic.pemasokDariPeta(data) ?: continue
-                repository.terapkanRemotePemasok(e)
-                ditarik++
-            }
-            for (data in bacaDanBersihkan("penjualan_item", aktifIds?.penjualanItem)) {
-                val indukRemote = SyncLogic.itemJualIndukRemoteId(data) ?: continue
-                val induk = repository.penjualanByRemoteId(indukRemote) ?: continue
-                val obatRemote = SyncLogic.itemJualObatRemoteId(data)
-                val sementara = SyncLogic.itemJualDariPeta(data, induk.id, 0) ?: continue
-                var obat = if (obatRemote != null) repository.obatByRemoteId(obatRemote) else null
-                if (obat == null && obatRemote != null) {
-                    obat = repository.obatByNama(sementara.medicineName, sementara.category, sementara.unit)
+
+            // Tarik semua data awan ke memori dahulu, lalu terapkan dalam 1 transaksi WAL tanpa network I/O.
+            val daftarPenjualan = bacaDanBersihkan("penjualan", aktifIds?.penjualan)
+            val daftarPbf = bacaDanBersihkan("pbf", aktifIds?.pbf)
+            val daftarKas = bacaDanBersihkan("kas", aktifIds?.kas)
+            val daftarPemasok = bacaDanBersihkan("pemasok", aktifIds?.pemasok)
+            val daftarItemJual = bacaDanBersihkan("penjualan_item", aktifIds?.penjualanItem)
+            val daftarItemPbf = bacaDanBersihkan("pbf_item", aktifIds?.pbfItem)
+            repository.dalamTransaksi {
+                for (data in daftarPenjualan) {
+                    val e = SyncLogic.penjualanDariPeta(data) ?: continue
+                    repository.terapkanRemotePenjualan(e)
+                    ditarik++
                 }
-                val e = sementara.copy(medicineId = obat?.id ?: 0)
-                repository.terapkanRemoteItemJual(e)
-                ditarik++
-            }
-            for (data in bacaDanBersihkan("pbf_item", aktifIds?.pbfItem)) {
-                val indukRemote = SyncLogic.itemPbfIndukRemoteId(data) ?: continue
-                val induk = repository.pembelianByRemoteId(indukRemote) ?: continue
-                val e = SyncLogic.itemPbfDariPeta(data, induk.id) ?: continue
-                repository.terapkanRemoteItemPbf(e)
-                ditarik++
+                for (data in daftarPbf) {
+                    val e = SyncLogic.pbfDariPeta(data) ?: continue
+                    repository.terapkanRemotePbf(e)
+                    ditarik++
+                }
+                for (data in daftarKas) {
+                    val e = SyncLogic.kasDariPeta(data) ?: continue
+                    repository.terapkanRemoteKas(e)
+                    ditarik++
+                }
+                for (data in daftarPemasok) {
+                    val e = SyncLogic.pemasokDariPeta(data) ?: continue
+                    repository.terapkanRemotePemasok(e)
+                    ditarik++
+                }
+                for (data in daftarItemJual) {
+                    val indukRemote = SyncLogic.itemJualIndukRemoteId(data) ?: continue
+                    val induk = repository.penjualanByRemoteId(indukRemote) ?: continue
+                    val obatRemote = SyncLogic.itemJualObatRemoteId(data)
+                    val sementara = SyncLogic.itemJualDariPeta(data, induk.id, 0) ?: continue
+                    var obat = if (obatRemote != null) repository.obatByRemoteId(obatRemote) else null
+                    if (obat == null && obatRemote != null) {
+                        obat = repository.obatByNama(sementara.medicineName, sementara.category, sementara.unit)
+                    }
+                    val e = sementara.copy(medicineId = obat?.id ?: 0)
+                    repository.terapkanRemoteItemJual(e)
+                    ditarik++
+                }
+                for (data in daftarItemPbf) {
+                    val indukRemote = SyncLogic.itemPbfIndukRemoteId(data) ?: continue
+                    val induk = repository.pembelianByRemoteId(indukRemote) ?: continue
+                    val e = SyncLogic.itemPbfDariPeta(data, induk.id) ?: continue
+                    repository.terapkanRemoteItemPbf(e)
+                    ditarik++
+                }
             }
 
             // Setelah dorong+tarik, pastikan isi cacheAwan tidak dipakai lintas siklus
@@ -469,6 +482,8 @@ class SyncManager(private val repository: Repository) {
         return try {
             val resetMs = System.currentTimeMillis()
             val akar = fs.collection("users").document(uid)
+            // Tulis resetAt sebelum menghapus koleksi agar reset parsial tetap idempoten bagi klien lain.
+            akar.set(mapOf("resetAt" to resetMs), SetOptions.merge()).await()
             for (nama in listOf("obat", "penjualan", "penjualan_item", "kas", "pbf", "pbf_item", "pemasok")) {
                 val docs = akar.collection(nama).get().await().documents
                 for (potongan in docs.chunked(400)) {
@@ -477,13 +492,11 @@ class SyncManager(private val repository: Repository) {
                     batch.commit().await()
                 }
             }
-            akar.set(mapOf("resetAt" to resetMs), SetOptions.merge()).await()
             context.getSharedPreferences("apotek_prefs", Context.MODE_PRIVATE)
                 .edit()
                 .putLong("last_reset_seen_at", resetMs)
                 .remove("pending_restore_replace_at")
                 .remove("online_sync_synced_at_$uid")
-                .remove("online_sync_delta_at_$uid")
                 .apply()
             HasilReset.Berhasil
         } catch (e: Exception) {

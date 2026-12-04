@@ -21,9 +21,9 @@ if (file("google-services.json").exists()) {
 
 // Signing — pola Auriya: file signing.properties (gitignored) di root
 // project (kotlin-app/) dibaca di sini. Tanpa file itu build release
-// GAGAL (penjaga verifyReleaseSigning di bawah; audit 2026-11-02, M4) —
-// dulu diam-diam fallback ke debug signing, jadi APK "release" bisa
-// terbit bertanda tangan debug tanpa peringatan apa pun.
+// GAGAL (penjaga verifyReleaseSigning di bawah) — dulu diam-diam fallback
+// ke debug signing, jadi APK "release" bisa terbit bertanda tangan debug
+// tanpa peringatan apa pun.
 val signingPropertiesFile = rootProject.file("signing.properties")
 val signingProperties =
     Properties().apply {
@@ -68,10 +68,9 @@ android {
             // terpakai) supaya APK lebih kecil. Aturan keep ada di proguard-rules.pro.
             isMinifyEnabled = true
             isShrinkResources = true
-            // Tanpa fallback debug (audit 2026-11-02, M4): signing hanya
-            // dipasang bila signing.properties ada; ketiadaannya menggagalkan
-            // build release lewat verifyReleaseSigning, bukan menandatangani
-            // diam-diam dengan kunci debug.
+            // Tanpa fallback debug: signing hanya dipasang bila signing.properties
+            // ada; ketiadaannya menggagalkan build release lewat verifyReleaseSigning,
+            // bukan menandatangani diam-diam dengan kunci debug.
             if (signingProperties.isNotEmpty()) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -85,8 +84,7 @@ android {
     buildFeatures {
         compose = true
         // BuildConfig dibangkitkan supaya layar Tentang bisa membaca
-        // versionName dari sini (audit 2026-11-04, R2) — sebelumnya versi
-        // ditulis tangan di Tentang dan harus disamakan manual tiap rilis.
+        // versionName dari sini daripada ditulis tangan di layar Tentang.
         buildConfig = true
     }
     packaging {
@@ -106,10 +104,9 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
-// Penjaga signing rilis (audit 2026-11-02, M4): dijalankan hanya di jalur
-// build release (preReleaseBuild), jadi build debug — yang di CI berjalan
-// sebelum keystore disiapkan — tidak ikut terhalang. Bila signing.properties
-// tidak ada atau kurang lengkap, build release gagal dengan pesan jelas.
+// Penjaga signing rilis: dijalankan hanya di jalur build release
+// (preReleaseBuild), jadi build debug di CI tidak ikut terhalang. Bila
+// signing.properties tidak ada atau kurang lengkap, build release gagal.
 val verifyReleaseSigning by tasks.registering {
     doLast {
         val required = listOf("KEYSTORE_PATH", "KEYSTORE_PASSWORD", "KEY_ALIAS", "KEY_PASSWORD")
@@ -180,6 +177,6 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // org.json asli untuk tes JVM BackupHelper: bawaan android.jar di unit
     // test hanya stub yang melempar "not mocked", jadi perlu dependensi ini
-    // supaya buildJson/parseJson bisa diuji di CI (audit 2026-11-04, S1).
+    // supaya buildJson/parseJson bisa diuji.
     testImplementation("org.json:json:20260814")
 }
