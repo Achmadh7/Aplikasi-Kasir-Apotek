@@ -156,12 +156,6 @@ class Repository {
                 else if (e.type == "out") monthOut += e.amount
             }
         }
-<<<<<<< HEAD
-=======
-        // Stok perlu perhatian: Habis (0) + Rendah (1-9) pada skala status
-        // stok yang baru, dipakai Beranda sebagai penanda ada stok mendesak.
-        val lowStockCount = meds.count { it.stock < 10 }
->>>>>>> e9be6db55c7a3da06e7f85876589132499d353d3
         // Sertakan obat yang sudah lewat tanggal maupun akan kedaluwarsa dalam 30 hari ke depan (WIB).
         val expiringCount = meds.count {
             val exp = it.expiryDate

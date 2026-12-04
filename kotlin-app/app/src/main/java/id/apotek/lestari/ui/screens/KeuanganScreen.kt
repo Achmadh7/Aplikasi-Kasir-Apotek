@@ -200,10 +200,6 @@ fun KeuanganScreen() {
                 }
             }
             Spacer(Modifier.height(SpaceL))
-<<<<<<< HEAD
-=======
-            // Kartu Saldo Kas, Forest Emerald Hero Card
->>>>>>> e9be6db55c7a3da06e7f85876589132499d353d3
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -306,11 +302,6 @@ fun KeuanganScreen() {
                 }
             }
             Spacer(Modifier.height(SpaceL))
-<<<<<<< HEAD
-=======
-            // Grafik arus kas, judul + isi mengikuti periode yang dipilih.
-            // Varian 1: batang dipadatkan (maks 56dp, dulu 110dp) + label nilai per hari.
->>>>>>> e9be6db55c7a3da06e7f85876589132499d353d3
             ExpressiveCard(shape = MaterialTheme.shapes.extraLarge, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     val chartTitle = when (period) {
