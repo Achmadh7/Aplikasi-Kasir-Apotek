@@ -123,7 +123,7 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(verify
 
 dependencies {
     // Dipin ke 2026.09.00 / 1.5.0-rc01: 2026.11.01 & 1.6.0-alpha01 butuh compileSdk 37.1/37.2 (CI & lokal pakai 37.0).
-    val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
+    val composeBom = platform("androidx.compose:compose-bom:2026.12.00")
     implementation(composeBom)
     implementation("androidx.core:core-ktx:1.19.1")
     implementation("androidx.activity:activity-compose")
