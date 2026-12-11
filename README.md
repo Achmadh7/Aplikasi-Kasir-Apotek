@@ -1,10 +1,15 @@
 # Apotek Lestari - Pharmacy Management System
 
 [![Build APK](https://github.com/Achmadh7/Aplikasi-Kasir-Apotek/actions/workflows/main.yml/badge.svg)](https://github.com/Achmadh7/Aplikasi-Kasir-Apotek/actions)
+<<<<<<< HEAD
 ![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)
 ![Platform](https://img.shields.io/badge/platform-Android%208.0%2B%20%7C%20Web-green.svg)
 ![Android](https://img.shields.io/badge/Android-Kotlin-purple.svg)
 ![Web](https://img.shields.io/badge/Web-React%20%7C%20TypeScript-blue.svg)
+=======
+![Android](https://img.shields.io/badge/platform-Android%208.0%2B-green.svg)
+![Kotlin](https://img.shields.io/badge/language-Kotlin-purple.svg)
+>>>>>>> 0d7fe253b39cc83d71685afcc28ecb4bf21a01bc
 
 A comprehensive multi-platform pharmacy management system featuring point-of-sale, inventory management, financial tracking, and profit reporting. Available as an Android application and web-based Progressive Web App (PWA).
 
@@ -505,8 +510,3 @@ Proprietary - Copyright © 2026 Achmad Hidayatullah. All rights reserved.
 
 See [LICENSE](LICENSE) for full terms and conditions.
 
----
-
-**Version**: 1.3.0  
-**Last Updated**: 2026  
-**Maintained by**: Achmad Hidayatullah
