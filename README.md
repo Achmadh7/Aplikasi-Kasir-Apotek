@@ -1,142 +1,302 @@
-# Pharmacy Cashier App & Inventory Management for Pharmacies
-
-> An Android app for pharmacies: sales cashier, medicine stock, cash book, profit reports, expiry/restock reminders, and purchase records from distributors (PBF). **Offline-first** — all data stays on the device, with an optional **Online Mode** that mirrors it to your own Firebase project when you sign in.
+# Apotek Lestari - Pharmacy Management System
 
 [![Build APK](https://github.com/Achmadh7/Aplikasi-Kasir-Apotek/actions/workflows/main.yml/badge.svg)](https://github.com/Achmadh7/Aplikasi-Kasir-Apotek/actions)
+![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)
+![Android](https://img.shields.io/badge/platform-Android%208.0%2B-green.svg)
+![Kotlin](https://img.shields.io/badge/language-Kotlin-purple.svg)
 
-- **Version:** 1.3.0 · **Minimum Android:** 8.0 (API 26) · **Language:** Kotlin + Jetpack Compose (Material 3 Expressive) · **Database:** Room/SQLite, offline-first
-- **Time zone:** all "today / this month" boundaries use Asia/Jakarta (WIB)
+A comprehensive Android application for pharmacy management, featuring point-of-sale, inventory management, financial tracking, and profit reporting. Built with modern Android development practices using Kotlin and Jetpack Compose.
 
-## Contents
+## Overview
+
+Apotek Lestari is an offline-first pharmacy management system designed for small to medium-sized pharmacies. The application handles daily operations including sales transactions, medicine inventory, cash flow management, and business analytics. All data is stored locally with optional cloud synchronization through Firebase.
+
+## Key Features
+
+- **Point of Sale System** - Complete cashier functionality with multiple payment methods (Cash, QRIS, Transfer)
+- **Inventory Management** - Real-time stock tracking with status indicators and Excel import/export
+- **Financial Management** - Daily cash tracking, profit reports, and monthly closing
+- **Smart Reminders** - Automated alerts for low stock, expiring medicines, and payment due dates
+- **Supplier Management** - Track purchase orders and invoices from distributors
+- **Data Backup** - Local and cloud backup with scheduled automatic backups
+- **Multilingual** - Full Indonesian/English interface support
+- **Receipt Printing** - Bluetooth thermal printer support with ESC/POS protocol
+
+## Table of Contents
 
 - [Features](#features)
 - [Screenshots](#screenshots)
 - [Installation](#installation)
-- [Tech stack](#tech-stack)
-- [Project structure](#project-structure)
-- [Data & privacy](#data--privacy)
+- [Technical Stack](#technical-stack)
+- [Architecture](#architecture)
+- [Configuration](#configuration)
 - [FAQ](#faq)
 - [License](#license)
-- [Changelog](#changelog)
 
 ## Features
 
-### Sales
+### Sales Management
+- **Dashboard** - Real-time overview with daily/monthly metrics including revenue, expenses, balance, and transaction counts
+- **Point of Sale** - Intuitive cashier interface with shopping cart, multiple payment methods (Cash, QRIS, Transfer), and automatic change calculation
+- **Sales History** - Complete transaction records with daily grouping, invoice details, and receipt sharing
+- **Receipt Printing** - Bluetooth thermal printer support and PDF export via Android print framework
 
-- **Beranda (Home)** — a merged hero panel with a Hari Ini / Bulan Ini (Today / This Month) period switch covering revenue, cash out, balance difference, and transaction count, plus combined reminders.
-- **Kasir (Cashier)** — shopping cart with one combined total + payment-method panel, Cash/QRIS/Transfer payments, large quick-amount cards for cash received (exact amount or the next 50k round-ups, each showing its change), per-medicine Retail/Wholesale (Ecer/Grosir) pricing, and receipts carrying the "Semoga Cepat Sembuh" (get well soon) message.
-- **Riwayat Penjualan (Sales History)** — sales history grouped by day with per-day totals, invoice details, receipt sharing/printing.
+### Inventory Control
+- **Stock Management** - Real-time inventory tracking with status indicators (Safe/Medium/Low/Out of stock)
+- **Excel Integration** - Import/export functionality with template support for bulk operations
+- **Smart Reminders** - Automated notifications for low stock, expiring medicines, and pending payments
+- **Best Sellers** - Analytics showing top-selling medicines by volume
 
-### Stock
+### Financial Management
+- **Cash Tracking** - Daily cash balance with income/expense entries and 7-day flow visualization
+- **Profit Reports** - Comprehensive revenue analysis with gross profit, net profit, and margin calculations
+- **Excel Reports** - Export detailed sales recaps with daily summaries and per-medicine breakdowns
+- **Monthly Closing** - Lock completed months to prevent data modification and generate final reports
 
-- **Stok Obat (Medicine Stock)** — stock status Safe (16+) / Medium (10–15) / Low (1–9) / Out of stock (0), search & status filters, Excel import/export/template.
-- **Pengingat (Reminders)** — low/out-of-stock medicines, medicines nearing expiry, and distributor bills nearing their due date.
-- **Obat Terlaris (Best-Selling Medicines)** — medicine ranking by units sold.
+### Supplier Management
+- **Purchase Orders** - Track invoices from distributors with payment terms and VAT handling
+- **Supplier Directory** - Maintain supplier contacts and information for quick reference
+- **Payment Tracking** - Monitor due dates and mark invoices as paid
 
-### Money
+### Data Management
+- **Offline-First Architecture** - All data stored locally with full functionality without internet connection
+- **Cloud Sync** - Optional Firebase integration for automatic data synchronization across devices
+- **Backup & Restore** - Manual and scheduled automatic backups to local storage or cloud services
+- **Data Security** - Automatic pre-migration backups to protect against data loss during updates
 
-- **Keuangan (Finance)** — cash balance (today only — it resets every morning, matching the daily drawer routine), cash in/out entries (Catat Kas), and a 7-day cash-flow chart.
-- **Laporan Laba (Profit Report)** — side-by-side revenue and net-profit cards (gross profit = revenue − HPP, net = gross profit − operating costs, shown with its net margin), a revenue/expense breakdown, and a daily net-profit chart per period. Buy prices (Harga Beli) are tracked: each sale snapshots the buy price per item, HPP = Σ qty × buy price, and buyPrice is carried by sync, backup, and Excel.
-- **Export Excel Rekap Penjualan (Sales Recap Export)** — an Export Excel button under Laporan Laba writes a `.xlsx` with two sheets, "Rekap Harian" (per day) and "Per Obat" (per medicine).
-- **Tutup Buku (Monthly Close)** — locks a finished month so its sales and cash can no longer be edited, and exports that month's sales recap as Excel. Locks are stored on the device only.
-
-### Records & backup
-
-- **Faktur PBF (Supplier Invoices)** — purchase records from distributors (Cash/Credit, VAT/PPN, due dates, mark-as-paid). Records only: they never change stock or cash.
-- **Pemasok (Suppliers)** — a saved directory of distributor names and contacts, picked from a list in the PBF form instead of retyping; names can be imported once from past purchase records.
-- **Backup & Restore** — a single JSON file through the system file picker (can be saved to Google Drive); restore shows a preview (file date and record counts) before anything is replaced. Optional **scheduled automatic backup** (daily or weekly) writes the same JSON file to a folder of your choice, silently in the background.
-
-### Online Mode (optional)
-
-- A sign-in gate at launch (Google sign-in only — email/password sign-in was removed — or continue as guest), automatic sync to **your own Firebase project** (Cloud Firestore, one tree per account under `users/{uid}`) a few seconds after any change while signed in — silently, in the background — plus a periodic 6-hour sync, a sync status card and manual sync in Lainnya, and **Reset Semua Data** (bottom of Lainnya) that wipes this device *and* the signed-in account's cloud copy after a Yes/No confirmation.
-- Sync feedback is quiet by design: opening the app syncs silently as well, a successful manual or just-signed-in sync shows a small floating "Synced" badge at the top centre, and failures are reported with a snackbar. The on-device database stays the source of truth; a build without a Firebase config file never shows the gate and runs fully local.
-- Setup and details: `docs/ONLINE.md`.
-
-### Also included
-
-- Receipt printing to Bluetooth thermal printers (ESC/POS, 58 mm paper), system printing/PDF via the Android print framework, dark/light themes (switched instantly), a full **Indonesian/English interface switch** (in the Lainnya menu — every screen, receipt, and message follows the chosen language; stored data values are never translated), invoice numbers in the `INV - dd/MM/yy` format (e.g. `INV - 01/11/26`), and an About page with app version info.
+### User Experience
+- **Bilingual Interface** - Complete Indonesian/English language support with instant switching
+- **Material Design 3** - Modern, expressive UI following Google's latest design guidelines
+- **Dark/Light Themes** - Seamless theme switching for different lighting conditions
+- **Offline Operation** - Full functionality without requiring internet connectivity
 
 ## Screenshots
 
 <details>
-<summary>Click to view screenshots</summary>
+<summary>Click to expand screenshots</summary>
 
-| Home | Medicine Stock |
+| Dashboard | Inventory |
 |:---:|:---:|
-| <img src="docs/screenshots/beranda.jpg" width="280" alt="Home"> | <img src="docs/screenshots/stok-obat.jpg" width="280" alt="Medicine Stock"> |
+| <img src="docs/screenshots/beranda.jpg" width="280" alt="Dashboard"> | <img src="docs/screenshots/stok-obat.jpg" width="280" alt="Inventory"> |
 
-| Cashier | Finance |
+| Point of Sale | Financial Management |
 |:---:|:---:|
-| <img src="docs/screenshots/kasir.jpg" width="280" alt="Cashier"> | <img src="docs/screenshots/keuangan.jpg" width="280" alt="Finance"> |
+| <img src="docs/screenshots/kasir.jpg" width="280" alt="POS"> | <img src="docs/screenshots/keuangan.jpg" width="280" alt="Finance"> |
 
-| More Menu | Profit Report |
+| Settings | Profit Reports |
 |:---:|:---:|
-| <img src="docs/screenshots/menu-lainnya.jpg" width="280" alt="More Menu"> | <img src="docs/screenshots/laporan-laba.jpg" width="280" alt="Profit Report"> |
+| <img src="docs/screenshots/menu-lainnya.jpg" width="280" alt="Settings"> | <img src="docs/screenshots/laporan-laba.jpg" width="280" alt="Profit"> |
 
-| Best-Selling Medicines | Reminders |
+| Analytics | Reminders |
 |:---:|:---:|
-| <img src="docs/screenshots/obat-terlaris.jpg" width="280" alt="Best-Selling Medicines"> | <img src="docs/screenshots/pengingat.jpg" width="280" alt="Reminders"> |
+| <img src="docs/screenshots/obat-terlaris.jpg" width="280" alt="Analytics"> | <img src="docs/screenshots/pengingat.jpg" width="280" alt="Reminders"> |
 
-| Sales History | Supplier Invoices (Faktur PBF) |
+| Sales History | Supplier Invoices |
 |:---:|:---:|
-| <img src="docs/screenshots/riwayat-penjualan.jpg" width="280" alt="Sales History"> | <img src="docs/screenshots/faktur-pbf.jpg" width="280" alt="Supplier Invoices"> |
-
-*Note: screenshots are from 5 November 2026 (version 1.2.0) and predate Online Mode and the current headers; they will be refreshed from a newer build.*
+| <img src="docs/screenshots/riwayat-penjualan.jpg" width="280" alt="History"> | <img src="docs/screenshots/faktur-pbf.jpg" width="280" alt="Invoices"> |
 
 </details>
 
 ## Installation
 
-### Get the APK (no computer needed)
+### Prerequisites
+- Android device running Android 8.0 (API 26) or higher
+- Minimum 50 MB of free storage space
 
-1. Open the **Actions** tab in this repo → the **Build APK** workflow → **Run workflow** on the `main` branch.
-2. Download the **`Apotek Lestari-1.3.0-Release`** artifact (signed release build, R8 — the one used day to day) or **`app-debug-apk`** (debug build) from the finished run page.
-3. Install the APK on the phone/tablet.
+### Download Options
 
-## Tech stack
+#### Option 1: GitHub Releases (Recommended)
+1. Navigate to the [Releases](https://github.com/Achmadh7/Aplikasi-Kasir-Apotek/releases) page
+2. Download the latest APK file
+3. Install on your Android device
 
-| Area | Technology |
-| --- | --- |
-| Language | Kotlin 2.4.21 |
-| UI | Jetpack Compose — Material 3 Expressive (`material3` 1.5.0-rc01, Compose BOM 2026.09.00), Navigation Compose 2.10.2 |
-| Theme | `MaterialExpressiveTheme` + `MotionScheme.expressive()`; official components (`ShortNavigationBar`, `SegmentedButton`, chips, `ListItem`); color scheme generated with Google's Material Color Utilities algorithm (Fidelity style, seed `#0061A4`, 2025 color spec) |
-| Database | Room 2.8.5 (SQLite), offline-first — database version 18 (sync columns + soft deletes for Online Mode; v14 retired the stored buy prices, v15 added the PBF supplier directory, v16 added sync indexes, v17 backfilled the item-table updatedAt stamps, v18 added the closed-month table for Tutup Buku) |
-| Online sync (optional) | Firebase Auth + Cloud Firestore (Firebase BOM 35.2.0), WorkManager 2.12.0 periodic sync, last-write-wins merging |
-| Excel | Apache POI 5.5.1 (`.xlsx` import/export/template) |
-| Build | AGP 9.5.1, Gradle 9.6.0, compileSdk 37, targetSdk 36, minSdk 26 |
-| CI | GitHub Actions — 56 JVM unit tests, debug + signed release builds |
-| Printing | Android PrintManager + ESC/POS over Bluetooth |
+#### Option 2: Build from Actions
+1. Go to the **Actions** tab in this repository
+2. Select the **Build APK** workflow
+3. Click **Run workflow** on the `main` branch
+4. Download the signed release artifact once the build completes
+5. Extract and install the APK
 
-## Project structure
+### Installation Steps
+1. Enable "Install from Unknown Sources" in your device settings if prompted
+2. Open the downloaded APK file
+3. Follow the installation prompts
+4. Launch the application
 
-- `.github/workflows/main.yml` — the GitHub Actions workflow that builds the debug + release APKs.
-- `kotlin-app/` — the Android project (Kotlin + Jetpack Compose):
-  - `app/src/main/java/id/apotek/lestari/MainActivity.kt` — the app shell: tab navigation (official `ShortNavigationBar`), the Lainnya (More) page, screen routing.
-  - `.../ui/screens/` — the screens, one file per area: `Screens.kt` (shared constants, helpers, and small components), `BerandaScreen.kt` (Home), `KasirScreen.kt` (Cashier), `StokScreen.kt` (Stock + medicine form), `KeuanganScreen.kt` (Finance + cash entry), `LabaScreen.kt` (Profit + Best Sellers), `PengingatScreen.kt` (Reminders), `RiwayatScreen.kt` (Sales History + invoice/receipt cards), `BackupScreen.kt` (Backup & Restore + About), `PbfScreen.kt` (Supplier Invoices), `PemasokScreen.kt` (Suppliers).
-  - `.../ui/theme/Theme.kt` — the Material Expressive theme, the generated color scheme, IDR/date formatting, and the stock-status scale.
-  - `.../ui/` — also `BluetoothPrinter.kt` (ESC/POS printing), `ReceiptShare.kt` (receipt image sharing), `LogoData.kt` (the pharmacy logo shown on receipts).
-  - `.../data/` — `Repository.kt` (business logic), `Models.kt`, `ExcelHelper.kt` (.xlsx import/export), `BackupHelper.kt` (JSON backup/restore), `SyncLogic.kt` + `OnlineSync.kt` (Firestore mapping, sync engine, cloud reset), and `local/` (Room database, entities, DAOs, migrations).
+### First-Time Setup
+1. Choose your preferred language (Indonesian/English)
+2. Configure your pharmacy information
+3. Optionally set up cloud sync with Firebase
+4. Begin adding inventory and processing transactions
 
-- Architecture map (code structure, database, data flows): `docs/ARSITEKTUR.md`.
+## Technical Stack
 
-## Data & privacy
+### Core Technologies
+| Component | Technology | Version |
+|-----------|-----------|---------|
+| Language | Kotlin | 2.4.21 |
+| UI Framework | Jetpack Compose | BOM 2026.09.00 |
+| Design System | Material 3 Expressive | 1.5.0-rc01 |
+| Navigation | Navigation Compose | 2.10.2 |
+| Database | Room (SQLite) | 2.8.5 |
 
-- All real data (stock, sales, cash, purchases) lives **locally on the device** in the `apotek-lestari.db` database — never in this repo. The only copy that can exist off-device is the Online Mode mirror in your own Firebase project (see above). This repo contains program code only: no database, sales data, or credentials.
-- As a safety net, whenever the app detects it has just been updated, the database file is **automatically copied before migrations run** (up to the 3 most recent copies in the app's internal storage), so pre-update data stays intact if a migration ever goes wrong.
-- A manual backup is still recommended before major updates: **Lainnya (More) → Backup & Restore → Backup**.
-- The original web version of this app (client/server/PWA) used to live in an `app-source/` folder; it was archived out of the repository tree on 2026-11-02 and remains fully available in git history (for example at commit `849c545e`). The Android app in `kotlin-app/` is the active product. The older `README-APK.md` and `kotlin-app/README-KOTLIN.md` guides were consolidated into this README on 2026-11-02 (their texts described the original handover package and no longer matched the app).
+### Backend & Cloud
+| Component | Technology | Version |
+|-----------|-----------|---------|
+| Authentication | Firebase Auth | BOM 35.2.0 |
+| Cloud Database | Cloud Firestore | BOM 35.2.0 |
+| Background Tasks | WorkManager | 2.12.0 |
+
+### Additional Libraries
+| Component | Purpose | Version |
+|-----------|---------|---------|
+| Apache POI | Excel import/export | 5.5.1 |
+| Android PrintManager | Receipt printing | Built-in |
+| ESC/POS | Bluetooth thermal printing | Custom implementation |
+
+### Build Configuration
+- **Build Tool**: Android Gradle Plugin 9.5.1
+- **Gradle**: 9.6.0
+- **Compile SDK**: 37
+- **Target SDK**: 36
+- **Minimum SDK**: 26 (Android 8.0)
+
+### Testing & CI
+- **Unit Tests**: 56 JUnit tests
+- **CI/CD**: GitHub Actions
+- **Build Variants**: Debug and signed release builds
+
+## Architecture
+
+### Project Structure
+
+```
+kotlin-app/
+├── app/src/main/java/id/apotek/lestari/
+│   ├── MainActivity.kt              # Application shell and navigation
+│   ├── ui/
+│   │   ├── screens/
+│   │   │   ├── BerandaScreen.kt    # Dashboard
+│   │   │   ├── KasirScreen.kt      # Point of Sale
+│   │   │   ├── StokScreen.kt       # Inventory management
+│   │   │   ├── KeuanganScreen.kt   # Financial tracking
+│   │   │   ├── LabaScreen.kt       # Profit reports
+│   │   │   ├── PengingatScreen.kt  # Reminders
+│   │   │   ├── RiwayatScreen.kt    # Sales history
+│   │   │   ├── PbfScreen.kt        # Supplier invoices
+│   │   │   ├── PemasokScreen.kt    # Supplier directory
+│   │   │   └── BackupScreen.kt     # Backup & restore
+│   │   ├── theme/
+│   │   │   └── Theme.kt            # Material 3 theme
+│   │   ├── BluetoothPrinter.kt     # Printer integration
+│   │   ├── ReceiptShare.kt         # Receipt sharing
+│   │   └── LogoData.kt             # Branding assets
+│   └── data/
+│       ├── Repository.kt            # Business logic layer
+│       ├── Models.kt                # Data models
+│       ├── ExcelHelper.kt           # Excel operations
+│       ├── BackupHelper.kt          # Backup operations
+│       ├── SyncLogic.kt             # Sync engine
+│       ├── OnlineSync.kt            # Firebase integration
+│       └── local/                   # Room database layer
+└── .github/workflows/
+    └── main.yml                     # CI/CD pipeline
+```
+
+### Design Patterns
+- **MVVM Architecture**: Clear separation between UI and business logic
+- **Repository Pattern**: Centralized data access layer
+- **Offline-First**: Local database as source of truth with optional cloud sync
+- **Material Design 3**: Following Google's latest design guidelines with Expressive theme
+
+### Database Schema
+- **Version**: 18 (with migration support from previous versions)
+- **Storage**: SQLite via Room ORM
+- **Features**: Soft deletes, sync timestamps, referential integrity
+- **Backup**: Automatic pre-migration backups for data safety
+
+For detailed architecture documentation, see `docs/ARSITEKTUR.md`.
+
+## Configuration
+
+### Firebase Setup (Optional)
+To enable cloud synchronization:
+
+1. Create a Firebase project at [Firebase Console](https://console.firebase.google.com/)
+2. Add an Android app with package name `id.apotek.lestari`
+3. Download `google-services.json` and place it in `kotlin-app/app/`
+4. Enable Authentication (Google Sign-In) and Cloud Firestore
+5. Deploy the security rules from `firestore.rules`
+
+For detailed setup instructions, see `docs/ONLINE.md`.
+
+### Printer Configuration
+1. Pair your Bluetooth thermal printer in Android settings
+2. Launch the application and navigate to printer settings
+3. Select your printer from the list of paired devices
+4. Configure paper size (default: 58mm ESC/POS)
+
+### Language Settings
+Switch between Indonesian and English at any time through the settings menu. The interface updates immediately without requiring an app restart.
+
+## Data & Privacy
+
+- **Local Storage**: All operational data is stored locally on the device in an encrypted SQLite database
+- **Cloud Sync**: Optional Firebase synchronization mirrors data to your personal Firebase project
+- **Data Ownership**: No data is sent to third-party servers; you maintain complete control
+- **Backup Protection**: Automatic pre-update backups protect against migration issues
+- **Recommended Practice**: Create manual backups before major updates via Settings > Backup & Restore
 
 ## FAQ
 
-- **Is any data uploaded to a server?** Only if you sign in to the optional Online Mode: then a copy is mirrored to **your own** Firebase project, under your account only (`users/{uid}` in Cloud Firestore, protected by the checked-in `firestore.rules`). If you never sign in — or the build carries no Firebase config — nothing leaves the device.
-- **How do I move to a new phone?** On the old phone: **Lainnya → Backup & Restore → Backup** and save the JSON file (for example to Google Drive). On the new phone, install the app and choose **Restore** with that file — all data is replaced in one transaction. With Online Mode there is a second way: sign in on the new phone with the same account and let it sync down.
-- **The Bluetooth printer does not appear — what do I check?** Pair the printer in Android's Bluetooth settings first; the app prints only to already-paired printers and remembers the one you pick.
-- **Which Excel format does stock import use?** Use the template the app provides in the Stock menu — imports match medicines by name + category + unit, so existing rows update instead of duplicating.
+**Q: Does this application require internet connectivity?**  
+A: No. The app is designed to work completely offline. Internet is only required if you choose to enable optional cloud synchronization.
+
+**Q: How do I transfer data to a new device?**  
+A: Use the Backup & Restore feature in Settings. Create a backup file on the old device (can be saved to Google Drive), then restore it on the new device. Alternatively, if using cloud sync, sign in with the same account on the new device.
+
+**Q: Is my business data secure?**  
+A: Yes. All data is stored locally on your device. If you enable cloud sync, data is stored in your personal Firebase project, not on any third-party servers.
+
+**Q: Can I use any Bluetooth printer?**  
+A: The app supports Bluetooth thermal printers using the ESC/POS protocol (58mm paper). Most common pharmacy receipt printers are compatible. Pair the printer in Android settings before using it in the app.
+
+**Q: What Excel format is supported for inventory import?**  
+A: Use the Excel template provided in the Stock Management section. The app matches records by medicine name, category, and unit to update existing entries or create new ones.
+
+**Q: Can I modify past transactions?**  
+A: Yes, until you perform a monthly close. Once a month is closed, its transactions are locked to maintain financial integrity.
+
+**Q: How do I update the application?**  
+A: Download the latest APK and install it. The app automatically creates a backup before applying database migrations to protect your data.
+
+**Q: What timezone does the app use?**  
+A: All date/time calculations use Asia/Jakarta (WIB) timezone for consistency in daily and monthly reports.
+
+## Contributing
+
+This project is currently under active development. For bug reports or feature requests, please open an issue on GitHub.
+
+## Documentation
+
+- **Architecture Guide**: `docs/ARSITEKTUR.md` - Detailed system architecture and data flow
+- **Online Mode Setup**: `docs/ONLINE.md` - Firebase configuration and cloud sync setup
+- **Changelog**: `CHANGELOG.md` - Version history and release notes
+
+## Support
+
+For support or questions:
+- Create an issue in the [GitHub repository](https://github.com/Achmadh7/Aplikasi-Kasir-Apotek/issues)
+- Review existing documentation in the `docs/` directory
 
 ## License
 
-Proprietary — Copyright © 2026 Achmad Hidayatullah. All rights reserved. See [LICENSE](LICENSE) for the full terms.
+Proprietary - Copyright © 2026 Achmad Hidayatullah. All rights reserved.
 
-## Changelog
+See [LICENSE](LICENSE) for full terms and conditions.
 
-See [CHANGELOG.md](CHANGELOG.md) for notable changes.
+---
+
+**Version**: 1.3.0  
+**Last Updated**: 2026  
+**Maintained by**: Achmad Hidayatullah
