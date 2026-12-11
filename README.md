@@ -5,7 +5,6 @@
 ![Platform](https://img.shields.io/badge/platform-Android%208.0%2B%20%7C%20Web-green.svg)
 ![Android](https://img.shields.io/badge/Android-Kotlin-purple.svg)
 ![Web](https://img.shields.io/badge/Web-React%20%7C%20TypeScript-blue.svg)
-![Android](https://img.shields.io/badge/platform-Android%208.0%2B-green.svg)
 
 A comprehensive multi-platform pharmacy management system featuring point-of-sale, inventory management, financial tracking, and profit reporting. Available as an Android application and web-based Progressive Web App (PWA).
 
