@@ -1,7 +1,6 @@
 # Apotek Lestari - Pharmacy Management System
 
 [![Build APK](https://github.com/Achmadh7/Aplikasi-Kasir-Apotek/actions/workflows/main.yml/badge.svg)](https://github.com/Achmadh7/Aplikasi-Kasir-Apotek/actions)
-<<<<<<< HEAD
 ![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)
 ![Platform](https://img.shields.io/badge/platform-Android%208.0%2B%20%7C%20Web-green.svg)
 ![Android](https://img.shields.io/badge/Android-Kotlin-purple.svg)
