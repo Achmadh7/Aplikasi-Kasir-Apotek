@@ -761,3 +761,57 @@ export function shouldPushRowForMonth(
 ): boolean {
   return !isClosed || pendingCloudReplaceAt > 0;
 }
+
+/**
+ * Appends a completed sale (plus its items, cash entry, and stock updates) inside a React
+ * functional state updater so local numeric IDs never collide with concurrent sync pulls.
+ */
+export function commitSaleIntoState(
+  prev: LocalDB,
+  sale: Sale,
+  items: SaleItem[],
+  cash: CashEntry,
+  opts:
+    | { mode: 'synced'; serverStocks: Map<string, { stock: number; updatedAt: number }> }
+    | { mode: 'offline'; qtyByMed: Map<number, number>; nowMs: number }
+): LocalDB {
+  const saleId = prev.sales.reduce((max, x) => Math.max(max, x.id), 0) + 1;
+  let nextItemId = prev.saleItems.reduce((max, x) => Math.max(max, x.id), 0) + 1;
+  const nextCashId = prev.cashEntries.reduce((max, x) => Math.max(max, x.id), 0) + 1;
+
+  const kotor = opts.mode === 'offline';
+  const assignedSale: Sale = { ...sale, id: saleId, kotor };
+  const assignedItems: SaleItem[] = items.map((it) => ({
+    ...it,
+    id: nextItemId++,
+    saleId,
+    kotor,
+  }));
+  const assignedCash: CashEntry = { ...cash, id: nextCashId, kotor };
+
+  const medicines =
+    opts.mode === 'synced'
+      ? prev.medicines.map((m) => {
+          const u = opts.serverStocks.get(m.remoteId);
+          return u ? { ...m, stock: u.stock, updatedAt: u.updatedAt, kotor: false } : m;
+        })
+      : prev.medicines.map((m) => {
+          const deduct = opts.qtyByMed.get(m.id);
+          return deduct
+            ? {
+                ...m,
+                stock: m.stock - deduct,
+                updatedAt: nextMonotonicTimestamp(opts.nowMs, m.updatedAt, prev.lastSyncAt),
+                kotor: true,
+              }
+            : m;
+        });
+
+  return {
+    ...prev,
+    medicines,
+    sales: [assignedSale, ...prev.sales],
+    saleItems: [...prev.saleItems, ...assignedItems],
+    cashEntries: [assignedCash, ...prev.cashEntries],
+  };
+}

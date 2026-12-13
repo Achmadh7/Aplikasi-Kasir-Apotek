@@ -17,6 +17,7 @@ import {
   REALTIME_MEDICINE_OVERLAP_MS,
   applyCloudResetEpoch,
   buildUpdatedMedicineFromImport,
+  commitSaleIntoState,
   computeAtomicStockUpdates,
   computeDeltaSinceMs,
   computeRealtimeMedicineSinceMs,
@@ -1280,4 +1281,146 @@ test('mergeSyncIntoState cascades parent sale tombstone to items and ignores orp
   assert.equal(res.nextDb.sales[0].terhapus, true);
   assert.equal(res.nextDb.saleItems.length, 1);
   assert.equal(res.nextDb.saleItems[0].terhapus, true);
+});
+
+test('commitSaleIntoState assigns collision-free IDs after concurrent sync additions', () => {
+  const concurrentState = {
+    medicines: [
+      {
+        id: 1,
+        name: 'Paracetamol',
+        category: 'Obat Bebas',
+        medicineType: '',
+        unit: 'Strip',
+        buyPrice: 2000,
+        sellPrice: 5000,
+        wholesalePrice: 0,
+        stock: 10,
+        expiryDate: null,
+        barcode: null,
+        createdAt: '2026-12-01T00:00:00.000Z',
+        remoteId: 'obat-1',
+        updatedAt: 1000,
+        terhapus: false,
+        kotor: false,
+      },
+    ],
+    sales: [
+      {
+        id: 1,
+        remoteId: 'jual-concurrent',
+        updatedAt: 2000,
+        terhapus: false,
+        kotor: false,
+        invoiceNo: 'INV-1',
+        total: 5000,
+        paymentMethod: 'Tunai',
+        amountPaid: 5000,
+        changeAmount: 0,
+        createdAt: '2026-12-02T01:00:00.000Z',
+      },
+    ],
+    saleItems: [
+      {
+        id: 1,
+        saleId: 1,
+        saleRemoteId: 'jual-concurrent',
+        medicineId: 1,
+        medicineRemoteId: 'obat-1',
+        remoteId: 'jualitem-concurrent',
+        updatedAt: 2000,
+        terhapus: false,
+        kotor: false,
+        medicineName: 'Paracetamol',
+        category: 'Obat Bebas',
+        unit: 'Strip',
+        qty: 1,
+        price: 5000,
+        priceType: 'ECER',
+        buyPrice: 2000,
+        subtotal: 5000,
+      },
+    ],
+    cashEntries: [
+      {
+        id: 1,
+        remoteId: 'kas-concurrent',
+        updatedAt: 2000,
+        terhapus: false,
+        kotor: false,
+        type: 'in',
+        category: 'Penjualan',
+        description: 'INV-1',
+        amount: 5000,
+        source: 'sale',
+        createdAt: '2026-12-02T01:00:00.000Z',
+      },
+    ],
+    purchases: [],
+    purchaseItems: [],
+    suppliers: [],
+    closedMonths: [],
+    lastSyncAt: 2000,
+  };
+
+  // Pre-await sale computed stale IDs (1), simulating concurrent sync inserting id=1 above
+  const staleSale = {
+    id: 1,
+    remoteId: 'jual-new',
+    updatedAt: 3000,
+    terhapus: false,
+    kotor: false,
+    invoiceNo: 'INV-2',
+    total: 10000,
+    paymentMethod: 'Tunai',
+    amountPaid: 10000,
+    changeAmount: 0,
+    createdAt: '2026-12-02T02:00:00.000Z',
+  };
+  const staleItems = [
+    {
+      id: 1,
+      saleId: 1,
+      saleRemoteId: 'jual-new',
+      medicineId: 1,
+      medicineRemoteId: 'obat-1',
+      remoteId: 'jualitem-new',
+      updatedAt: 3000,
+      terhapus: false,
+      kotor: false,
+      medicineName: 'Paracetamol',
+      category: 'Obat Bebas',
+      unit: 'Strip',
+      qty: 2,
+      price: 5000,
+      priceType: 'ECER',
+      buyPrice: 2000,
+      subtotal: 10000,
+    },
+  ];
+  const staleCash = {
+    id: 1,
+    remoteId: 'kas-new',
+    updatedAt: 3000,
+    terhapus: false,
+    kotor: false,
+    type: 'in',
+    category: 'Penjualan',
+    description: 'INV-2',
+    amount: 10000,
+    source: 'sale',
+    createdAt: '2026-12-02T02:00:00.000Z',
+  };
+
+  const next = commitSaleIntoState(concurrentState, staleSale, staleItems, staleCash, {
+    mode: 'synced',
+    serverStocks: new Map([['obat-1', { stock: 8, updatedAt: 3000 }]]),
+  });
+
+  assert.equal(next.sales.length, 2);
+  assert.equal(next.sales[0].id, 2);
+  assert.equal(next.saleItems[1].id, 2);
+  assert.equal(next.saleItems[1].saleId, 2);
+  assert.equal(next.cashEntries[0].id, 2);
+  assert.equal(next.medicines[0].stock, 8);
 });

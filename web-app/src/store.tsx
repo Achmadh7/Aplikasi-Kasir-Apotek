@@ -21,6 +21,7 @@ import {
   PushedWatermarks,
   applyCloudResetEpoch,
   buildUpdatedMedicineFromImport,
+  commitSaleIntoState,
   computeDeltaSinceMs,
   computeRealtimeMedicineSinceMs,
   mergeClosedMonthsLww,
@@ -1077,28 +1078,33 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
     if (auth.currentUser && isOnline) {
+      const atomicPayload = {
+        deductions,
+        sale: newSale,
+        items: newItems,
+        cash: newCash,
+        nowMs,
+      };
       try {
-        const serverStocks = await commitAtomicSaleToCloud({
-          deductions,
-          sale: newSale,
-          items: newItems,
-          cash: newCash,
-          nowMs,
-        });
+        let serverStocks: Map<string, { stock: number; updatedAt: number }>;
+        try {
+          serverStocks = await commitAtomicSaleToCloud(atomicPayload);
+        } catch (err: any) {
+          if (String(err?.code || '') === 'aborted') {
+            serverStocks = await commitAtomicSaleToCloud(atomicPayload);
+          } else {
+            throw err;
+          }
+        }
         const syncedSale: Sale = { ...newSale, kotor: false };
         const syncedItems: SaleItem[] = newItems.map((it) => ({ ...it, kotor: false }));
-        const syncedCash: CashEntry = { ...newCash, kotor: false };
 
-        setDbState((prev) => ({
-          ...prev,
-          medicines: prev.medicines.map((m) => {
-            const u = serverStocks.get(m.remoteId);
-            return u ? { ...m, stock: u.stock, updatedAt: u.updatedAt, kotor: false } : m;
-          }),
-          sales: [syncedSale, ...prev.sales],
-          saleItems: [...prev.saleItems, ...syncedItems],
-          cashEntries: [syncedCash, ...prev.cashEntries],
-        }));
+        setDbState((prev) =>
+          commitSaleIntoState(prev, syncedSale, syncedItems, newCash, {
+            mode: 'synced',
+            serverStocks,
+          })
+        );
         return { sale: syncedSale, items: syncedItems };
       } catch (err: any) {
         if (err instanceof StockConflictError) {
@@ -1117,6 +1123,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           code === 'unavailable' ||
           code === 'deadline-exceeded' ||
           code === 'cancelled' ||
+          code === 'aborted' ||
           (typeof navigator !== 'undefined' && navigator.onLine === false);
         if (!isTransientNet) {
           throw err;
@@ -1125,23 +1132,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     }
 
-    setDbState((prev) => ({
-      ...prev,
-      medicines: prev.medicines.map((m) => {
-        const deduct = qtyByMed.get(m.id);
-        return deduct
-          ? {
-              ...m,
-              stock: m.stock - deduct,
-              updatedAt: nextMonotonicTimestamp(nowMs, m.updatedAt, prev.lastSyncAt),
-              kotor: true,
-            }
-          : m;
-      }),
-      sales: [newSale, ...prev.sales],
-      saleItems: [...prev.saleItems, ...newItems],
-      cashEntries: [newCash, ...prev.cashEntries],
-    }));
+    setDbState((prev) =>
+      commitSaleIntoState(prev, newSale, newItems, newCash, {
+        mode: 'offline',
+        qtyByMed,
+        nowMs,
+      })
+    );
 
     queueAutoSync();
     return { sale: newSale, items: newItems };

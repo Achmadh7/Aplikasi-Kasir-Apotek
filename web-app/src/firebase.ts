@@ -1,4 +1,4 @@
-// Firebase configuration from kotlin-app/app/google-services.json
+// Firebase configuration from apotek-bdf28 Web App
 
 import { initializeApp } from 'firebase/app';
 import {
@@ -43,12 +43,12 @@ import {
 export { DEFAULT_AUTHORITY_EMAILS, normalizeEmail, isEmailAuthorized };
 
 const firebaseConfig = {
-  apiKey: 'AIzaSyCxL9iEy1pvuNjD33i6YIorMf-10hNwEME',
-  authDomain: 'kasbulanan-6171e.firebaseapp.com',
-  projectId: 'kasbulanan-6171e',
-  storageBucket: 'kasbulanan-6171e.firebasestorage.app',
-  messagingSenderId: '49722118171',
-  appId: '1:49722118171:android:2bf8528e82172f2e2a68be',
+  apiKey: 'AIzaSyBmg5tBPcGqvSzLwJ36VAuSgeDxffo4ZKI',
+  authDomain: 'apotek-bdf28.firebaseapp.com',
+  projectId: 'apotek-bdf28',
+  storageBucket: 'apotek-bdf28.firebasestorage.app',
+  messagingSenderId: '362980002657',
+  appId: '1:362980002657:web:405919217d6e3a999c9320',
 };
 
 const app = initializeApp(firebaseConfig);

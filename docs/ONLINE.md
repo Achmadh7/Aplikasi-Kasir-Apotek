@@ -20,9 +20,10 @@ menang; penghapusan menyebar sebagai tombstone).
   pemilik: akunnya akun Google dan jalur email hanya berisiko membelah
   akun. Tamu memakai aplikasi sepenuhnya secara lokal; data tamu tidak
   tersinkron.
-- Yang tersinkron per akun (`users/{uid}/...`): `obat`, `penjualan`,
+- Yang tersinkron per akun Android (`users/{uid}/...`): `obat`, `penjualan`,
   `penjualan_item`, `kas`, `pbf`, `pbf_item`, `pemasok` — satu dokumen per baris,
-  dikunci `remoteId`-nya.
+  dikunci `remoteId`-nya. (Catatan: Web App memakai koleksi bersama
+  `apotek/main/web_*` agar Owner dan Kasir berbagi stok/kasir.)
 - Sinkronisasi berjalan: otomatis beberapa detik setelah data berubah
   (saat masuk; senyap — tanpa pemberitahuan, statusnya terlihat di ikon
   awan Beranda), berkala tiap 6 jam (WorkManager, hanya saat ada
@@ -40,10 +41,8 @@ menang; penghapusan menyebar sebagai tombstone).
 
 ## Menyiapkan Firebase (satu kali, ±10 menit)
 
-1. Buka [Firebase Console](https://console.firebase.google.com). Buat
-   proyek baru, ATAU pakai proyek yang sudah ada (misalnya proyek
-   KasBulanan — Apotek Lestari produksi memang berbagi proyek itu):
-   data tetap terpisah karena nama koleksi Firestore-nya berbeda.
+1. Buka [Firebase Console](https://console.firebase.google.com/project/apotek-bdf28/overview).
+   Proyek produksi saat ini menggunakan `apotek-bdf28` (Project Number `362980002657`).
 2. Tambahkan aplikasi Android dengan package persis `id.apotek.lestari`.
 3. Daftarkan sidik jari sertifikat rilis (SHA-1) dari keystore aplikasi
    di Project settings — diperlukan untuk Masuk dengan Google.
@@ -60,9 +59,9 @@ menang; penghapusan menyebar sebagai tombstone).
 ## Verifikasi sinkronisasi pertama
 
 1. Buka aplikasi, masuk dengan Google. (Catatan:
-   proyek produksi berbagi proyek Firebase dengan KasBulanan,
-   `kasbulanan-6171e` — pohon data Apotek berada di koleksi
-   `obat`/`penjualan`/dll. di bawah `users/{uid}` yang sama.)
+   proyek produksi menggunakan `apotek-bdf28` — pohon data Android berada
+   di koleksi `obat`/`penjualan`/dll. di bawah `users/{uid}`, sedangkan Web
+   App berada di `apotek/main/web_*`.)
 2. Catat satu obat / satu penjualan uji.
 3. Di Firebase Console: Authentication > Users harus memuat akunmu;
    Firestore Database > Data > `users/{uid}` harus memuat koleksi
