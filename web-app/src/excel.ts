@@ -25,7 +25,7 @@ async function loadXlsx(): Promise<typeof XLSX> {
 
 export function sanitizeExcelCellValue(val: string | number): string | number {
   if (typeof val !== 'string' || !val) return val;
-  return /^[=+\-@\t\r]/.test(val) ? `'${val}` : val;
+  return /^\s*[=+\-@\t\r]/.test(val) ? `'${val}` : val;
 }
 
 export async function exportRowsToXlsx(

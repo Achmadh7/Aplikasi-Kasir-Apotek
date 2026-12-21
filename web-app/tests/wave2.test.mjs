@@ -28,6 +28,7 @@ import {
   shouldPushRowForMonth,
 } from '../src/syncMerge.ts';
 import {
+  AUTHORITY_CACHE_TTL_MS,
   DEFAULT_AUTHORITY_EMAILS,
   LEGACY_PIN_LOCK_KEY,
   MAX_INT32,
@@ -49,6 +50,7 @@ import {
   mergeClosedIntoPastMonths,
   nextProgressiveLimit,
   paginateSlice,
+  parseAuthorityCachePayload,
   parseThousandID,
   readPinLockState,
   recordPinFailure,
@@ -440,7 +442,7 @@ test('mergeMedicineDeltaRows applies newer remote stock and ignores self-echo or
   assert.equal(updated.medicines[0].updatedAt, 6000);
 });
 
-test('root and web-app firestore.rules stay identical, lock users web_* writes, and firebase.ts uses shared apotek/main', () => {
+test('root and web-app firestore.rules stay identical, lock users web_* writes, enforce bounds/closedMonths, and firebase.ts uses shared apotek/main', () => {
   const webRules = fs.readFileSync(path.resolve('firestore.rules'), 'utf8');
   const rootRules = fs.readFileSync(path.resolve('..', 'firestore.rules'), 'utf8');
   const firebaseSrc = fs.readFileSync(path.resolve('src', 'firebase.ts'), 'utf8');
@@ -448,14 +450,20 @@ test('root and web-app firestore.rules stay identical, lock users web_* writes, 
   assert.match(webRules, /!\(col in \['web_penjualan', 'web_penjualan_item'\]\)/);
   assert.match(webRules, /resource\.data\.source != 'sale' && request\.resource\.data\.source != 'sale'/);
   assert.match(webRules, /request\.resource\.data\.terhapus == false/);
+  assert.match(webRules, /validEntityBase\(docId\)/);
+  assert.match(webRules, /validCollectionPayload\(col\)/);
+  assert.match(webRules, /!docInClosedMonth\(col, request\.resource\.data\)/);
+  assert.match(webRules, /auth\.token\.auth_time \* 1000/);
   assert.match(webRules, /allow create, update: if !col\.matches\('web_\.\*'\)/);
   assert.doesNotMatch(firebaseSrc, /ACCOUNT_SCOPED_COLS/);
   assert.doesNotMatch(firebaseSrc, /doc\(db,\s*'users',\s*params\.uid/);
   assert.match(firebaseSrc, /webAllSharedMigratedAt/);
 });
 
-test('sanitizeExcelCellValue escapes formula prefixes and firebase.json defines security headers', () => {
+test('sanitizeExcelCellValue escapes formula prefixes including leading spaces and firebase.json defines CSP + security headers', () => {
   assert.equal(sanitizeExcelCellValue('=CMD|"/C calc"!A0'), '\'=CMD|"/C calc"!A0');
+  assert.equal(sanitizeExcelCellValue('  =SUM(A1:A2)'), '\'  =SUM(A1:A2)');
+  assert.equal(sanitizeExcelCellValue(' +1+1'), '\' +1+1');
   assert.equal(sanitizeExcelCellValue('+1+1'), '\'+1+1');
   assert.equal(sanitizeExcelCellValue('-2+3'), '\'-2+3');
   assert.equal(sanitizeExcelCellValue('@SUM(A1:A2)'), '\'@SUM(A1:A2)');
@@ -469,6 +477,8 @@ test('sanitizeExcelCellValue escapes formula prefixes and firebase.json defines 
   assert.equal(headerMap['X-Content-Type-Options'], 'nosniff');
   assert.equal(headerMap['X-Frame-Options'], 'DENY');
   assert.equal(headerMap['Referrer-Policy'], 'strict-origin-when-cross-origin');
+  assert.match(headerMap['Content-Security-Policy'], /object-src 'none'/);
+  assert.match(headerMap['Content-Security-Policy'], /frame-ancestors 'none'/);
 });
 
 test('formatAuthError maps raw Firebase auth errors into clear Indonesian messages', () => {
@@ -1423,4 +1433,25 @@ test('commitSaleIntoState assigns collision-free IDs after concurrent sync addit
   assert.equal(next.saleItems[1].saleId, 2);
   assert.equal(next.cashEntries[0].id, 2);
   assert.equal(next.medicines[0].stock, 8);
+});
+
+test('parseAuthorityCachePayload enforces TTL and never restores ownerEmails offline', () => {
+  const now = 1_760_000_000_000;
+  const fresh = parseAuthorityCachePayload(
+    JSON.stringify({ emails: ['Kasir@Apotek.id'], cachedAt: now - 60_000 }),
+    now
+  );
+  assert.deepEqual(fresh, { emails: ['kasir@apotek.id'], ownerEmails: [] });
+
+  const expired = parseAuthorityCachePayload(
+    JSON.stringify({ emails: ['kasir@apotek.id'], cachedAt: now - AUTHORITY_CACHE_TTL_MS - 1 }),
+    now
+  );
+  assert.equal(expired, null);
+
+  const legacyNoTimestamp = parseAuthorityCachePayload(
+    JSON.stringify({ emails: ['kasir@apotek.id'] }),
+    now
+  );
+  assert.equal(legacyNoTimestamp, null);
 });

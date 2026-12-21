@@ -51,12 +51,116 @@ service cloud.firestore {
         );
     }
 
+    function nonNegInt(field) {
+      return field in request.resource.data
+        && request.resource.data[field] is int
+        && request.resource.data[field] >= 0
+        && request.resource.data[field] <= 2147483647;
+    }
+
+    function validEntityBase(docId) {
+      return 'remoteId' in request.resource.data
+        && request.resource.data.remoteId is string
+        && request.resource.data.remoteId == docId
+        && 'updatedAt' in request.resource.data
+        && (request.resource.data.updatedAt is int || request.resource.data.updatedAt is float)
+        && request.resource.data.updatedAt >= 0
+        && 'terhapus' in request.resource.data
+        && request.resource.data.terhapus is bool;
+    }
+
+    function closedMonthsList() {
+      return exists(/databases/$(database)/documents/apotek/main/web_meta/sync)
+        && 'closedMonths' in get(/databases/$(database)/documents/apotek/main/web_meta/sync).data
+        && get(/databases/$(database)/documents/apotek/main/web_meta/sync).data.closedMonths is list
+        ? get(/databases/$(database)/documents/apotek/main/web_meta/sync).data.closedMonths
+        : [];
+    }
+
+    function docInClosedMonth(col, data) {
+      return (
+        col == 'web_pbf'
+        && 'date' in data
+        && data.date is string
+        && data.date.size() >= 7
+        && data.date[0:7] in closedMonthsList()
+      ) || (
+        col in ['web_penjualan', 'web_kas']
+        && 'createdAt' in data
+        && data.createdAt is string
+        && data.createdAt.size() >= 7
+        && (
+          data.createdAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          || data.createdAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T.*[+]07:00$')
+          || data.createdAt.matches('^[0-9]{4}-[0-9]{2}-((0[1-9]|1[0-9]|2[0-7])T|(2[89]|3[01])T(0[0-9]|1[0-6]):).*Z$')
+        )
+        && data.createdAt[0:7] in closedMonthsList()
+      );
+    }
+
+    function validCollectionPayload(col) {
+      return (
+        col == 'web_obat'
+        && nonNegInt('buyPrice')
+        && nonNegInt('sellPrice')
+        && nonNegInt('wholesalePrice')
+        && nonNegInt('stock')
+      ) || (
+        col == 'web_penjualan'
+        && nonNegInt('total')
+        && nonNegInt('amountPaid')
+        && nonNegInt('changeAmount')
+        && 'paymentMethod' in request.resource.data
+        && request.resource.data.paymentMethod in ['Tunai', 'QRIS', 'Transfer']
+        && 'createdAt' in request.resource.data
+        && request.resource.data.createdAt is string
+        && request.resource.data.createdAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}.*')
+      ) || (
+        col == 'web_penjualan_item'
+        && nonNegInt('qty')
+        && nonNegInt('price')
+        && nonNegInt('buyPrice')
+        && nonNegInt('subtotal')
+      ) || (
+        col == 'web_kas'
+        && nonNegInt('amount')
+        && 'type' in request.resource.data
+        && request.resource.data.type in ['in', 'out']
+        && 'source' in request.resource.data
+        && request.resource.data.source in ['sale', 'manual']
+        && 'createdAt' in request.resource.data
+        && request.resource.data.createdAt is string
+        && request.resource.data.createdAt.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}.*')
+      ) || (
+        col == 'web_pbf'
+        && nonNegInt('total')
+        && nonNegInt('ppn')
+        && 'paymentType' in request.resource.data
+        && request.resource.data.paymentType in ['CASH', 'KREDIT']
+        && 'date' in request.resource.data
+        && request.resource.data.date is string
+        && request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}.*')
+      ) || (
+        col == 'web_pbf_item'
+        && nonNegInt('qty')
+        && nonNegInt('buyPrice')
+        && nonNegInt('subtotal')
+      ) || (
+        col == 'web_pemasok'
+        && 'name' in request.resource.data
+        && request.resource.data.name is string
+      );
+    }
+
     match /apotek/main/{col}/{docId} {
       allow read: if col.matches('web_.*') && isAuthorized();
       allow create: if col.matches('web_.*') && col != 'web_meta' && (
         isOwner()
         || (
           isAuthorized()
+          && validEntityBase(docId)
+          && validCollectionPayload(col)
+          && !docInClosedMonth(col, request.resource.data)
           && (
             !(col in ['web_penjualan', 'web_penjualan_item', 'web_kas'])
             || request.resource.data.terhapus == false
@@ -72,6 +176,10 @@ service cloud.firestore {
             col != 'web_kas'
             || (resource.data.source != 'sale' && request.resource.data.source != 'sale')
           )
+          && validEntityBase(docId)
+          && validCollectionPayload(col)
+          && !docInClosedMonth(col, resource.data)
+          && !docInClosedMonth(col, request.resource.data)
         )
       );
       allow write: if col == 'web_meta' && isOwner();
@@ -102,11 +210,27 @@ service cloud.firestore {
 
     match /authority/config {
       allow read: if isAuthorized();
-      allow write: if isOwner();
+      allow write: if isOwner()
+        && 'ownerEmails' in request.resource.data
+        && request.resource.data.ownerEmails is list
+        && request.resource.data.ownerEmails.size() > 0
+        && 'emails' in request.resource.data
+        && request.resource.data.emails is list;
     }
 
     match /authority/pin {
-      allow read, write: if isOwner();
+      allow read: if isOwner();
+      allow write: if isOwner()
+        && 'pinHash' in request.resource.data
+        && request.resource.data.pinHash is string
+        && request.resource.data.pinHash.size() >= 32
+        && 'pinSalt' in request.resource.data
+        && request.resource.data.pinSalt is string
+        && request.resource.data.pinSalt.size() >= 16
+        && (
+          !exists(/databases/$(database)/documents/authority/pin)
+          || (request.time.toMillis() - request.auth.token.auth_time * 1000) <= 600000
+        );
     }
   }
 }

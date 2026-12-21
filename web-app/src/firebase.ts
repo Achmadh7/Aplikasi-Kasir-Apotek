@@ -37,6 +37,7 @@ import {
   isEmailAuthorized,
   normalizeEmail,
   normalizeEmailList,
+  parseAuthorityCachePayload,
   resolveAuthorityConfigDoc,
 } from './types';
 
@@ -70,14 +71,12 @@ function readAuthorityCache(): AuthorityConfig | null {
   try {
     const raw = localStorage.getItem(AUTHORITY_CACHE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    const emails = normalizeEmailList(parsed?.emails);
-    if (emails.length === 0) return null;
-    // Fail-closed offline: never grant Owner privilege from localStorage.
-    return {
-      emails,
-      ownerEmails: [],
-    };
+    const parsed = parseAuthorityCachePayload(raw);
+    if (!parsed) {
+      localStorage.removeItem(AUTHORITY_CACHE_KEY);
+      return null;
+    }
+    return parsed;
   } catch {
     return null;
   }
@@ -86,7 +85,10 @@ function readAuthorityCache(): AuthorityConfig | null {
 function writeAuthorityCache(cfg: AuthorityConfig) {
   try {
     const allowed = Array.from(new Set([...cfg.emails, ...cfg.ownerEmails]));
-    localStorage.setItem(AUTHORITY_CACHE_KEY, JSON.stringify({ emails: allowed }));
+    localStorage.setItem(
+      AUTHORITY_CACHE_KEY,
+      JSON.stringify({ emails: allowed, cachedAt: Date.now() })
+    );
   } catch {
     // ignore storage quota errors
   }

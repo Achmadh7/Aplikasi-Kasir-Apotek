@@ -550,6 +550,31 @@ export const DEFAULT_AUTHORITY_EMAILS = [
   'hanyrahayu19@gmail.com',
 ];
 
+export const AUTHORITY_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+export function parseAuthorityCachePayload(
+  raw: string | null | undefined,
+  nowMs: number = Date.now()
+): { emails: string[]; ownerEmails: string[] } | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    const cachedAt = Number(parsed?.cachedAt);
+    if (!Number.isFinite(cachedAt) || cachedAt <= 0 || nowMs - cachedAt > AUTHORITY_CACHE_TTL_MS) {
+      return null;
+    }
+    const emails = normalizeEmailList(parsed?.emails);
+    if (emails.length === 0) return null;
+    // Fail-closed offline: never grant Owner privilege from localStorage.
+    return {
+      emails,
+      ownerEmails: [],
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function normalizeEmail(email?: string | null): string {
   return (email || '').trim().toLowerCase();
 }
