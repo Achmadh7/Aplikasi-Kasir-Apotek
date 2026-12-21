@@ -1195,7 +1195,7 @@ fun LayarLogin(
                         Text(
                             clockLabel,
                             style = MaterialTheme.typography.labelMedium,
-                            fontFamily = FontFamily.Monospace,
+                            fontFamily = IbmPlexMonoFontFamily,
                             fontWeight = FontWeight.SemiBold,
                             color = Color(0xFF4ADE80)
                         )

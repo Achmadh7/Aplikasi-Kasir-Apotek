@@ -190,7 +190,7 @@ export const PageHeader: React.FC<{
 }> = ({ title, subtitle, action }) => (
   <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] shadow-[0_1px_2px_rgba(17,40,34,0.04)] p-4 mb-5 flex flex-wrap items-center justify-between gap-3">
     <div className="min-w-0">
-      <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-[#112822]">
+      <h1 className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-[#112822]">
         {title}
       </h1>
       {subtitle && (

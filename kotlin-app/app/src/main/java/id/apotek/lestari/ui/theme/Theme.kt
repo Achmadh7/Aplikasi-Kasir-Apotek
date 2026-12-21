@@ -127,32 +127,43 @@ val RadiusHeader = 16.dp
 val RadiusCard = 16.dp
 val RadiusHero = 20.dp
 
-// Tipografi Plus Jakarta Sans senada web-app + tabular numerals (tnum) untuk angka Rupiah
-val PlusJakartaSansFontFamily = FontFamily(
-    Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
-    Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
-    Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
-    Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold),
-    Font(R.font.plus_jakarta_sans_extrabold, FontWeight.ExtraBold),
+// Tipografi Opsi 1 (senada web-app): Outfit untuk Display/Headline, Inter untuk UI/Body/Angka, IBM Plex Mono untuk kode/jam + tabular numerals (tnum).
+val OutfitFontFamily = FontFamily(
+    Font(R.font.outfit_semibold, FontWeight.SemiBold),
+    Font(R.font.outfit_bold, FontWeight.Bold),
+    Font(R.font.outfit_extrabold, FontWeight.ExtraBold),
+)
+
+val InterFontFamily = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+    Font(R.font.inter_semibold, FontWeight.SemiBold),
+    Font(R.font.inter_bold, FontWeight.Bold),
+    Font(R.font.inter_extrabold, FontWeight.ExtraBold),
+)
+
+val IbmPlexMonoFontFamily = FontFamily(
+    Font(R.font.ibm_plex_mono_medium, FontWeight.Medium),
+    Font(R.font.ibm_plex_mono_semibold, FontWeight.SemiBold),
 )
 
 private val BaseTypography = Typography()
 val ApotikTypography = Typography(
-    displayLarge = BaseTypography.displayLarge.copy(fontFamily = PlusJakartaSansFontFamily, fontFeatureSettings = "tnum"),
-    displayMedium = BaseTypography.displayMedium.copy(fontFamily = PlusJakartaSansFontFamily, fontFeatureSettings = "tnum"),
-    displaySmall = BaseTypography.displaySmall.copy(fontFamily = PlusJakartaSansFontFamily, fontFeatureSettings = "tnum"),
-    headlineLarge = BaseTypography.headlineLarge.copy(fontFamily = PlusJakartaSansFontFamily, fontFeatureSettings = "tnum"),
-    headlineMedium = BaseTypography.headlineMedium.copy(fontFamily = PlusJakartaSansFontFamily, fontFeatureSettings = "tnum"),
-    headlineSmall = BaseTypography.headlineSmall.copy(fontFamily = PlusJakartaSansFontFamily, fontFeatureSettings = "tnum"),
-    titleLarge = BaseTypography.titleLarge.copy(fontFamily = PlusJakartaSansFontFamily, fontFeatureSettings = "tnum"),
-    titleMedium = BaseTypography.titleMedium.copy(fontFamily = PlusJakartaSansFontFamily, fontFeatureSettings = "tnum"),
-    titleSmall = BaseTypography.titleSmall.copy(fontFamily = PlusJakartaSansFontFamily, fontFeatureSettings = "tnum"),
-    bodyLarge = BaseTypography.bodyLarge.copy(fontFamily = PlusJakartaSansFontFamily, fontFeatureSettings = "tnum"),
-    bodyMedium = BaseTypography.bodyMedium.copy(fontFamily = PlusJakartaSansFontFamily, fontFeatureSettings = "tnum"),
-    bodySmall = BaseTypography.bodySmall.copy(fontFamily = PlusJakartaSansFontFamily, fontFeatureSettings = "tnum"),
-    labelLarge = BaseTypography.labelLarge.copy(fontFamily = PlusJakartaSansFontFamily, fontFeatureSettings = "tnum"),
-    labelMedium = BaseTypography.labelMedium.copy(fontFamily = PlusJakartaSansFontFamily, fontFeatureSettings = "tnum"),
-    labelSmall = BaseTypography.labelSmall.copy(fontFamily = PlusJakartaSansFontFamily, fontFeatureSettings = "tnum"),
+    displayLarge = BaseTypography.displayLarge.copy(fontFamily = OutfitFontFamily, fontFeatureSettings = "tnum"),
+    displayMedium = BaseTypography.displayMedium.copy(fontFamily = OutfitFontFamily, fontFeatureSettings = "tnum"),
+    displaySmall = BaseTypography.displaySmall.copy(fontFamily = OutfitFontFamily, fontFeatureSettings = "tnum"),
+    headlineLarge = BaseTypography.headlineLarge.copy(fontFamily = OutfitFontFamily, fontFeatureSettings = "tnum"),
+    headlineMedium = BaseTypography.headlineMedium.copy(fontFamily = OutfitFontFamily, fontFeatureSettings = "tnum"),
+    headlineSmall = BaseTypography.headlineSmall.copy(fontFamily = OutfitFontFamily, fontFeatureSettings = "tnum"),
+    titleLarge = BaseTypography.titleLarge.copy(fontFamily = OutfitFontFamily, fontFeatureSettings = "tnum"),
+    titleMedium = BaseTypography.titleMedium.copy(fontFamily = InterFontFamily, fontFeatureSettings = "tnum"),
+    titleSmall = BaseTypography.titleSmall.copy(fontFamily = InterFontFamily, fontFeatureSettings = "tnum"),
+    bodyLarge = BaseTypography.bodyLarge.copy(fontFamily = InterFontFamily, fontFeatureSettings = "tnum"),
+    bodyMedium = BaseTypography.bodyMedium.copy(fontFamily = InterFontFamily, fontFeatureSettings = "tnum"),
+    bodySmall = BaseTypography.bodySmall.copy(fontFamily = InterFontFamily, fontFeatureSettings = "tnum"),
+    labelLarge = BaseTypography.labelLarge.copy(fontFamily = InterFontFamily, fontFeatureSettings = "tnum"),
+    labelMedium = BaseTypography.labelMedium.copy(fontFamily = InterFontFamily, fontFeatureSettings = "tnum"),
+    labelSmall = BaseTypography.labelSmall.copy(fontFamily = InterFontFamily, fontFeatureSettings = "tnum"),
 )
 
 /** Pegas ekspresif: lentur (dampingRatio ~0.7) untuk animateContentSize & transisi. */

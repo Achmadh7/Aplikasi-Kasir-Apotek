@@ -6,6 +6,7 @@ import {
   PIN_MAX_FAILED_ATTEMPTS,
   readPinLockState,
   recordPinFailure,
+  resolvePinAutoSubmitLength,
   writePinLockState,
 } from '../types';
 import { PageHeader } from './ScreenShared';
@@ -191,6 +192,9 @@ export const AuthorityScreen: React.FC = () => {
         if (ok) {
           setShaking(false);
           setInlinePinError(null);
+          if (!pinConfig.pinLength && (candidate.length === 4 || candidate.length === 5 || candidate.length === 6)) {
+            setPinConfig((prev) => (prev ? { ...prev, pinLength: candidate.length as 4 | 5 | 6 } : prev));
+          }
           writePinLockState({ failedAttempts: 0, lockedUntil: 0 }, storages.local, storages.session);
           setFailedAttempts(0);
           const prefersReduced =
@@ -373,6 +377,21 @@ export const AuthorityScreen: React.FC = () => {
     const isResetting = !isSetup && showResetPin && isOwner;
     const isSettingPin = isSetup || isResetting;
     const blocked = !isSettingPin && cooldownSec > 0;
+    const targetPinLength = resolvePinAutoSubmitLength(pinConfig?.pinLength);
+
+    const handlePinInputChange = (next: string) => {
+      setPinInput(next);
+      if (
+        !isSettingPin &&
+        pinConfig &&
+        !verifying &&
+        !blocked &&
+        !unlocking &&
+        next.length === targetPinLength
+      ) {
+        void verifyPinAttempt(next);
+      }
+    };
 
     const renderPinSlots = (
       id: string,
@@ -486,7 +505,7 @@ export const AuthorityScreen: React.FC = () => {
                     ? 'Atur PIN 4 sampai 6 digit angka.'
                     : isResetting
                       ? 'Masukkan PIN baru 4 sampai 6 digit lalu verifikasi Google.'
-                      : 'Masukkan PIN 4 sampai 6 digit lalu tekan Buka Kunci untuk mengelola akses email.'}
+                      : 'Masukkan PIN Anda — menu otomatis terbuka saat digit penuh.'}
                 </p>
               </div>
             </div>
@@ -526,7 +545,7 @@ export const AuthorityScreen: React.FC = () => {
                 {renderPinSlots(
                   'auth-pin-input',
                   pinInput,
-                  setPinInput,
+                  handlePinInputChange,
                   'pin',
                   isSettingPin ? 'PIN baru 4 sampai 6 digit' : 'PIN Authority 4 sampai 6 digit',
                   verifying || blocked || unlocking,

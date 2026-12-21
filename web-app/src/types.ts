@@ -738,3 +738,12 @@ export function recordPinFailure(
     justLocked: false,
   };
 }
+
+export function normalizePinLength(raw: unknown): 4 | 5 | 6 | undefined {
+  const n = Number(raw);
+  return n === 4 || n === 5 || n === 6 ? n : undefined;
+}
+
+export function resolvePinAutoSubmitLength(pinLength?: number | null): 4 | 5 | 6 {
+  return normalizePinLength(pinLength) ?? 6;
+}

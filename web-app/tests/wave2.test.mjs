@@ -55,6 +55,7 @@ import {
   readPinLockState,
   recordPinFailure,
   resolveAuthorityConfigDoc,
+  resolvePinAutoSubmitLength,
   writePinLockState,
 } from '../src/types.ts';
 
@@ -1454,4 +1455,14 @@ test('parseAuthorityCachePayload enforces TTL and never restores ownerEmails off
     now
   );
   assert.equal(legacyNoTimestamp, null);
+});
+
+test('resolvePinAutoSubmitLength adapts to saved pinLength (4-6) and defaults legacy PINs to 6', () => {
+  assert.equal(resolvePinAutoSubmitLength(4), 4);
+  assert.equal(resolvePinAutoSubmitLength(5), 5);
+  assert.equal(resolvePinAutoSubmitLength(6), 6);
+  assert.equal(resolvePinAutoSubmitLength(undefined), 6);
+  assert.equal(resolvePinAutoSubmitLength(null), 6);
+  assert.equal(resolvePinAutoSubmitLength(3), 6);
+  assert.equal(resolvePinAutoSubmitLength(8), 6);
 });

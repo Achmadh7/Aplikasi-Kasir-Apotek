@@ -37,6 +37,7 @@ import {
   isEmailAuthorized,
   normalizeEmail,
   normalizeEmailList,
+  normalizePinLength,
   parseAuthorityCachePayload,
   resolveAuthorityConfigDoc,
 } from './types';
@@ -196,6 +197,7 @@ export interface AuthorityPinConfig {
   pinHash: string;
   pinSalt: string;
   algo?: PinAlgo;
+  pinLength?: 4 | 5 | 6;
 }
 
 const PIN_PBKDF2_ITERATIONS = 100_000;
@@ -245,6 +247,7 @@ export async function fetchAuthorityPin(): Promise<AuthorityPinConfig | null> {
         pinHash: data.pinHash,
         pinSalt: data.pinSalt,
         algo: data.algo === 'sha256-v1' ? 'sha256-v1' : 'pbkdf2-sha256-100k',
+        pinLength: normalizePinLength(data?.pinLength),
       };
     }
   }
@@ -253,7 +256,12 @@ export async function fetchAuthorityPin(): Promise<AuthorityPinConfig | null> {
   if (legacySnap.exists()) {
     const data = legacySnap.data();
     if (typeof data?.pinHash === 'string' && data.pinHash && typeof data?.pinSalt === 'string' && data.pinSalt) {
-      return { pinHash: data.pinHash, pinSalt: data.pinSalt, algo: 'sha256-v1' };
+      return {
+        pinHash: data.pinHash,
+        pinSalt: data.pinSalt,
+        algo: 'sha256-v1',
+        pinLength: normalizePinLength(data?.pinLength),
+      };
     }
   }
   return null;
@@ -265,12 +273,14 @@ export async function saveAuthorityPin(pin: string): Promise<AuthorityPinConfig>
   }
   const pinSalt = generatePinSalt();
   const pinHash = await hashPinPbkdf2(pin, pinSalt);
+  const pinLength = pin.length as 4 | 5 | 6;
   await setDoc(
     doc(db, 'authority', 'pin'),
     {
       pinHash,
       pinSalt,
       algo: 'pbkdf2-sha256-100k',
+      pinLength,
       pinUpdatedAt: Date.now(),
     },
     { merge: true }
@@ -285,7 +295,7 @@ export async function saveAuthorityPin(pin: string): Promise<AuthorityPinConfig>
     },
     { merge: true }
   ).catch(() => {});
-  return { pinHash, pinSalt, algo: 'pbkdf2-sha256-100k' };
+  return { pinHash, pinSalt, algo: 'pbkdf2-sha256-100k', pinLength };
 }
 
 function timingSafeEqualStr(a: string, b: string): boolean {
