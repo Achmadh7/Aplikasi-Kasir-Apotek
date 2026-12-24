@@ -24,10 +24,6 @@ interface ProgressiveOptions {
   scrollContainerRef?: React.RefObject<HTMLElement>;
 }
 
-/**
- * Incrementally slices large arrays so initial render, filtering, and scrolling
- * stay responsive, automatically expanding when the user scrolls near the end.
- */
 export function useProgressiveList<T>(
   items: readonly T[],
   { initial = 60, step = 60, resetKey = '', scrollContainerRef }: ProgressiveOptions = {}
@@ -125,17 +121,17 @@ export const ListPaginationFooter: React.FC<{
   return (
     <div
       ref={sentinelRef}
-      className={`px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#57534E] ${className}`}
+      className={`px-4 py-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B] ${className}`}
     >
       <span>
-        Menampilkan <strong className="text-[#1A1816]">{shown.toLocaleString('id-ID')}</strong> dari{' '}
-        <strong className="text-[#1A1816]">{total.toLocaleString('id-ID')}</strong> {itemLabel}
+        Menampilkan <strong className="text-[#0F172A]">{shown.toLocaleString('id-ID')}</strong> dari{' '}
+        <strong className="text-[#0F172A]">{total.toLocaleString('id-ID')}</strong> {itemLabel}
       </span>
       {remaining > 0 && (
         <button
           type="button"
           onClick={onLoadMore}
-          className="btn-press min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#6E8779] text-xs font-semibold text-[#1A1816]"
+          className="btn-press coui-btn-soft min-h-[42px] px-4 py-2 rounded-full text-xs font-semibold"
         >
           Muat {nextCount} lagi (sisa {remaining.toLocaleString('id-ID')})
         </button>
@@ -150,10 +146,6 @@ function scrollWindowToTop(): void {
   window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
 }
 
-/**
- * Slices large arrays into fixed-size pages so the DOM remains bounded at
- * pageSize rows regardless of total dataset size.
- */
 export function usePagedList<T>(
   items: readonly T[],
   { pageSize = 60, resetKey = '' }: { pageSize?: number; resetKey?: string } = {}
@@ -212,14 +204,14 @@ export const PagePaginationBar: React.FC<{
 
   return (
     <div
-      className={`px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#57534E] ${className}`}
+      className={`px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#64748B] ${className}`}
     >
       <span className="tabular-nums">
         Menampilkan{' '}
-        <strong className="text-[#1A1816]">
+        <strong className="text-[#0F172A]">
           {(startIndex + 1).toLocaleString('id-ID')}-{endIndex.toLocaleString('id-ID')}
         </strong>{' '}
-        dari <strong className="text-[#1A1816]">{total.toLocaleString('id-ID')}</strong>{' '}
+        dari <strong className="text-[#0F172A]">{total.toLocaleString('id-ID')}</strong>{' '}
         {itemLabel}
       </span>
       <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
@@ -227,13 +219,13 @@ export const PagePaginationBar: React.FC<{
           type="button"
           disabled={page <= 1}
           onClick={onPrev}
-          className="btn-press min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#6E8779] text-xs font-semibold text-[#1A1816] disabled:opacity-40"
+          className="btn-press coui-btn-soft min-h-[42px] px-4 py-2 rounded-full text-xs font-semibold disabled:opacity-40"
         >
           Sebelumnya
         </button>
         <span
           aria-live="polite"
-          className="px-2 font-bold text-[#112822] tabular-nums whitespace-nowrap"
+          className="px-2.5 font-bold text-[#0F172A] tabular-nums whitespace-nowrap"
         >
           Hal. {page} / {totalPages}
         </span>
@@ -241,7 +233,7 @@ export const PagePaginationBar: React.FC<{
           type="button"
           disabled={page >= totalPages}
           onClick={onNext}
-          className="btn-press min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#6E8779] text-xs font-semibold text-[#1A1816] disabled:opacity-40"
+          className="btn-press coui-btn-soft min-h-[42px] px-4 py-2 rounded-full text-xs font-semibold disabled:opacity-40"
         >
           Berikutnya
         </button>

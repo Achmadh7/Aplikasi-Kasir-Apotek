@@ -49,12 +49,13 @@ export function useEscapeLayer(active: boolean, onClose: () => void) {
   }, [active]);
 }
 
-const ACTIVE_PILL_CLS = 'bg-[#15803D] text-white border-[#15803D]';
+const ACTIVE_PILL_CLS =
+  'bg-gradient-to-b from-[#10B981] to-[#059669] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.34),0_6px_16px_-5px_rgba(5,150,105,0.45)] border-transparent';
 const INACTIVE_PILL_CLS =
-  'bg-white text-[#1A1816] border-[#6E8779] hover:border-[#15803D] hover:bg-[#EEF3EF]';
+  'coui-btn-soft text-[#334155] hover:text-[#0F172A]';
 
 export function filterPillClass(isActive: boolean): string {
-  return `btn-press min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border text-xs font-semibold whitespace-nowrap ${
+  return `btn-press min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-full border text-xs font-semibold whitespace-nowrap ${
     isActive ? ACTIVE_PILL_CLS : INACTIVE_PILL_CLS
   }`;
 }
@@ -143,12 +144,12 @@ export const ModalShell: React.FC<{
       onClick={(e) => {
         if (!closing && e.target === e.currentTarget) onClose();
       }}
-      className={`no-print modal-backdrop fixed inset-0 ${zIndexClass} bg-[#112822]/50 backdrop-blur-[2px] flex items-center justify-center p-4 ${
+      className={`no-print modal-backdrop fixed inset-0 ${zIndexClass} bg-[#0F172A]/35 backdrop-blur-sm flex items-center justify-center p-4 ${
         closing ? 'pointer-events-none' : ''
       }`}
     >
       <div
-        className={`modal-panel ${maxWidthClass} w-full bg-[#FCFBF8] border border-[#CBD7D0] rounded-[20px] shadow-[0_24px_48px_rgba(17,40,34,0.22)] ${panelClassName}`}
+        className={`modal-panel ${maxWidthClass} w-full liquid-glass-strong rounded-[28px] shadow-[0_28px_60px_-14px_rgba(15,23,42,0.28)] ${panelClassName}`}
       >
         {open ? children : lastChildrenRef.current}
       </div>
@@ -188,13 +189,13 @@ export const PageHeader: React.FC<{
   subtitle?: string;
   action?: React.ReactNode;
 }> = ({ title, subtitle, action }) => (
-  <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] shadow-[0_1px_2px_rgba(17,40,34,0.04)] p-4 mb-5 flex flex-wrap items-center justify-between gap-3">
+  <div className="liquid-glass rounded-[24px] p-4 sm:px-5 sm:py-4 mb-5 flex flex-wrap items-center justify-between gap-3">
     <div className="min-w-0">
-      <h1 className="font-display text-lg sm:text-xl font-extrabold tracking-tight text-[#112822]">
+      <h1 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-[#0F172A]">
         {title}
       </h1>
       {subtitle && (
-        <p className="text-xs text-[#57534E] mt-0.5">{subtitle}</p>
+        <p className="text-xs sm:text-[13px] text-[#64748B] mt-0.5">{subtitle}</p>
       )}
     </div>
     {action && <div className="flex items-center gap-2 flex-wrap">{action}</div>}
@@ -205,15 +206,15 @@ export const StockPill: React.FC<{ stock: number }> = ({ stock }) => {
   const label = stockLabel(stock);
   const tone =
     label === 'Aman'
-      ? { wrap: 'bg-[#ECFDF3] border-[#B7D6C3] text-[#166534]', dot: 'bg-[#15803D]' }
+      ? { wrap: 'bg-[#10B981]/[0.13] text-[#047857]', dot: 'bg-[#10B981]' }
       : label === 'Sedang'
-      ? { wrap: 'bg-[#EFF6FF] border-[#BAE6FD] text-[#075985]', dot: 'bg-[#0369A1]' }
+      ? { wrap: 'bg-[#007AFF]/[0.12] text-[#0369A1]', dot: 'bg-[#007AFF]' }
       : label === 'Rendah'
-      ? { wrap: 'bg-[#FEF3C7] border-[#FCD34D] text-[#92400E]', dot: 'bg-[#B45309]' }
-      : { wrap: 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]', dot: 'bg-[#BA1A1A]' };
+      ? { wrap: 'bg-[#F59E0B]/[0.15] text-[#92400E]', dot: 'bg-[#F59E0B]' }
+      : { wrap: 'bg-[#EF4444]/[0.13] text-[#991B1B]', dot: 'bg-[#EF4444]' };
   return (
     <span
-      className={`inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg border text-xs font-semibold leading-none tabular-nums ${tone.wrap}`}
+      className={`inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full text-xs font-bold leading-none tabular-nums ${tone.wrap}`}
     >
       <span className={`w-2 h-2 rounded-full shrink-0 ${tone.dot}`} aria-hidden="true" />
       Stok {stock} • {label}
@@ -293,7 +294,7 @@ export const ReceiptModal: React.FC<{
       onClick={(e) => {
         if (!closing && e.target === e.currentTarget) requestClose();
       }}
-      className={`receipt-backdrop fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 ${
+      className={`receipt-backdrop fixed inset-0 z-50 bg-[#0F172A]/45 backdrop-blur-sm flex items-center justify-center p-4 ${
         closing ? 'pointer-events-none' : ''
       }`}
     >
@@ -302,22 +303,22 @@ export const ReceiptModal: React.FC<{
         {justPaid && (
           <div
             aria-hidden="true"
-            className="no-print mx-6 h-2.5 rounded-full bg-[#142E27] border border-white/10 shadow-inner"
+            className="no-print mx-6 h-2.5 rounded-full bg-[#0F172A]/75 border border-white/20 shadow-inner"
           />
         )}
         <div
-          className={`bg-white text-black rounded-3xl w-full shadow-2xl max-h-[90dvh] overflow-y-auto ${
-            justPaid ? 'receipt-unroll -mt-1.5 border border-[#B7D6C3]' : 'receipt-modal-in'
+          className={`bg-white text-black rounded-[28px] w-full shadow-[0_28px_60px_-14px_rgba(15,23,42,0.34)] max-h-[90dvh] overflow-y-auto ${
+            justPaid ? 'receipt-unroll -mt-1.5 border border-[#0F172A]/10' : 'receipt-modal-in'
           }`}
         >
           {justPaid && (
             <div
               role="status"
               aria-live="polite"
-              className="no-print receipt-banner-in bg-[#DCFCE7] border-b border-[#B7D6C3] px-5 py-3.5 flex items-center justify-between gap-3"
+              className="no-print receipt-banner-in bg-[#ECFDF5] border-b border-[#10B981]/20 px-5 py-3.5 flex items-center justify-between gap-3"
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <span className="receipt-check-pop w-8 h-8 rounded-xl bg-[#15803D] text-white flex items-center justify-center shrink-0">
+                <span className="receipt-check-pop w-9 h-9 rounded-2xl bg-gradient-to-b from-[#10B981] to-[#059669] text-white flex items-center justify-center shrink-0 shadow-sm">
                   <svg
                     width="16"
                     height="16"
@@ -333,15 +334,15 @@ export const ReceiptModal: React.FC<{
                   </svg>
                 </span>
                 <div className="min-w-0">
-                  <p className="text-xs font-bold text-[#166534] leading-tight">
+                  <p className="text-xs font-bold text-[#047857] leading-tight">
                     Transaksi Lunas
                   </p>
-                  <p className="text-base font-extrabold text-[#112822] tabular-nums leading-tight truncate">
+                  <p className="font-display text-base font-extrabold text-[#0F172A] tabular-nums leading-tight truncate">
                     {paidHighlight}
                   </p>
                 </div>
               </div>
-              <span className="px-2 py-0.5 rounded-lg bg-white/85 text-xs font-bold text-[#166534] shrink-0">
+              <span className="px-2.5 py-1 rounded-full bg-white text-xs font-bold text-[#047857] shadow-sm shrink-0">
                 {sale.paymentMethod}
               </span>
             </div>
@@ -421,17 +422,17 @@ export const ReceiptModal: React.FC<{
               </div>
             </div>
 
-            <div className="no-print mt-4 space-y-2.5">
+            <div className="no-print mt-5 space-y-3">
               <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-[#57534E]">Ukuran Kertas:</span>
-                <div className="flex rounded-xl bg-[#EEF3EF] border border-[#CBD7D0] p-0.5 font-bold">
+                <span className="font-semibold text-[#64748B]">Ukuran Kertas:</span>
+                <div className="inline-flex rounded-full bg-[#F1F5F9] border border-[#0F172A]/[0.08] p-1 font-bold">
                   <button
                     type="button"
                     onClick={() => selectPaper('58')}
-                    className={`btn-press min-h-[44px] px-3.5 py-1.5 rounded-lg ${
+                    className={`btn-press min-h-[38px] px-4 py-1.5 rounded-full text-xs ${
                       paperWidth === '58'
-                        ? 'bg-[#15803D] text-white'
-                        : 'text-[#1A1816]'
+                        ? 'bg-white text-[#047857] shadow-sm'
+                        : 'text-[#64748B]'
                     }`}
                   >
                     58mm
@@ -439,10 +440,10 @@ export const ReceiptModal: React.FC<{
                   <button
                     type="button"
                     onClick={() => selectPaper('80')}
-                    className={`btn-press min-h-[44px] px-3.5 py-1.5 rounded-lg ${
+                    className={`btn-press min-h-[38px] px-4 py-1.5 rounded-full text-xs ${
                       paperWidth === '80'
-                        ? 'bg-[#15803D] text-white'
-                        : 'text-[#1A1816]'
+                        ? 'bg-white text-[#047857] shadow-sm'
+                        : 'text-[#64748B]'
                     }`}
                   >
                     80mm
@@ -453,14 +454,14 @@ export const ReceiptModal: React.FC<{
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="btn-press flex-1 min-h-[44px] py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white font-bold text-sm flex items-center justify-center gap-2"
+                  className="btn-press coui-btn-primary flex-1 min-h-[44px] py-2.5 rounded-full font-bold text-sm flex items-center justify-center gap-2"
                 >
                   <Printer className="w-4 h-4" aria-hidden="true" /> Cetak Struk
                 </button>
                 <button
                   type="button"
                   onClick={requestClose}
-                  className="btn-press min-h-[44px] px-4 py-2.5 rounded-xl bg-[#EEF3EF] hover:bg-[#DCE5DF] border border-[#6E8779] text-[#1A1816] font-bold text-sm"
+                  className="btn-press coui-btn-soft min-h-[44px] px-5 py-2.5 rounded-full font-bold text-sm"
                 >
                   Selesai
                 </button>

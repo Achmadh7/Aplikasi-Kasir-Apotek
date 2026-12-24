@@ -5,6 +5,7 @@ import { daysUntilExpiry, formatAuthError, AuthErrorInfo } from './types';
 import { FeedbackProvider, useFeedback, useEscapeLayer, useExitPresence } from './components/Feedback';
 import { AppBootSkeleton, PageSkeleton } from './components/Skeleton';
 import { WelcomePortal } from './components/WelcomePortal';
+import { CouiSwitch } from './components/CouiPrimitives';
 
 const BerandaScreen = lazy(() =>
   import('./components/BerandaScreen').then((m) => ({ default: m.BerandaScreen }))
@@ -38,6 +39,7 @@ const BackupAndTutupBukuScreen = lazy(() =>
 const AuthorityScreen = lazy(() =>
   import('./components/AuthorityScreen').then((m) => ({ default: m.AuthorityScreen }))
 );
+
 import {
   Home,
   Pill,
@@ -52,7 +54,7 @@ import {
   ChevronDown,
   ArrowUp,
   LogOut,
-  Menu,
+  LayoutGrid,
   X,
 } from 'lucide-react';
 
@@ -70,24 +72,38 @@ const NAV_ITEMS = [
 ];
 
 const NAV_GROUPS = ['Harian', 'Stok & Keuangan', 'Pengaturan'] as const;
+const DOCK_PRIMARY_IDS = new Set(['beranda', 'kasir', 'stok']);
 
 const MainLayout: React.FC = () => {
-  const { user, authLoading, authError: storeAuthError, clearAuthError, currentRole, syncStatus, syncSilent, syncMessage, autoSync, setAutoSync, medicines, purchases, logoutAndClear } = useStore();
+  const {
+    user,
+    authLoading,
+    authError: storeAuthError,
+    clearAuthError,
+    currentRole,
+    syncStatus,
+    syncSilent,
+    syncMessage,
+    autoSync,
+    setAutoSync,
+    medicines,
+    purchases,
+    logoutAndClear,
+  } = useStore();
   const { notify, dismissByKey } = useFeedback();
   const [activeTab, setActiveTab] = useState('beranda');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [moreSheetOpen, setMoreSheetOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [authError, setAuthError] = useState<AuthErrorInfo | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
   const prevSyncStatus = useRef(syncStatus);
   const authReadyRef = useRef(false);
   const prevUserKeyRef = useRef<string | null>(null);
-  const swipeTouchRef = useRef<{ x: number; y: number; blocked: boolean } | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
 
   useEffect(() => {
     const html = document.documentElement;
-    if (mobileMenuOpen && window.innerWidth < 1280) {
+    if (moreSheetOpen && window.innerWidth < 1280) {
       html.style.overflow = 'hidden';
     } else {
       html.style.overflow = '';
@@ -95,7 +111,7 @@ const MainLayout: React.FC = () => {
     return () => {
       html.style.overflow = '';
     };
-  }, [mobileMenuOpen]);
+  }, [moreSheetOpen]);
 
   useEffect(() => {
     const onScroll = () => {
@@ -105,57 +121,6 @@ const MainLayout: React.FC = () => {
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
-
-  const isSwipeOpenBlocked = (target: EventTarget | null): boolean => {
-    let el = target as HTMLElement | null;
-    while (el && el !== document.body) {
-      const tag = el.tagName;
-      if (
-        tag === 'INPUT' ||
-        tag === 'TEXTAREA' ||
-        tag === 'SELECT' ||
-        el.isContentEditable ||
-        el.getAttribute('role') === 'dialog'
-      ) {
-        return true;
-      }
-      if (el.scrollWidth > el.clientWidth + 2 && el.scrollLeft > 0) {
-        const ox = window.getComputedStyle(el).overflowX;
-        if (ox === 'auto' || ox === 'scroll') return true;
-      }
-      el = el.parentElement;
-    }
-    return false;
-  };
-
-  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (window.innerWidth >= 1280 || e.touches.length !== 1) return;
-    const t = e.touches[0];
-    swipeTouchRef.current = {
-      x: t.clientX,
-      y: t.clientY,
-      blocked: !mobileMenuOpen && (accountMenuOpen || isSwipeOpenBlocked(e.target)),
-    };
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
-    const start = swipeTouchRef.current;
-    swipeTouchRef.current = null;
-    if (!start || window.innerWidth >= 1280 || e.changedTouches.length !== 1) return;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - start.x;
-    const dy = t.clientY - start.y;
-    if (Math.abs(dx) <= Math.abs(dy) * 1.25) return;
-    if (!mobileMenuOpen && !start.blocked && dx > 55) {
-      setMobileMenuOpen(true);
-    } else if (mobileMenuOpen && dx < -45) {
-      setMobileMenuOpen(false);
-    }
-  };
-
-  const handleTouchCancel = () => {
-    swipeTouchRef.current = null;
-  };
 
   useEffect(() => {
     if (syncStatus === 'PROSES') {
@@ -266,8 +231,9 @@ const MainLayout: React.FC = () => {
   };
 
   const accountMenuPresence = useExitPresence(accountMenuOpen, 125);
+  const moreSheetPresence = useExitPresence(moreSheetOpen, 190);
 
-  useEscapeLayer(mobileMenuOpen, () => setMobileMenuOpen(false));
+  useEscapeLayer(moreSheetOpen && !moreSheetPresence.closing, () => setMoreSheetOpen(false));
   useEscapeLayer(accountMenuOpen && !accountMenuPresence.closing, () => setAccountMenuOpen(false));
 
   useEffect(() => {
@@ -285,7 +251,7 @@ const MainLayout: React.FC = () => {
 
   const selectTab = (id: string) => {
     setActiveTab(id);
-    setMobileMenuOpen(false);
+    setMoreSheetOpen(false);
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
@@ -298,10 +264,10 @@ const MainLayout: React.FC = () => {
 
   const statusDotClass =
     syncStatus === 'PROSES'
-      ? 'bg-sky-500 animate-pulse'
+      ? 'bg-[#007AFF] shadow-[0_0_0_3px_rgba(0,122,255,0.16)] animate-pulse'
       : syncStatus === 'GAGAL'
-        ? 'bg-[#DC2626]'
-        : 'bg-[#15803D]';
+        ? 'bg-[#DC2626] shadow-[0_0_0_3px_rgba(220,38,38,0.16)]'
+        : 'bg-[#10B981] shadow-[0_0_0_3px_rgba(16,185,129,0.18)]';
 
   const statusLabel =
     syncStatus === 'PROSES'
@@ -310,26 +276,22 @@ const MainLayout: React.FC = () => {
         ? 'Sync Gagal'
         : 'Online';
 
-  const renderAccountPill = (isMobile = false) => (
+  const renderAccountPill = () => (
     <div className="relative" data-account-menu>
       <button
         type="button"
         onClick={() => setAccountMenuOpen((prev) => !prev)}
         aria-expanded={accountMenuOpen}
         aria-haspopup="menu"
-        className={`btn-press min-h-[44px] flex items-center gap-2 rounded-full border cursor-pointer ${
-          isMobile
-            ? 'bg-white/10 hover:bg-white/20 border-white/15 text-white pl-2.5 pr-2 py-1'
-            : 'bg-[#FCFBF8] hover:bg-[#EEF3EF] border-[#6E8779] text-[#1A1816] pl-3 pr-2 py-1.5 shadow-[0_1px_2px_rgba(17,40,34,0.04)]'
-        }`}
+        className="btn-press min-h-[42px] flex items-center gap-2 rounded-full bg-white/90 hover:bg-white border border-[#0F172A]/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_4px_12px_-4px_rgba(15,23,42,0.1)] text-[#0F172A] pl-3 pr-2 py-1.5"
       >
         <span className={`w-2 h-2 rounded-full shrink-0 ${statusDotClass}`} />
-        <span className="text-xs font-semibold whitespace-nowrap">{statusLabel}</span>
-        <span className="w-6 h-6 rounded-full bg-[#112822] text-white text-xs font-bold flex items-center justify-center shrink-0">
+        <span className="text-xs font-semibold whitespace-nowrap hidden sm:inline">{statusLabel}</span>
+        <span className="w-6 h-6 rounded-full bg-gradient-to-b from-[#10B981] to-[#059669] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
           {userInitials}
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 opacity-70 transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] ${accountMenuOpen ? 'rotate-180' : ''}`}
+          className={`w-3.5 h-3.5 text-[#64748B] transition-transform duration-200 ease-[cubic-bezier(0.22,1.25,0.36,1)] ${accountMenuOpen ? 'rotate-180' : ''}`}
         />
       </button>
 
@@ -338,40 +300,31 @@ const MainLayout: React.FC = () => {
           role="menu"
           data-closing={accountMenuPresence.closing ? 'true' : undefined}
           aria-hidden={accountMenuPresence.closing || undefined}
-          className="menu-popover absolute right-0 mt-2 w-64 rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] shadow-[0_16px_36px_rgba(17,40,34,0.16)] p-3 z-50 text-left text-[#1A1816]"
+          className="menu-popover absolute right-0 mt-2 w-72 rounded-[24px] liquid-glass-strong p-3 z-50 text-left text-[#0F172A]"
         >
-          <div className="px-2 py-1.5 border-b border-[#CBD7D0]">
-            <p className="text-xs font-semibold text-[#57534E]">
-              Akun Terhubung ({currentRole === 'owner' ? 'Owner' : 'Kasir'})
-            </p>
-            <p className="text-xs font-semibold truncate mt-0.5" title={user?.email || ''}>
-              {user?.email || 'Akun Google'}
-            </p>
-          </div>
-
-          <div className="py-2.5 px-2 flex items-center justify-between gap-3 border-b border-[#CBD7D0]">
-            <div className="min-w-0">
-              <p className="text-xs font-semibold">Auto-Sync</p>
-              <p className="text-xs text-[#57534E] truncate">
-                {autoSync ? 'Sinkron otomatis aktif' : 'Sinkronisasi manual'}
+          <div className="coui-list">
+            <div className="coui-list-row px-3.5 py-2.5">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                Akun Terhubung ({currentRole === 'owner' ? 'Owner' : 'Kasir'})
+              </p>
+              <p className="text-xs font-semibold text-[#0F172A] truncate mt-0.5" title={user?.email || ''}>
+                {user?.email || 'Akun Google'}
               </p>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={autoSync}
-              aria-label="Toggle Auto-Sync"
-              onClick={() => setAutoSync(!autoSync)}
-              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] cursor-pointer ${
-                autoSync ? 'bg-[#15803D]' : 'bg-[#CBD7D0]'
-              }`}
-            >
-              <span
-                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] ${
-                  autoSync ? 'translate-x-5' : 'translate-x-0.5'
-                }`}
+
+            <div className="coui-list-row px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#0F172A]">Auto-Sync</p>
+                <p className="text-[11px] text-[#64748B] truncate">
+                  {autoSync ? 'Sinkron otomatis aktif' : 'Sinkronisasi manual'}
+                </p>
+              </div>
+              <CouiSwitch
+                checked={autoSync}
+                onToggle={() => setAutoSync(!autoSync)}
+                ariaLabel="Toggle Auto-Sync"
               />
-            </button>
+            </div>
           </div>
 
           <button
@@ -380,7 +333,7 @@ const MainLayout: React.FC = () => {
               setAccountMenuOpen(false);
               void logoutAndClear();
             }}
-            className="btn-press mt-2 w-full min-h-[44px] flex items-center gap-2 px-2.5 py-2 rounded-xl text-xs font-semibold text-[#991B1B] hover:bg-[#FEF2F2] cursor-pointer"
+            className="btn-press mt-2.5 w-full min-h-[42px] flex items-center justify-center gap-2 px-3 py-2 rounded-full text-xs font-bold text-[#991B1B] bg-[#EF4444]/[0.10] hover:bg-[#EF4444]/[0.16]"
           >
             <LogOut className="w-4 h-4 shrink-0" />
             <span>Logout</span>
@@ -412,176 +365,287 @@ const MainLayout: React.FC = () => {
     );
   }
 
+  const isMoreActive = !DOCK_PRIMARY_IDS.has(activeTab);
+
   return (
-      <div
-        className="min-h-[100dvh] flex flex-col xl:flex-row xl:p-3 xl:gap-3"
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-        onTouchCancel={handleTouchCancel}
+    <div className="relative min-h-[100dvh] flex flex-col xl:flex-row xl:p-4 xl:gap-4">
+      <div className="coui-backdrop" aria-hidden="true" />
+
+      {/* Mobile Sticky Liquid Glass Header */}
+      <header className="no-print relative z-30 xl:hidden sticky top-2 mx-3 mt-2 rounded-[22px] liquid-glass px-3.5 py-2.5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <img
+            src="/logo-512.jpg"
+            alt="Logo Apotek Lestari"
+            width={36}
+            height={36}
+            className="w-9 h-9 rounded-2xl object-cover shrink-0 shadow-sm ring-1 ring-[#0F172A]/10"
+          />
+          <div className="min-w-0">
+            <p className="font-display font-bold text-sm leading-tight text-[#0F172A] truncate">
+              {activeNav.label}
+            </p>
+            <p className="text-[11px] text-[#64748B] truncate">
+              Apotek Lestari &bull; {currentRole === 'owner' ? 'Owner' : 'Kasir'}
+            </p>
+          </div>
+        </div>
+        <div className="shrink-0">{renderAccountPill()}</div>
+      </header>
+
+      {/* Desktop Floating Liquid Glass Sidebar */}
+      <aside
+        aria-label="Navigasi Utama"
+        className="no-print relative z-20 hidden xl:flex xl:sticky xl:top-4 xl:h-[calc(100dvh-2rem)] xl:w-64 rounded-[28px] liquid-glass flex-col justify-between p-4 shrink-0 overflow-y-auto"
       >
-        <header className="no-print xl:hidden sticky top-0 z-30 bg-[#112822] text-white px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] flex items-center justify-between border-b border-[#1F443A]">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              className="btn-press min-h-[44px] flex items-center gap-1.5 px-3 py-2 rounded-full bg-white/10 hover:bg-white/20 text-xs font-bold shrink-0"
-              aria-label="Buka Menu"
-            >
-              <Menu className="w-4 h-4" />
-              <span>Menu</span>
-            </button>
+        <div>
+          <div className="flex items-center gap-3 pb-4 mb-4 border-b border-[#0F172A]/[0.07]">
             <img
               src="/logo-512.jpg"
               alt="Logo Apotek Lestari"
-              width={32}
-              height={32}
-              className="w-8 h-8 rounded-full object-cover shrink-0 bg-white"
+              width={40}
+              height={40}
+              className="w-10 h-10 rounded-2xl object-cover shrink-0 shadow-sm ring-1 ring-[#0F172A]/10"
             />
-            <div className="truncate">
-              <p className="font-bold text-sm leading-tight truncate">
-                {activeNav.label}
-              </p>
-              <p className="text-xs text-[#98B9AD] truncate">
-                Apotek Lestari &bull; {syncStatus === 'PROSES' ? 'Menyinkronkan...' : syncStatus}
+            <div className="min-w-0">
+              <h1 className="font-display font-extrabold text-[15px] leading-tight text-[#0F172A] truncate">
+                Apotek Lestari
+              </h1>
+              <p className="text-xs text-[#64748B] truncate">
+                Web POS &bull; {currentRole === 'owner' ? 'Owner' : 'Kasir'}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {renderAccountPill(true)}
+
+          <nav className="flex flex-col gap-4">
+            {NAV_GROUPS.map((group) => {
+              const items = visibleNavItems.filter((item) => item.group === group);
+              if (items.length === 0) return null;
+              return (
+                <div key={group} className="flex flex-col gap-1">
+                  <p className="px-3 text-[11px] font-bold uppercase tracking-wider text-[#64748B]">
+                    {group}
+                  </p>
+                  {items.map((item) => {
+                    const Icon = item.icon;
+                    const active = activeTab === item.id;
+                    return (
+                      <button
+                        type="button"
+                        key={item.id}
+                        onClick={() => selectTab(item.id)}
+                        aria-current={active ? 'page' : undefined}
+                        className={`btn-press min-h-[42px] flex items-center justify-between px-2.5 py-2 rounded-2xl text-[13px] whitespace-nowrap ${
+                          active
+                            ? 'bg-white text-[#047857] font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.95),0_6px_16px_-4px_rgba(15,23,42,0.12)] ring-1 ring-[#0F172A]/[0.06]'
+                            : 'text-[#475569] font-semibold hover:bg-white/60 hover:text-[#0F172A]'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className={`w-7 h-7 rounded-[10px] flex items-center justify-center shrink-0 transition-colors ${
+                              active
+                                ? 'bg-gradient-to-b from-[#10B981] to-[#059669] text-white shadow-[0_4px_10px_-2px_rgba(16,185,129,0.45)]'
+                                : 'bg-[#0F172A]/[0.05] text-[#475569]'
+                            }`}
+                          >
+                            <Icon className="w-4 h-4" aria-hidden="true" />
+                          </span>
+                          <span className="truncate">{item.label}</span>
+                        </span>
+                        {item.id === 'pengingat' && alertCount > 0 && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#EF4444]/[0.13] text-[#DC2626] text-[11px] font-bold tabular-nums">
+                            {alertCount}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="mt-4 pt-3 border-t border-[#0F172A]/[0.07] px-2">
+          <p className="text-[11px] font-semibold text-[#64748B]">
+            COUI × UiUi Workspace
+          </p>
+        </div>
+      </aside>
+
+      {/* Main Content Workspace */}
+      <main className="relative z-10 flex-1 min-w-0 p-3 sm:p-5 pb-[calc(6.25rem+env(safe-area-inset-bottom))] xl:py-0 xl:px-1 max-w-7xl w-full mx-auto">
+        <div className="no-print hidden xl:flex items-center justify-end gap-2.5 mb-3">
+          {renderAccountPill()}
+        </div>
+
+        <Suspense fallback={<PageSkeleton tab={activeTab} />}>
+          <div key={activeTab} className="anim-view-in">
+            {activeTab === 'beranda' && <BerandaScreen onNavigate={selectTab} />}
+            {activeTab === 'kasir' && <KasirScreen />}
+            {activeTab === 'stok' && <StokScreen />}
+            {activeTab === 'keuangan' && <KeuanganScreen />}
+            {activeTab === 'laba' && <LabaScreen />}
+            {activeTab === 'pbf' && <PbfScreen />}
+            {activeTab === 'pengingat' && <PengingatScreen onNavigate={selectTab} />}
+            {activeTab === 'riwayat' && <RiwayatScreen />}
+            {activeTab === 'backup' && <BackupAndTutupBukuScreen />}
+            {activeTab === 'authority' && <AuthorityScreen />}
           </div>
-        </header>
+        </Suspense>
+      </main>
 
-        <div
-          aria-hidden="true"
-          onClick={() => setMobileMenuOpen(false)}
-          className={`no-print xl:hidden fixed inset-0 z-40 bg-[#112822]/45 transition-opacity duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:duration-100 ${
-            mobileMenuOpen ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
-          }`}
-        />
+      {/* Mobile Floating Liquid Glass Bottom Dock */}
+      <nav
+        aria-label="Navigasi cepat bawah"
+        className="no-print xl:hidden fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] inset-x-3 z-40 mx-auto max-w-md rounded-full liquid-glass-strong p-1.5 grid grid-cols-4 gap-1 shadow-[0_20px_44px_-12px_rgba(15,23,42,0.28)]"
+      >
+        {[
+          { id: 'beranda', label: 'Beranda', icon: Home },
+          { id: 'kasir', label: 'Kasir', icon: ShoppingCart },
+          { id: 'stok', label: 'Stok', icon: Pill },
+        ].map((item) => {
+          const Icon = item.icon;
+          const active = activeTab === item.id && !moreSheetOpen;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => selectTab(item.id)}
+              aria-current={active ? 'page' : undefined}
+              className={`btn-press min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
+                active
+                  ? 'bg-white text-[#047857] font-bold shadow-[0_4px_12px_-3px_rgba(15,23,42,0.14)] ring-1 ring-[#0F172A]/[0.06]'
+                  : 'text-[#475569] hover:text-[#0F172A]'
+              }`}
+            >
+              <Icon className="w-4 h-4" aria-hidden="true" />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
 
-        <aside
-          aria-label="Navigasi Utama"
-          className={`no-print fixed top-3 bottom-3 left-3 z-50 w-72 rounded-[26px] xl:sticky xl:top-3 xl:h-[calc(100dvh-1.5rem)] xl:w-64 bg-[#112822] text-[#E7EFEA] flex flex-col justify-between p-4 shrink-0 border border-[#1F443A] shadow-2xl xl:shadow-[0_14px_30px_rgba(17,40,34,0.22)] transition-[transform,opacity] duration-[280ms] ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-opacity motion-reduce:duration-100 overflow-y-auto ${
-            mobileMenuOpen
-              ? 'translate-x-0 opacity-100 pointer-events-auto'
-              : '-translate-x-[115%] opacity-0 pointer-events-none xl:translate-x-0 xl:opacity-100 xl:pointer-events-auto'
+        <button
+          type="button"
+          onClick={() => setMoreSheetOpen((v) => !v)}
+          aria-expanded={moreSheetOpen}
+          className={`btn-press relative min-h-[48px] rounded-full flex flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${
+            isMoreActive || moreSheetOpen
+              ? 'bg-white text-[#047857] font-bold shadow-[0_4px_12px_-3px_rgba(15,23,42,0.14)] ring-1 ring-[#0F172A]/[0.06]'
+              : 'text-[#475569] hover:text-[#0F172A]'
           }`}
         >
-          <div>
-            <div className="flex items-center justify-between pb-4 mb-4 border-b border-[#1F443A]">
-              <div className="flex items-center gap-3">
-                <img
-                  src="/logo-512.jpg"
-                  alt="Logo Apotek Lestari"
-                  width={40}
-                  height={40}
-                  className="w-10 h-10 rounded-full object-cover shrink-0 bg-white"
-                />
-                <div>
-                  <h1 className="font-bold text-base leading-tight text-white">
-                    Apotek Lestari
-                  </h1>
-                  <p className="text-xs text-[#98B9AD]">
-                    Web POS &bull; {currentRole === 'owner' ? 'Owner' : 'Kasir'}
-                  </p>
-                </div>
+          <LayoutGrid className="w-4 h-4" aria-hidden="true" />
+          <span>Lainnya</span>
+          {alertCount > 0 && (
+            <span className="absolute top-1.5 right-4 min-w-[16px] h-4 px-1 rounded-full bg-[#EF4444] text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+              {alertCount > 99 ? '99+' : alertCount}
+            </span>
+          )}
+        </button>
+      </nav>
+
+      {/* Mobile "Lainnya" Frosted Glass Sheet */}
+      {moreSheetPresence.mounted && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu lainnya"
+          data-closing={moreSheetPresence.closing ? 'true' : undefined}
+          onClick={(e) => {
+            if (!moreSheetPresence.closing && e.target === e.currentTarget) {
+              setMoreSheetOpen(false);
+            }
+          }}
+          className={`no-print modal-backdrop xl:hidden fixed inset-0 z-50 bg-[#0F172A]/35 backdrop-blur-sm flex items-end justify-center p-3 pb-[calc(5.25rem+env(safe-area-inset-bottom))] ${
+            moreSheetPresence.closing ? 'pointer-events-none' : ''
+          }`}
+        >
+          <div className="modal-panel w-full max-w-md liquid-glass-strong rounded-[28px] p-4 space-y-3 max-h-[75dvh] overflow-y-auto">
+            <div className="flex items-center justify-between px-1">
+              <div>
+                <h2 className="font-display font-extrabold text-base text-[#0F172A]">
+                  Menu Lainnya
+                </h2>
+                <p className="text-xs text-[#64748B]">
+                  Keuangan, PBF, Pengingat &amp; Pengaturan
+                </p>
               </div>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="btn-press xl:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20"
-                  aria-label="Tutup Menu"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setMoreSheetOpen(false)}
+                aria-label="Tutup menu lainnya"
+                className="btn-press min-w-[40px] min-h-[40px] rounded-full bg-[#0F172A]/[0.06] flex items-center justify-center text-[#0F172A]"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
             </div>
 
-            <nav className="flex flex-col gap-3">
-              {NAV_GROUPS.map((group) => {
-                const items = visibleNavItems.filter((item) => item.group === group);
-                if (items.length === 0) return null;
-                return (
-                  <div key={group} className="flex flex-col gap-1">
-                    <p className="px-3 text-xs font-semibold text-[#98B9AD]">
-                      {group}
-                    </p>
-                    {items.map((item) => {
-                      const Icon = item.icon;
-                      const active = activeTab === item.id;
-                      return (
-                        <button
-                          type="button"
-                          key={item.id}
-                          onClick={() => selectTab(item.id)}
-                          aria-current={active ? 'page' : undefined}
-                          className={`btn-press min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-[13px] whitespace-nowrap ${
+            <div className="coui-list">
+              {visibleNavItems
+                .filter((item) => !DOCK_PRIMARY_IDS.has(item.id))
+                .map((item) => {
+                  const Icon = item.icon;
+                  const active = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => selectTab(item.id)}
+                      className={`coui-list-row btn-press w-full min-h-[50px] px-4 py-2.5 flex items-center justify-between text-left ${
+                        active ? 'bg-white text-[#047857]' : 'text-[#0F172A] hover:bg-white/70'
+                      }`}
+                    >
+                      <span className="flex items-center gap-3">
+                        <span
+                          className={`w-8 h-8 rounded-xl flex items-center justify-center ${
                             active
-                              ? 'bg-[#15803D] text-white font-semibold shadow-xs'
-                              : 'text-[#B4CDC3] font-medium hover:bg-white/10 hover:text-white'
+                              ? 'bg-gradient-to-b from-[#10B981] to-[#059669] text-white'
+                              : 'bg-[#0F172A]/[0.06] text-[#475569]'
                           }`}
                         >
-                          <span className="flex items-center gap-2.5 min-w-0">
-                            <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                            <span className="truncate">{item.label}</span>
-                          </span>
-                          {item.id === 'pengingat' && alertCount > 0 && (
-                            <span className="px-2 py-0.5 rounded-md bg-[#BA1A1A] text-white text-xs font-bold tabular-nums">
-                              {alertCount}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                );
-              })}
-            </nav>
-          </div>
-        </aside>
-
-        <main className="flex-1 min-w-0 p-3.5 sm:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] xl:py-3 xl:px-4 max-w-7xl w-full mx-auto">
-          <div className="no-print hidden xl:flex items-center justify-end mb-3">
-            {renderAccountPill(false)}
-          </div>
-          <Suspense fallback={<PageSkeleton tab={activeTab} />}>
-            <div key={activeTab} className="anim-opsi7">
-              {activeTab === 'beranda' && <BerandaScreen onNavigate={selectTab} />}
-              {activeTab === 'kasir' && <KasirScreen />}
-              {activeTab === 'stok' && <StokScreen />}
-              {activeTab === 'keuangan' && <KeuanganScreen />}
-              {activeTab === 'laba' && <LabaScreen />}
-              {activeTab === 'pbf' && <PbfScreen />}
-              {activeTab === 'pengingat' && <PengingatScreen onNavigate={selectTab} />}
-              {activeTab === 'riwayat' && <RiwayatScreen />}
-              {activeTab === 'backup' && <BackupAndTutupBukuScreen />}
-              {activeTab === 'authority' && <AuthorityScreen />}
+                          <Icon className="w-4 h-4" aria-hidden="true" />
+                        </span>
+                        <span className="text-sm font-semibold">{item.label}</span>
+                      </span>
+                      {item.id === 'pengingat' && alertCount > 0 ? (
+                        <span className="px-2.5 py-0.5 rounded-full bg-[#EF4444]/[0.13] text-[#DC2626] text-xs font-bold tabular-nums">
+                          {alertCount}
+                        </span>
+                      ) : active ? (
+                        <span className="w-2 h-2 rounded-full bg-[#10B981]" />
+                      ) : null}
+                    </button>
+                  );
+                })}
             </div>
-          </Suspense>
-        </main>
-
-        <div
-          data-visible={showScrollTop ? 'true' : 'false'}
-          aria-hidden={!showScrollTop || undefined}
-          className="scroll-top-wrap no-print fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-5 right-4 z-20"
-        >
-          <button
-            type="button"
-            tabIndex={showScrollTop ? 0 : -1}
-            onClick={() => {
-              if (!showScrollTop) return;
-              const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-              window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
-            }}
-            aria-label="Kembali ke atas"
-            title="Kembali ke atas"
-            className="btn-press min-w-[44px] min-h-[44px] rounded-full bg-[#112822] hover:bg-[#1F443A] text-white border border-[#1F443A] shadow-lg flex items-center justify-center"
-          >
-            <ArrowUp className="w-4 h-4" aria-hidden="true" />
-          </button>
+          </div>
         </div>
+      )}
+
+      {/* Scroll To Top Floating Glass Pill (Desktop / Above Dock on Mobile) */}
+      <div
+        data-visible={showScrollTop ? 'true' : 'false'}
+        aria-hidden={!showScrollTop || undefined}
+        className="scroll-top-wrap no-print fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] xl:bottom-5 right-4 z-20"
+      >
+        <button
+          type="button"
+          tabIndex={showScrollTop ? 0 : -1}
+          onClick={() => {
+            if (!showScrollTop) return;
+            const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+            window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
+          }}
+          aria-label="Kembali ke atas"
+          title="Kembali ke atas"
+          className="btn-press min-w-[44px] min-h-[44px] rounded-full liquid-glass-strong hover:bg-white text-[#0F172A] flex items-center justify-center shadow-lg"
+        >
+          <ArrowUp className="w-4 h-4" aria-hidden="true" />
+        </button>
       </div>
+    </div>
   );
 };
 

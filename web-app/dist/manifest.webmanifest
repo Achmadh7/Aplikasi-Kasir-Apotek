@@ -4,8 +4,8 @@
   "description": "Aplikasi kasir, manajemen stok obat, dan laporan apotek offline-ready.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#111418",
-  "theme_color": "#0061A4",
+  "background_color": "#EFF2F7",
+  "theme_color": "#059669",
   "lang": "id",
   "icons": [
     {

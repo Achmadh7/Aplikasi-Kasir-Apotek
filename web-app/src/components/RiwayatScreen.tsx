@@ -15,6 +15,7 @@ import {
   useJakartaDayKey,
   filterPillClass,
 } from './ScreenShared';
+import { CapsuleBadge, LiquidSegmentedControl } from './CouiPrimitives';
 import { AnimatedNumber } from './AnimatedNumber';
 import { useProgressiveList, ListPaginationFooter } from './ProgressiveList';
 import { Printer, Search, X } from 'lucide-react';
@@ -92,45 +93,36 @@ export const RiwayatScreen: React.FC = () => {
     resetKey: `${paymentFilter}|${searchQuery.trim().toLowerCase()}`,
   });
 
-  const PILLS: { id: PaymentFilter; label: string }[] = [
-    { id: 'ALL', label: 'Semua' },
-    { id: 'Tunai', label: 'Cash' },
-    { id: 'QRIS', label: 'QRIS' },
-    { id: 'Transfer', label: 'Transfer' },
-  ];
-
-  const activePillLabel = PILLS.find((p) => p.id === paymentFilter)?.label || 'Semua';
+  const activePillLabel =
+    paymentFilter === 'ALL' ? 'Semua' : paymentFilter === 'Tunai' ? 'Cash' : paymentFilter;
 
   return (
     <div className="space-y-4 min-w-0">
       <PageHeader
         title="Riwayat Penjualan"
-        subtitle={`${sales.length} transaksi tercatat • Klik Cetak Struk untuk mencetak ulang`}
+        subtitle={`${sales.length} transaksi tercatat • Klik Struk untuk mencetak ulang`}
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
         {(['Tunai', 'QRIS', 'Transfer'] as const).map((m) => (
           <div
             key={m}
-            className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-4 shadow-[0_1px_2px_rgba(17,40,34,0.04)] min-w-0"
+            className="coui-card p-5 space-y-1 min-w-0"
           >
-            <span className="text-xs font-medium text-[#57534E]">
-              Bulan Ini • {m === 'Tunai' ? 'Cash' : m}
+            <span className="text-xs font-semibold text-[#64748B]">
+              Bulan Ini &bull; {m === 'Tunai' ? 'Cash' : m}
             </span>
-            <p className="text-lg font-extrabold mt-0.5 text-[#112822] tabular-nums">
+            <p className="font-display text-xl font-extrabold text-[#0F172A] tabular-nums">
               <AnimatedNumber value={monthByMethod[m]} format={formatIDR} />
             </p>
           </div>
         ))}
       </div>
 
-      <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-3.5 sm:p-4 shadow-[0_1px_2px_rgba(17,40,34,0.04)] space-y-3 min-w-0">
+      <div className="coui-card p-4 space-y-3 min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="relative w-full sm:flex-1 sm:min-w-[220px] sm:max-w-xs">
-            <Search
-              className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-[#57534E]"
-              aria-hidden="true"
-            />
+          <div className="flex items-center gap-2.5 w-full sm:flex-1 sm:min-w-[220px] sm:max-w-xs rounded-full bg-white border border-[#0F172A]/[0.12] px-3.5 min-h-[42px] focus-within:border-[#059669]">
+            <Search className="w-4 h-4 text-[#64748B] shrink-0" aria-hidden="true" />
             <input
               id="riwayat-search"
               type="text"
@@ -138,51 +130,39 @@ export const RiwayatScreen: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari no. struk atau nama obat..."
-              className="w-full min-h-[44px] pl-10 pr-11 py-2 rounded-xl bg-white border border-[#6E8779] text-sm sm:text-xs text-[#1A1816] placeholder:text-[#57534E] focus:outline-none focus:ring-2 focus:ring-[#15803D]"
+              className="flex-1 min-w-0 bg-transparent text-xs text-[#0F172A] placeholder:text-[#64748B] focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Hapus pencarian struk"
-                className="btn-press absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-[#57534E] hover:text-[#1A1816] hover:bg-[#EEF3EF]"
+                className="btn-press w-7 h-7 flex items-center justify-center rounded-full text-[#64748B] hover:text-[#0F172A] hover:bg-[#0F172A]/[0.06]"
               >
-                <X className="w-4 h-4" aria-hidden="true" />
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             )}
           </div>
-          <div className="flex flex-wrap gap-2 min-w-0" role="group" aria-label="Filter metode pembayaran">
-            {PILLS.map((p) => {
-              const isActive = paymentFilter === p.id;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  aria-pressed={isActive}
-                  onClick={() => setPaymentFilter(p.id)}
-                  className={filterPillClass(isActive)}
-                >
-                  <span>{p.label}</span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded-md text-xs font-bold tabular-nums ${
-                      isActive
-                        ? 'bg-white/20 text-white'
-                        : 'bg-[#EEF3EF] text-[#1A1816]'
-                    }`}
-                  >
-                    {methodCounts[p.id]}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+
+          <LiquidSegmentedControl
+            compact
+            ariaLabel="Filter metode pembayaran"
+            value={paymentFilter}
+            onChange={setPaymentFilter}
+            options={[
+              { id: 'ALL', label: 'Semua', badge: methodCounts.ALL },
+              { id: 'Tunai', label: 'Cash', badge: methodCounts.Tunai },
+              { id: 'QRIS', label: 'QRIS', badge: methodCounts.QRIS },
+              { id: 'Transfer', label: 'Transfer', badge: methodCounts.Transfer },
+            ]}
+          />
         </div>
 
-        <div className="pt-2.5 border-t border-dashed border-[#CBD7D0] flex flex-wrap items-center justify-between gap-2 text-xs text-[#57534E]">
+        <div className="pt-2.5 border-t border-[#0F172A]/[0.06] flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
           <span>
-            Menampilkan <strong className="text-[#1A1816]">{filtered.length}</strong> transaksi ({activePillLabel})
+            Menampilkan <strong className="text-[#0F172A]">{filtered.length}</strong> transaksi ({activePillLabel})
           </span>
-          <span className="font-bold text-[#1A1816] tabular-nums">
+          <span className="font-display font-extrabold text-sm text-[#047857] tabular-nums">
             {formatIDR(filteredTotal)}
           </span>
         </div>
@@ -190,8 +170,8 @@ export const RiwayatScreen: React.FC = () => {
 
       <div className="space-y-3 min-w-0">
         {filtered.length === 0 ? (
-          <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-10 text-center space-y-3">
-            <p className="text-sm font-semibold text-[#1A1816]">
+          <div className="coui-card p-12 text-center space-y-3">
+            <p className="text-sm font-semibold text-[#0F172A]">
               {sales.length === 0
                 ? 'Belum ada riwayat transaksi penjualan.'
                 : 'Tidak ada struk yang cocok dengan filter atau pencarian.'}
@@ -215,43 +195,43 @@ export const RiwayatScreen: React.FC = () => {
               const its = itemsBySale.get(s.id) || [];
               const methodTone =
                 s.paymentMethod === 'QRIS'
-                  ? 'bg-[#EFF6FF] text-[#075985]'
+                  ? 'blue'
                   : s.paymentMethod === 'Transfer'
-                  ? 'bg-[#FEF3C7] text-[#92400E]'
-                  : 'bg-[#DCFCE7] text-[#166534]';
+                  ? 'amber'
+                  : 'emerald';
               return (
                 <div
                   key={s.id}
-                  className="cv-card surface-row-hover rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-4 shadow-[0_1px_2px_rgba(17,40,34,0.04)] flex flex-wrap items-center justify-between gap-3 min-w-0 transition-colors"
+                  className="cv-card coui-card p-4 sm:px-5 flex flex-wrap items-center justify-between gap-3 min-w-0"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
-                      <span className="font-mono font-semibold text-sm text-[#112822]">{s.invoiceNo}</span>
-                      <span className={`px-2 py-0.5 rounded-md text-xs font-semibold ${methodTone}`}>
+                      <span className="font-mono font-semibold text-sm text-[#0F172A]">{s.invoiceNo}</span>
+                      <CapsuleBadge tone={methodTone}>
                         {s.paymentMethod === 'Tunai' ? 'Cash' : s.paymentMethod}
-                      </span>
-                      <span className="text-xs text-[#57534E]">
+                      </CapsuleBadge>
+                      <span className="text-xs text-[#64748B]">
                         {formatDateTimeID(s.createdAt)}
                       </span>
                     </div>
-                    <p className="text-xs text-[#57534E] mt-1 break-words">
+                    <p className="text-xs text-[#64748B] mt-1 break-words">
                       {its.map((i) => `${i.medicineName} (${i.qty})`).join(', ')}
                     </p>
                   </div>
                   <div className="flex items-center gap-3 shrink-0 ml-auto">
                     <div className="text-right">
-                      <p className="font-extrabold text-base text-[#166534] tabular-nums">
+                      <p className="font-display font-extrabold text-base text-[#047857] tabular-nums">
                         {formatIDR(s.total)}
                       </p>
-                      <p className="text-xs text-[#57534E] tabular-nums">
-                        Bayar: {formatIDR(s.amountPaid)} • Kembali:{' '}
+                      <p className="text-xs text-[#64748B] tabular-nums">
+                        Bayar: {formatIDR(s.amountPaid)} &bull; Kembali:{' '}
                         {formatIDR(s.changeAmount)}
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setSelectedSale({ sale: s, items: its })}
-                      className="btn-press min-h-[44px] px-3.5 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold flex items-center gap-1.5"
+                      className="btn-press coui-btn-primary min-h-[40px] px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5"
                     >
                       <Printer className="w-3.5 h-3.5" aria-hidden="true" /> Struk
                     </button>
@@ -267,7 +247,7 @@ export const RiwayatScreen: React.FC = () => {
               itemLabel="transaksi"
               onLoadMore={salesPager.loadMore}
               sentinelRef={salesPager.sentinelRef}
-              className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0]"
+              className="coui-card"
             />
           </>
         )}

@@ -13,7 +13,8 @@ import {
   extractGreetingName,
 } from '../types';
 import { PageHeader, useJakartaDayKey } from './ScreenShared';
-import { AlertTriangle, TrendingUp, Package, CheckCircle2 } from 'lucide-react';
+import { CapsuleBadge } from './CouiPrimitives';
+import { AlertTriangle, TrendingUp, Package, CheckCircle2, ShoppingBag, Receipt } from 'lucide-react';
 
 export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
   onNavigate,
@@ -150,85 +151,150 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
           <button
             type="button"
             onClick={() => onNavigate('kasir')}
-            className="btn-press min-h-[44px] px-4 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs sm:text-sm font-bold shrink-0"
+            className="btn-press coui-btn-primary min-h-[44px] px-5 py-2 rounded-full text-xs sm:text-sm font-bold shrink-0 inline-flex items-center gap-2"
           >
+            <ShoppingBag className="w-4 h-4" aria-hidden="true" />
             Buka Kasir
           </button>
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-4 shadow-[0_1px_2px_rgba(17,40,34,0.04)] min-w-0">
-          <p className="text-xs font-semibold text-[#57534E] truncate">
-            Penjualan Hari Ini
-          </p>
-          <p className="text-xl sm:text-2xl font-extrabold mt-1.5 tabular-nums text-[#112822] truncate">
+      {/* COUI Bento KPI Grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="coui-card p-4 sm:p-5 space-y-2.5 min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#64748B] truncate">
+              Penjualan Hari Ini
+            </span>
+            <span className="w-8 h-8 rounded-xl bg-[#10B981]/[0.13] text-[#047857] text-xs font-extrabold flex items-center justify-center shrink-0">
+              Rp
+            </span>
+          </div>
+          <p className="font-display text-2xl font-extrabold tabular-nums text-[#0F172A] truncate">
             <AnimatedNumber value={dash.todayIn} format={formatIDR} />
           </p>
-          <p
-            className={`text-xs mt-1 font-semibold truncate ${
-              diffYesterday >= 0 ? 'text-[#166534]' : 'text-[#991B1B]'
-            }`}
-          >
+          <CapsuleBadge tone={diffYesterday >= 0 ? 'emerald' : 'red'}>
             {diffYesterday >= 0 ? '+' : ''}
             {formatCompactIDR(diffYesterday)} vs kemarin
-          </p>
+          </CapsuleBadge>
         </div>
 
-        <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-4 shadow-[0_1px_2px_rgba(17,40,34,0.04)] min-w-0">
-          <p className="text-xs font-semibold text-[#57534E] truncate">
-            Transaksi Hari Ini
-          </p>
-          <p className="text-xl sm:text-2xl font-extrabold mt-1.5 tabular-nums text-[#112822]">
+        <div className="coui-card p-4 sm:p-5 space-y-2.5 min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#64748B] truncate">
+              Transaksi Hari Ini
+            </span>
+            <span className="w-8 h-8 rounded-xl bg-[#007AFF]/[0.12] text-[#0369A1] flex items-center justify-center shrink-0">
+              <Receipt className="w-4 h-4" aria-hidden="true" />
+            </span>
+          </div>
+          <p className="font-display text-2xl font-extrabold tabular-nums text-[#0F172A]">
             <AnimatedNumber value={dash.totalSalesToday} /> Struk
           </p>
-          <p className="text-xs mt-1 text-[#57534E] truncate">
+          <CapsuleBadge tone="neutral">
             Rata-rata {formatCompactIDR(avgTicket)} / struk
-          </p>
+          </CapsuleBadge>
         </div>
+
+        <div className="coui-card p-4 sm:p-5 space-y-2.5 min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#64748B] truncate">
+              Omzet 7 Hari
+            </span>
+            <span className="w-8 h-8 rounded-xl bg-[#10B981]/[0.13] text-[#047857] flex items-center justify-center shrink-0">
+              <TrendingUp className="w-4 h-4" aria-hidden="true" />
+            </span>
+          </div>
+          <p className="font-display text-2xl font-extrabold tabular-nums text-[#0F172A] truncate">
+            <AnimatedNumber value={dash.total7Days} format={formatIDR} />
+          </p>
+          <CapsuleBadge tone="emerald">
+            Rata-rata {formatCompactIDR(dash.avg7Days)} / hari
+          </CapsuleBadge>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('pengingat')}
+          className="btn-press coui-card p-4 sm:p-5 space-y-2.5 min-w-0 text-left hover:bg-white transition-colors"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[#64748B] truncate">
+              Perlu Perhatian
+            </span>
+            <span
+              className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                totalAlerts > 0
+                  ? 'bg-[#F59E0B]/[0.15] text-[#B45309]'
+                  : 'bg-[#10B981]/[0.13] text-[#047857]'
+              }`}
+            >
+              {totalAlerts > 0 ? (
+                <AlertTriangle className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+              )}
+            </span>
+          </div>
+          <p className="font-display text-2xl font-extrabold tabular-nums text-[#0F172A]">
+            {totalAlerts} Item
+          </p>
+          <CapsuleBadge tone={totalAlerts > 0 ? 'amber' : 'emerald'}>
+            {totalAlerts > 0
+              ? `${dash.lowStockCount} Stok • ${dash.expiringCount + dash.creditPbfCount} ED/Tempo`
+              : 'Semua Aman'}
+          </CapsuleBadge>
+        </button>
       </div>
 
+      {/* Main Bento Section */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-7 rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-4 sm:p-5 shadow-[0_1px_2px_rgba(17,40,34,0.04)] min-w-0">
+        <div className="lg:col-span-7 coui-card p-5 min-w-0">
           <div className="flex items-center justify-between gap-2 mb-3">
             <div>
-              <h2 className="font-extrabold text-sm sm:text-base text-[#112822]">
+              <h2 className="font-display font-bold text-base text-[#0F172A]">
                 Penjualan 7 Hari Terakhir
               </h2>
-              <p className="text-xs text-[#57534E]">
-                Total omzet harian, langsung terbaca saat membuka tab
+              <p className="text-xs text-[#64748B]">
+                Total omzet harian zona waktu WIB
               </p>
             </div>
-            <span className="px-2.5 py-1 rounded-full bg-[#EEF3EF] border border-[#CBD7D0] text-xs font-bold text-[#112822] shrink-0">
+            <span className="px-3 py-1 rounded-full bg-[#F4F6FA] border border-[#0F172A]/[0.07] font-mono text-xs font-bold text-[#475569] shrink-0">
               WIB
             </span>
           </div>
 
           <div className="pt-4">
-            <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5 items-end h-44 sm:h-52 border-b border-[#CBD7D0] pb-2">
+            <div className="grid grid-cols-7 gap-2 sm:gap-3 items-end h-48 sm:h-52 pb-2">
               {dash.last7Days.map((d, i) => (
-                <div key={i} className="flex flex-col items-center justify-end h-full gap-1.5 min-w-0">
-                  <span className="text-xs font-semibold text-[#57534E] tabular-nums whitespace-nowrap">
+                <div key={i} className="flex flex-col items-center justify-end h-full gap-2 min-w-0">
+                  <span
+                    className={`text-[11px] font-semibold tabular-nums whitespace-nowrap ${
+                      d.isToday ? 'text-[#047857]' : 'text-[#64748B]'
+                    }`}
+                  >
                     {d.inc > 0 ? formatCompactIDR(d.inc) : '0'}
                   </span>
                   <div
                     title={`${d.label}: ${formatIDR(d.inc)}`}
                     style={{
-                      height: `${Math.max(4, (d.inc / maxBar) * 78)}%`,
+                      height: `${Math.max(8, (d.inc / maxBar) * 76)}%`,
                     }}
-                    className={`w-full max-w-[40px] rounded-t-lg ${
-                      d.isToday ? 'bg-[#15803D]' : 'bg-[#C5D5CC]'
+                    className={`w-full max-w-[38px] rounded-full transition-all duration-300 ${
+                      d.isToday
+                        ? 'bg-gradient-to-b from-[#34D399] to-[#059669] shadow-[0_8px_18px_-4px_rgba(16,185,129,0.45)]'
+                        : 'bg-gradient-to-b from-[#10B981]/30 to-[#10B981]/12 border border-[#10B981]/20'
                     }`}
                   />
                 </div>
               ))}
             </div>
-            <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5 mt-2 text-center">
+            <div className="grid grid-cols-7 gap-2 sm:gap-3 mt-1.5 text-center border-t border-[#0F172A]/[0.06] pt-2.5">
               {dash.last7Days.map((d, i) => (
                 <span
                   key={i}
                   className={`text-xs ${
-                    d.isToday ? 'text-[#166534] font-bold' : 'text-[#57534E] font-medium'
+                    d.isToday ? 'text-[#047857] font-bold' : 'text-[#64748B] font-medium'
                   }`}
                 >
                   {d.label}
@@ -236,76 +302,62 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
               ))}
             </div>
           </div>
-
-          <div className="mt-3.5 pt-3 border-t border-dashed border-[#CBD7D0] flex flex-wrap justify-between gap-2 text-xs text-[#57534E]">
-            <span>
-              Total 7 Hari:{' '}
-              <strong className="text-[#112822] tabular-nums">
-                {formatIDR(dash.total7Days)}
-              </strong>
-            </span>
-            <span>
-              Rata-rata / Hari:{' '}
-              <strong className="text-[#166534] tabular-nums">
-                {formatIDR(dash.avg7Days)}
-              </strong>
-            </span>
-          </div>
         </div>
 
         <div className="lg:col-span-5 space-y-4 min-w-0">
-          <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-4 sm:p-5 shadow-[0_1px_2px_rgba(17,40,34,0.04)]">
+          <div className="coui-card p-5">
             <div className="flex items-center justify-between mb-3 gap-2">
               <div>
-                <h2 className="font-extrabold text-sm text-[#112822]">
+                <h2 className="font-display font-bold text-base text-[#0F172A]">
                   Transaksi Terbaru
                 </h2>
-                <p className="text-xs text-[#57534E]">
+                <p className="text-xs text-[#64748B]">
                   {dash.recentSales.length} penjualan terakhir
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => onNavigate('riwayat')}
-                className="btn-press min-h-[44px] px-3 rounded-xl bg-white border border-[#6E8779] hover:bg-[#EEF3EF] text-xs font-bold text-[#1A1816] shrink-0"
+                className="btn-press coui-btn-soft min-h-[38px] px-3.5 rounded-full text-xs font-semibold shrink-0"
               >
                 Lihat Semua
               </button>
             </div>
+
             {dash.recentSales.length === 0 ? (
-              <p className="text-xs text-[#57534E] py-4 text-center">
+              <p className="text-xs text-[#64748B] py-6 text-center rounded-2xl bg-[#F4F6FA]">
                 Belum ada transaksi.
               </p>
             ) : (
-              <div className="space-y-2">
+              <div className="coui-list">
                 {dash.recentSales.map((s) => {
                   const itemCount = dash.itemsCountBySale.get(s.id) || 0;
                   const payTone =
                     s.paymentMethod === 'QRIS'
-                      ? 'bg-[#EFF6FF] text-[#075985]'
+                      ? 'blue'
                       : s.paymentMethod === 'Transfer'
-                      ? 'bg-[#FEF3C7] text-[#92400E]'
-                      : 'bg-[#DCFCE7] text-[#166534]';
+                      ? 'amber'
+                      : 'emerald';
                   return (
                     <button
                       type="button"
                       key={s.id}
                       onClick={() => onNavigate('riwayat')}
-                      className="btn-press surface-row-hover w-full min-h-[44px] text-left cursor-pointer rounded-xl bg-[#F4F6F3] border border-[#DCE5DF] px-3 py-2.5 flex items-center justify-between gap-2.5 hover:border-[#6E8779]"
+                      className="coui-list-row surface-row-hover w-full min-h-[52px] text-left px-3.5 py-2.5 flex items-center justify-between gap-2.5 transition-colors"
                     >
                       <div className="min-w-0">
-                        <p className="font-mono font-semibold text-xs text-[#112822] truncate">
+                        <p className="font-mono font-semibold text-xs text-[#0F172A] truncate">
                           {s.invoiceNo}
                         </p>
-                        <div className="flex items-center gap-1.5 mt-0.5 text-xs text-[#57534E] flex-wrap">
+                        <div className="flex items-center gap-1.5 mt-1 text-[11.5px] text-[#64748B] flex-wrap">
                           <span>{formatDateTimeID(s.createdAt)}</span>
-                          <span className={`px-1.5 py-0.5 rounded-md text-xs font-semibold ${payTone}`}>
+                          <CapsuleBadge tone={payTone} className="!py-0.5 !px-2 !text-[11px]">
                             {s.paymentMethod === 'Tunai' ? 'Cash' : s.paymentMethod}
-                          </span>
-                          {itemCount > 0 && <span>• {itemCount} item</span>}
+                          </CapsuleBadge>
+                          {itemCount > 0 && <span>&bull; {itemCount} item</span>}
                         </div>
                       </div>
-                      <span className="font-extrabold text-xs sm:text-sm text-[#1A1816] tabular-nums shrink-0">
+                      <span className="font-display font-extrabold text-sm text-[#047857] tabular-nums shrink-0">
                         {formatIDR(s.total)}
                       </span>
                     </button>
@@ -315,77 +367,71 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
             )}
           </div>
 
-          <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-4 sm:p-5 shadow-[0_1px_2px_rgba(17,40,34,0.04)]">
+          <div className="coui-card p-5">
             <div className="flex items-center justify-between mb-3 gap-2">
               <div>
-                <h2 className="font-extrabold text-sm text-[#112822]">
+                <h2 className="font-display font-bold text-base text-[#0F172A]">
                   Pengingat Penting
                 </h2>
-                <p className="text-xs text-[#57534E]">
+                <p className="text-xs text-[#64748B]">
                   Stok menipis, kadaluarsa &amp; tagihan
                 </p>
               </div>
-              <span
-                className={`px-2 py-0.5 rounded-md text-xs font-bold tabular-nums ${
-                  totalAlerts > 0
-                    ? 'bg-[#FEF2F2] text-[#991B1B] border border-[#FCA5A5]'
-                    : 'bg-[#ECFDF3] text-[#166534] border border-[#B7D6C3]'
-                }`}
-              >
+              <CapsuleBadge tone={totalAlerts > 0 ? 'red' : 'emerald'}>
                 {totalAlerts} info
-              </span>
+              </CapsuleBadge>
             </div>
 
             {totalAlerts === 0 ? (
-              <div className="alert-row-info rounded-xl px-3 py-2.5 flex items-center gap-2 text-xs font-semibold">
+              <div className="rounded-2xl bg-[#10B981]/[0.10] px-4 py-3 flex items-center gap-2.5 text-xs font-semibold text-[#047857]">
                 <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Semua stok, ED, dan faktur dalam kondisi aman.</span>
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="coui-list">
                 {dash.expiringCount > 0 && (
                   <button
                     type="button"
                     onClick={() => onNavigate('pengingat')}
-                    className="btn-press w-full min-h-[44px] text-left alert-row-danger rounded-xl px-3 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold hover:opacity-90"
+                    className="coui-list-row surface-row-hover w-full min-h-[48px] text-left px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-[#991B1B]"
                   >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <AlertTriangle className="w-4 h-4 shrink-0 text-[#DC2626]" aria-hidden="true" />
                       <span className="truncate">
                         {dash.expiringCount} obat kadaluarsa / ED &le; 30 hari
                       </span>
                     </span>
-                    <span className="font-bold shrink-0">Cek</span>
+                    <CapsuleBadge tone="red">Cek</CapsuleBadge>
                   </button>
                 )}
                 {dash.lowStockCount > 0 && (
                   <button
                     type="button"
                     onClick={() => onNavigate('pengingat')}
-                    className="btn-press w-full min-h-[44px] text-left alert-row-warn rounded-xl px-3 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold hover:opacity-90"
+                    className="coui-list-row surface-row-hover w-full min-h-[48px] text-left px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-[#92400E]"
                   >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <Package className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Package className="w-4 h-4 shrink-0 text-[#D97706]" aria-hidden="true" />
                       <span className="truncate">
                         {dash.lowStockCount} obat stok menipis / habis (&lt; 10)
                       </span>
                     </span>
-                    <span className="font-bold shrink-0">Cek</span>
+                    <CapsuleBadge tone="amber">Cek</CapsuleBadge>
                   </button>
                 )}
                 {dash.creditPbfCount > 0 && (
                   <button
                     type="button"
                     onClick={() => onNavigate('pbf')}
-                    className="btn-press w-full min-h-[44px] text-left alert-row-info rounded-xl px-3 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold hover:opacity-90"
+                    className="coui-list-row surface-row-hover w-full min-h-[48px] text-left px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-[#0369A1]"
                   >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <TrendingUp className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <TrendingUp className="w-4 h-4 shrink-0 text-[#007AFF]" aria-hidden="true" />
                       <span className="truncate">
                         {dash.creditPbfCount} faktur PBF kredit belum lunas
                       </span>
                     </span>
-                    <span className="font-bold shrink-0">Lihat</span>
+                    <CapsuleBadge tone="blue">Lihat</CapsuleBadge>
                   </button>
                 )}
               </div>

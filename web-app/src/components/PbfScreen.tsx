@@ -14,6 +14,7 @@ import {
   dueDaysLeft,
 } from '../types';
 import { ModalShell, PageHeader } from './ScreenShared';
+import { CapsuleBadge, LiquidSegmentedControl } from './CouiPrimitives';
 import { useProgressiveList, ListPaginationFooter } from './ProgressiveList';
 import { Trash2, Pencil, CheckCircle, X } from 'lucide-react';
 
@@ -31,7 +32,6 @@ const createEmptyPbfItem = (): PbfItemDraft => ({
   buyPrice: '',
 });
 
-
 const PbfItemRowsEditor: React.FC<{
   items: PbfItemDraft[];
   onChange: React.Dispatch<React.SetStateAction<PbfItemDraft[]>>;
@@ -43,11 +43,11 @@ const PbfItemRowsEditor: React.FC<{
   return (
     <div className="space-y-2 pt-2">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-bold text-[#1C1917]">Daftar Obat Dibeli</span>
+        <span className="text-xs font-bold text-[#334155]">Daftar Obat Dibeli</span>
         <button
           type="button"
           onClick={() => onChange((prev) => [...prev, createEmptyPbfItem()])}
-          className="min-h-[44px] px-2 -mr-2 text-xs font-bold text-[#166534] hover:underline"
+          className="px-3 py-1 rounded-full text-xs font-bold text-[#047857] bg-[#10B981]/[0.12] hover:bg-[#10B981]/[0.18]"
         >
           + Tambah Baris
         </button>
@@ -60,7 +60,7 @@ const PbfItemRowsEditor: React.FC<{
             placeholder="Nama obat"
             value={it.medicineName}
             onChange={(e) => updateField(idx, 'medicineName', e.target.value)}
-            className="col-span-12 sm:col-span-4 min-h-[44px] px-2.5 py-2 rounded-xl bg-white border border-[#758E80] text-xs text-[#1C1917] placeholder:text-[#57534E]"
+            className="col-span-12 sm:col-span-4 min-h-[42px] px-3 py-2 rounded-2xl bg-white border border-[#0F172A]/[0.12] text-xs text-[#0F172A] placeholder:text-[#64748B]"
           />
           <input
             required
@@ -70,13 +70,13 @@ const PbfItemRowsEditor: React.FC<{
             placeholder="Qty"
             value={it.qty}
             onChange={(e) => updateField(idx, 'qty', cleanNumericDigits(e.target.value))}
-            className="col-span-3 sm:col-span-2 min-h-[44px] px-2 py-2 rounded-xl bg-white border border-[#758E80] text-xs text-[#1C1917]"
+            className="col-span-3 sm:col-span-2 min-h-[42px] px-2.5 py-2 rounded-2xl bg-white border border-[#0F172A]/[0.12] text-xs text-[#0F172A]"
           />
           <select
             aria-label={`${prefix}satuan baris ${idx + 1}`}
             value={it.unit}
             onChange={(e) => updateField(idx, 'unit', e.target.value)}
-            className="col-span-4 sm:col-span-2 min-h-[44px] px-2 py-2 rounded-xl bg-white border border-[#758E80] text-xs text-[#1C1917]"
+            className="col-span-4 sm:col-span-2 min-h-[42px] px-2 py-2 rounded-2xl bg-white border border-[#0F172A]/[0.12] text-xs text-[#0F172A]"
           >
             {!UNITS.includes(it.unit) && <option value={it.unit}>{it.unit}</option>}
             {UNITS.map((u) => (
@@ -93,14 +93,14 @@ const PbfItemRowsEditor: React.FC<{
             placeholder="Harga"
             value={it.buyPrice}
             onChange={(e) => updateField(idx, 'buyPrice', formatThousandID(e.target.value))}
-            className={`${items.length > 1 ? 'col-span-3 sm:col-span-3' : 'col-span-5 sm:col-span-4'} min-h-[44px] px-2.5 py-2 rounded-xl bg-white border border-[#758E80] text-xs text-[#1C1917] placeholder:text-[#57534E]`}
+            className={`${items.length > 1 ? 'col-span-3 sm:col-span-3' : 'col-span-5 sm:col-span-4'} min-h-[42px] px-3 py-2 rounded-2xl bg-white border border-[#0F172A]/[0.12] text-xs text-[#0F172A] placeholder:text-[#64748B]`}
           />
           {items.length > 1 && (
             <button
               type="button"
               onClick={() => onChange((prev) => prev.filter((_, i) => i !== idx))}
               aria-label={`Hapus baris obat ${prefix}${idx + 1}`}
-              className="btn-press col-span-2 sm:col-span-1 min-w-[44px] min-h-[44px] text-[#991B1B] flex items-center justify-center rounded-xl hover:bg-[#FEE2E2]"
+              className="btn-press col-span-2 sm:col-span-1 w-9 h-9 text-[#DC2626] flex items-center justify-center rounded-full hover:bg-[#EF4444]/[0.12]"
             >
               <Trash2 className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -252,46 +252,34 @@ export const PbfScreen: React.FC = () => {
   }, [editItems, editPpn]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <PageHeader
         title="Faktur PBF & Daftar Supplier"
         subtitle="Catatan belanja PBF (Tunai/Kredit), pengingat jatuh tempo, dan kontak supplier"
         action={
-          <div className="flex rounded-xl bg-[#EEF3EF] border border-[#CBD7D0] p-1 text-xs font-semibold gap-1" role="group" aria-label="Kategori halaman PBF">
-            <button
-              type="button"
-              aria-pressed={tab === 'FAKTUR'}
-              onClick={() => setTab('FAKTUR')}
-              className={`btn-press min-h-[44px] px-3.5 py-2 rounded-lg ${
-                tab === 'FAKTUR' ? 'bg-[#15803D] text-white' : 'text-[#1A1816] hover:bg-white'
-              }`}
-            >
-              Faktur PBF ({purchases.length})
-            </button>
-            <button
-              type="button"
-              aria-pressed={tab === 'PEMASOK'}
-              onClick={() => setTab('PEMASOK')}
-              className={`btn-press min-h-[44px] px-3.5 py-2 rounded-lg ${
-                tab === 'PEMASOK' ? 'bg-[#15803D] text-white' : 'text-[#1A1816] hover:bg-white'
-              }`}
-            >
-              Supplier ({suppliers.length})
-            </button>
-          </div>
+          <LiquidSegmentedControl
+            compact
+            ariaLabel="Kategori halaman PBF"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { id: 'FAKTUR', label: 'Faktur PBF', badge: purchases.length },
+              { id: 'PEMASOK', label: 'Supplier', badge: suppliers.length },
+            ]}
+          />
         }
       />
 
       {tab === 'FAKTUR' ? (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
           <form
             onSubmit={handleSavePurchase}
-            className="xl:col-span-5 min-w-0 rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-5 space-y-3 text-sm h-fit shadow-[0_1px_2px_rgba(17,40,34,0.04)]"
+            className="xl:col-span-5 min-w-0 coui-card p-5 space-y-3.5 text-sm"
           >
-            <h2 className="font-extrabold text-base text-[#112822]">Catat Faktur PBF Baru</h2>
+            <h2 className="font-display font-extrabold text-base text-[#0F172A]">Catat Faktur PBF Baru</h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="min-w-0">
-                <label htmlFor="pbf-name" className="block text-xs font-bold text-[#1A1816] mb-1">
+                <label htmlFor="pbf-name" className="block text-xs font-bold text-[#334155] mb-1">
                   Nama PBF (Supplier) *
                 </label>
                 <select
@@ -299,7 +287,7 @@ export const PbfScreen: React.FC = () => {
                   required
                   value={pbfName}
                   onChange={(e) => setPbfName(e.target.value)}
-                  className="w-full min-w-0 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#6E8779] text-[#1A1816]"
+                  className="coui-input text-xs"
                 >
                   <option value="">
                     {suppliers.length === 0
@@ -314,7 +302,7 @@ export const PbfScreen: React.FC = () => {
                 </select>
               </div>
               <div className="min-w-0">
-                <label htmlFor="pbf-invoice" className="block text-xs font-bold text-[#1A1816] mb-1">
+                <label htmlFor="pbf-invoice" className="block text-xs font-bold text-[#334155] mb-1">
                   No. Faktur
                 </label>
                 <input
@@ -322,14 +310,14 @@ export const PbfScreen: React.FC = () => {
                   value={invoiceNo}
                   onChange={(e) => setInvoiceNo(e.target.value)}
                   placeholder="Opsional"
-                  className="w-full min-w-0 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#6E8779] text-[#1A1816] placeholder:text-[#57534E]"
+                  className="coui-input text-xs"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="min-w-0">
-                <label htmlFor="pbf-date" className="block text-xs font-bold text-[#1A1816] mb-1">
+                <label htmlFor="pbf-date" className="block text-xs font-bold text-[#334155] mb-1">
                   Tgl Beli *
                 </label>
                 <input
@@ -338,11 +326,11 @@ export const PbfScreen: React.FC = () => {
                   type="date"
                   value={date}
                   onChange={(e) => setDate(e.target.value)}
-                  className="w-full min-w-0 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#6E8779] text-[#1A1816]"
+                  className="coui-input text-xs"
                 />
               </div>
               <div className="min-w-0">
-                <label htmlFor="pbf-payment" className="block text-xs font-bold text-[#1A1816] mb-1">
+                <label htmlFor="pbf-payment" className="block text-xs font-bold text-[#334155] mb-1">
                   Pembayaran
                 </label>
                 <select
@@ -351,14 +339,14 @@ export const PbfScreen: React.FC = () => {
                   onChange={(e) =>
                     setPaymentType(e.target.value as 'CASH' | 'KREDIT')
                   }
-                  className="w-full min-w-0 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#6E8779] text-[#1A1816]"
+                  className="coui-input text-xs"
                 >
                   <option value="CASH">TUNAI (CASH)</option>
                   <option value="KREDIT">KREDIT (TEMPO)</option>
                 </select>
               </div>
               <div className={`min-w-0 ${paymentType !== 'KREDIT' ? 'sm:col-span-2' : ''}`}>
-                <label htmlFor="pbf-ppn" className="block text-xs font-bold text-[#1A1816] mb-1">
+                <label htmlFor="pbf-ppn" className="block text-xs font-bold text-[#334155] mb-1">
                   PPN (Rp)
                 </label>
                 <input
@@ -368,12 +356,12 @@ export const PbfScreen: React.FC = () => {
                   value={ppn}
                   onChange={(e) => setPpn(formatThousandID(e.target.value))}
                   placeholder="0"
-                  className="w-full min-w-0 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#6E8779] text-[#1A1816] placeholder:text-[#57534E]"
+                  className="coui-input text-xs"
                 />
               </div>
               {paymentType === 'KREDIT' && (
                 <div className="min-w-0">
-                  <label htmlFor="pbf-due" className="block text-xs font-bold text-[#1A1816] mb-1">
+                  <label htmlFor="pbf-due" className="block text-xs font-bold text-[#334155] mb-1">
                     Tgl Jatuh Tempo Kredit
                   </label>
                   <input
@@ -381,7 +369,7 @@ export const PbfScreen: React.FC = () => {
                     type="date"
                     value={dueDate}
                     onChange={(e) => setDueDate(e.target.value)}
-                    className="w-full min-w-0 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#6E8779] text-[#1A1816]"
+                    className="coui-input text-xs"
                   />
                 </div>
               )}
@@ -391,7 +379,7 @@ export const PbfScreen: React.FC = () => {
 
             <button
               type="submit"
-              className="btn-press w-full min-h-[44px] py-3 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white font-bold"
+              className="btn-press coui-btn-primary w-full min-h-[46px] py-3 rounded-full font-bold"
             >
               Simpan Faktur PBF
             </button>
@@ -399,7 +387,7 @@ export const PbfScreen: React.FC = () => {
 
           <div className="xl:col-span-7 min-w-0 space-y-3">
             {purchases.length === 0 ? (
-              <div className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-10 text-center text-sm text-[#57534E] shadow-[0_1px_2px_rgba(17,40,34,0.04)]">
+              <div className="coui-card p-10 text-center text-sm text-[#64748B]">
                 Belum ada catatan faktur pembelian PBF.
               </div>
             ) : (
@@ -410,25 +398,19 @@ export const PbfScreen: React.FC = () => {
                   return (
                     <div
                       key={p.id}
-                      className="cv-card rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-5 space-y-3 shadow-[0_1px_2px_rgba(17,40,34,0.04)]"
+                      className="cv-card coui-card p-5 space-y-3"
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-extrabold text-base text-[#112822]">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-display font-extrabold text-base text-[#0F172A]">
                               {p.pbfName}
                             </span>
-                            <span
-                              className={`px-2 py-0.5 rounded-md text-xs font-semibold border ${
-                                p.paymentType === 'KREDIT'
-                                  ? 'bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]'
-                                  : 'bg-[#DCFCE7] text-[#166534] border-[#B7D6C3]'
-                              }`}
-                            >
+                            <CapsuleBadge tone={p.paymentType === 'KREDIT' ? 'amber' : 'emerald'}>
                               {p.paymentType}
-                            </span>
+                            </CapsuleBadge>
                           </div>
-                          <p className="text-xs text-[#57534E]">
+                          <p className="text-xs text-[#64748B] mt-0.5">
                             Tgl: {formatDateID(p.date)}
                             {p.invoiceNo && ` • Faktur: ${p.invoiceNo}`}
                             {p.paymentType === 'KREDIT' &&
@@ -439,20 +421,20 @@ export const PbfScreen: React.FC = () => {
                           </p>
                         </div>
                         <div className="text-right">
-                          <p className="font-extrabold text-base text-[#166534] tabular-nums">
+                          <p className="font-display font-extrabold text-base text-[#047857] tabular-nums">
                             {formatIDR(p.total)}
                           </p>
                           {p.ppn > 0 && (
-                            <p className="text-xs text-[#57534E]">
+                            <p className="text-xs text-[#64748B]">
                               Termasuk PPN {formatIDR(p.ppn)}
                             </p>
                           )}
                         </div>
                       </div>
 
-                      <div className="text-xs space-y-1 bg-[#F4F6F3] border border-[#DCE5DF] p-3 rounded-xl text-[#1A1816]">
+                      <div className="coui-list text-xs">
                         {pItems.map((it) => (
-                          <div key={it.id} className="flex justify-between gap-2">
+                          <div key={it.id} className="coui-list-row px-3.5 py-2 flex justify-between gap-2 text-[#0F172A]">
                             <span>
                               {it.medicineName} ({it.qty} {it.unit} x{' '}
                               {formatIDR(it.buyPrice)})
@@ -476,7 +458,7 @@ export const PbfScreen: React.FC = () => {
                                 notify(err.message, 'error');
                               }
                             }}
-                            className="btn-press min-h-[44px] px-3.5 py-2 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white text-xs font-bold flex items-center gap-1.5"
+                            className="btn-press coui-btn-primary min-h-[40px] px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5"
                           >
                             <CheckCircle className="w-3.5 h-3.5" aria-hidden="true" /> Tandai Lunas
                           </button>
@@ -484,7 +466,7 @@ export const PbfScreen: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => startEditPurchase(p)}
-                          className="btn-press min-h-[44px] px-3.5 py-2 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#6E8779] text-[#1A1816] text-xs font-semibold flex items-center gap-1.5"
+                          className="btn-press coui-btn-soft min-h-[40px] px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5"
                         >
                           <Pencil className="w-3.5 h-3.5" aria-hidden="true" /> Edit
                         </button>
@@ -505,7 +487,7 @@ export const PbfScreen: React.FC = () => {
                               { title: 'Hapus Faktur PBF', danger: true, confirmLabel: 'Hapus' }
                             )
                           }
-                          className="btn-press min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FEF2F2] border border-[#FCA5A5] hover:bg-[#FEE2E2] text-[#991B1B] text-xs font-bold"
+                          className="btn-press min-h-[40px] px-4 py-2 rounded-full bg-[#EF4444]/[0.12] hover:bg-[#EF4444]/[0.18] text-[#DC2626] text-xs font-bold"
                         >
                           Hapus
                         </button>
@@ -521,14 +503,14 @@ export const PbfScreen: React.FC = () => {
                   itemLabel="faktur"
                   onLoadMore={purchasesPager.loadMore}
                   sentinelRef={purchasesPager.sentinelRef}
-                  className="rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0]"
+                  className="coui-card"
                 />
               </>
             )}
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -541,11 +523,11 @@ export const PbfScreen: React.FC = () => {
                 notify(err.message, 'error');
               }
             }}
-            className="xl:col-span-4 rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] p-5 space-y-3 text-sm h-fit shadow-[0_1px_2px_rgba(17,40,34,0.04)]"
+            className="xl:col-span-4 coui-card p-5 space-y-3.5 text-sm"
           >
-            <h2 className="font-extrabold text-base text-[#112822]">Tambah Supplier PBF</h2>
+            <h2 className="font-display font-extrabold text-base text-[#0F172A]">Tambah Supplier PBF</h2>
             <div>
-              <label htmlFor="sup-name" className="block text-xs font-bold text-[#1A1816] mb-1">
+              <label htmlFor="sup-name" className="block text-xs font-bold text-[#334155] mb-1">
                 Nama Supplier *
               </label>
               <input
@@ -554,11 +536,11 @@ export const PbfScreen: React.FC = () => {
                 value={supName}
                 onChange={(e) => setSupName(e.target.value)}
                 placeholder="Contoh: PT Enseval Putera"
-                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#6E8779] text-[#1A1816] placeholder:text-[#57534E]"
+                className="coui-input text-sm"
               />
             </div>
             <div>
-              <label htmlFor="sup-contact" className="block text-xs font-bold text-[#1A1816] mb-1">
+              <label htmlFor="sup-contact" className="block text-xs font-bold text-[#334155] mb-1">
                 Kontak / WhatsApp
               </label>
               <input
@@ -566,32 +548,32 @@ export const PbfScreen: React.FC = () => {
                 value={supContact}
                 onChange={(e) => setSupContact(e.target.value)}
                 placeholder="0812..."
-                className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-[#6E8779] text-[#1A1816] placeholder:text-[#57534E]"
+                className="coui-input text-sm"
               />
             </div>
             <button
               type="submit"
-              className="btn-press w-full min-h-[44px] py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white font-bold"
+              className="btn-press coui-btn-primary w-full min-h-[44px] py-2.5 rounded-full font-bold"
             >
               Simpan Supplier
             </button>
           </form>
 
-          <div className="xl:col-span-8 rounded-2xl bg-[#FCFBF8] border border-[#CBD7D0] divide-y divide-[#DCE5DF] shadow-[0_1px_2px_rgba(17,40,34,0.04)] overflow-hidden">
+          <div className="xl:col-span-8 coui-card overflow-hidden">
             {suppliers.length === 0 ? (
-              <p className="p-10 text-center text-sm text-[#57534E]">
+              <p className="p-10 text-center text-sm text-[#64748B]">
                 Belum ada supplier terdaftar.
               </p>
             ) : (
-              <>
+              <div className="divide-y divide-[#0F172A]/[0.06]">
                 {suppliersPager.visibleItems.map((s) => (
                   <div
                     key={s.id}
-                    className="cv-card surface-row-hover p-4 flex items-center justify-between gap-2 transition-colors"
+                    className="cv-card surface-row-hover p-4 sm:px-5 flex items-center justify-between gap-2 transition-colors"
                   >
                     <div>
-                      <p className="font-bold text-sm text-[#1A1816]">{s.name}</p>
-                      <p className="text-xs text-[#57534E]">
+                      <p className="font-bold text-sm text-[#0F172A]">{s.name}</p>
+                      <p className="text-xs text-[#64748B]">
                         {s.contact || 'Tanpa nomor kontak'}
                       </p>
                     </div>
@@ -612,7 +594,7 @@ export const PbfScreen: React.FC = () => {
                         )
                       }
                       aria-label={`Hapus supplier ${s.name}`}
-                      className="btn-press min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-[#991B1B] hover:bg-[#FEE2E2]"
+                      className="btn-press w-9 h-9 flex items-center justify-center rounded-full text-[#DC2626] hover:bg-[#EF4444]/[0.12]"
                     >
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -626,9 +608,9 @@ export const PbfScreen: React.FC = () => {
                   itemLabel="supplier"
                   onLoadMore={suppliersPager.loadMore}
                   sentinelRef={suppliersPager.sentinelRef}
-                  className="bg-[#FCFBF8]"
+                  className="bg-white/50"
                 />
-              </>
+              </div>
             )}
           </div>
         </div>
@@ -639,18 +621,18 @@ export const PbfScreen: React.FC = () => {
         onClose={() => setEditTarget(null)}
         ariaLabelledBy="pbf-edit-modal-title"
         maxWidthClass="max-w-2xl"
-        panelClassName="p-5 sm:p-6 max-h-[90dvh] overflow-y-auto overscroll-contain"
+        panelClassName="p-6 max-h-[90dvh] overflow-y-auto overscroll-contain"
       >
         <form
           onSubmit={handleSaveEditPurchase}
           className="space-y-4 text-sm"
         >
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#CBD7D0]">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#0F172A]/[0.07]">
             <div>
-              <h2 id="pbf-edit-modal-title" className="text-lg font-extrabold text-[#112822]">
+              <h2 id="pbf-edit-modal-title" className="font-display text-lg font-extrabold text-[#0F172A]">
                 Edit Faktur PBF
               </h2>
-              <p className="text-xs text-[#57534E]">
+              <p className="text-xs text-[#64748B]">
                 Tambah obat yang terlewat atau perbaiki jumlah, harga, dan info faktur.
               </p>
             </div>
@@ -658,15 +640,15 @@ export const PbfScreen: React.FC = () => {
               type="button"
               onClick={() => setEditTarget(null)}
               aria-label="Tutup modal edit faktur"
-              className="btn-press min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl hover:bg-[#EEF3EF] text-[#1A1816]"
+              className="btn-press w-9 h-9 flex items-center justify-center rounded-full bg-[#0F172A]/[0.06] text-[#0F172A]"
             >
-              <X className="w-5 h-5" aria-hidden="true" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="min-w-0">
-              <label htmlFor="edit-pbf-name" className="block text-xs font-bold text-[#1A1816] mb-1">
+              <label htmlFor="edit-pbf-name" className="block text-xs font-bold text-[#334155] mb-1">
                 Nama PBF (Supplier) *
               </label>
               <select
@@ -674,7 +656,7 @@ export const PbfScreen: React.FC = () => {
                 required
                 value={editPbfName}
                 onChange={(e) => setEditPbfName(e.target.value)}
-                className="w-full min-w-0 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#6E8779] text-[#1A1816]"
+                className="coui-input text-xs"
               >
                 <option value="">Pilih nama supplier...</option>
                 {editPbfName && !suppliers.some((s) => s.name === editPbfName) && (
@@ -688,7 +670,7 @@ export const PbfScreen: React.FC = () => {
               </select>
             </div>
             <div className="min-w-0">
-              <label htmlFor="edit-pbf-invoice" className="block text-xs font-bold text-[#1A1816] mb-1">
+              <label htmlFor="edit-pbf-invoice" className="block text-xs font-bold text-[#334155] mb-1">
                 No. Faktur
               </label>
               <input
@@ -696,14 +678,14 @@ export const PbfScreen: React.FC = () => {
                 value={editInvoiceNo}
                 onChange={(e) => setEditInvoiceNo(e.target.value)}
                 placeholder="Opsional"
-                className="w-full min-w-0 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#6E8779] text-[#1A1816] placeholder:text-[#57534E]"
+                className="coui-input text-xs"
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="min-w-0">
-              <label htmlFor="edit-pbf-date" className="block text-xs font-bold text-[#1A1816] mb-1">
+              <label htmlFor="edit-pbf-date" className="block text-xs font-bold text-[#334155] mb-1">
                 Tgl Beli *
               </label>
               <input
@@ -712,25 +694,25 @@ export const PbfScreen: React.FC = () => {
                 type="date"
                 value={editDate}
                 onChange={(e) => setEditDate(e.target.value)}
-                className="w-full min-w-0 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#6E8779] text-[#1A1816]"
+                className="coui-input text-xs"
               />
             </div>
             <div className="min-w-0">
-              <label htmlFor="edit-pbf-payment" className="block text-xs font-bold text-[#1A1816] mb-1">
+              <label htmlFor="edit-pbf-payment" className="block text-xs font-bold text-[#334155] mb-1">
                 Pembayaran
               </label>
               <select
                 id="edit-pbf-payment"
                 value={editPaymentType}
                 onChange={(e) => setEditPaymentType(e.target.value as 'CASH' | 'KREDIT')}
-                className="w-full min-w-0 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#6E8779] text-[#1A1816]"
+                className="coui-input text-xs"
               >
                 <option value="CASH">TUNAI (CASH)</option>
                 <option value="KREDIT">KREDIT (TEMPO)</option>
               </select>
             </div>
             <div className={`min-w-0 ${editPaymentType !== 'KREDIT' ? 'sm:col-span-2' : ''}`}>
-              <label htmlFor="edit-pbf-ppn" className="block text-xs font-bold text-[#1A1816] mb-1">
+              <label htmlFor="edit-pbf-ppn" className="block text-xs font-bold text-[#334155] mb-1">
                 PPN (Rp)
               </label>
               <input
@@ -740,12 +722,12 @@ export const PbfScreen: React.FC = () => {
                 value={editPpn}
                 onChange={(e) => setEditPpn(formatThousandID(e.target.value))}
                 placeholder="0"
-                className="w-full min-w-0 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#6E8779] text-[#1A1816] placeholder:text-[#57534E]"
+                className="coui-input text-xs"
               />
             </div>
             {editPaymentType === 'KREDIT' && (
               <div className="min-w-0">
-                <label htmlFor="edit-pbf-due" className="block text-xs font-bold text-[#1A1816] mb-1">
+                <label htmlFor="edit-pbf-due" className="block text-xs font-bold text-[#334155] mb-1">
                   Tgl Jatuh Tempo Kredit
                 </label>
                 <input
@@ -753,7 +735,7 @@ export const PbfScreen: React.FC = () => {
                   type="date"
                   value={editDueDate}
                   onChange={(e) => setEditDueDate(e.target.value)}
-                  className="w-full min-w-0 min-h-[44px] px-3 py-2 rounded-xl bg-white border border-[#6E8779] text-[#1A1816]"
+                  className="coui-input text-xs"
                 />
               </div>
             )}
@@ -765,24 +747,24 @@ export const PbfScreen: React.FC = () => {
             labelPrefix="Edit"
           />
 
-          <div className="flex items-center justify-between pt-2 border-t border-[#CBD7D0]">
-            <span className="text-xs font-bold text-[#57534E]">Total Faktur</span>
-            <span className="text-base font-extrabold text-[#166534] tabular-nums">
+          <div className="flex items-center justify-between pt-3 border-t border-[#0F172A]/[0.07]">
+            <span className="text-xs font-bold text-[#64748B]">Total Faktur</span>
+            <span className="font-display text-lg font-extrabold text-[#047857] tabular-nums">
               {formatIDR(editPreviewTotal)}
             </span>
           </div>
 
-          <div className="flex flex-wrap justify-end gap-2 pt-1">
+          <div className="flex flex-wrap justify-end gap-2.5 pt-1">
             <button
               type="button"
               onClick={() => setEditTarget(null)}
-              className="btn-press min-h-[44px] px-4 py-2.5 rounded-xl bg-white hover:bg-[#EEF3EF] border border-[#6E8779] text-[#1A1816] font-semibold"
+              className="btn-press coui-btn-soft min-h-[44px] px-5 py-2.5 rounded-full font-semibold"
             >
               Batal
             </button>
             <button
               type="submit"
-              className="btn-press min-h-[44px] px-5 py-2.5 rounded-xl bg-[#15803D] hover:bg-[#166534] text-white font-bold"
+              className="btn-press coui-btn-primary min-h-[44px] px-6 py-2.5 rounded-full font-bold"
             >
               Simpan Perubahan
             </button>

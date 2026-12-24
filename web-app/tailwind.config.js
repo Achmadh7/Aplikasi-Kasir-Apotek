@@ -11,7 +11,7 @@ export default {
         display: ['"Outfit"', '"Inter"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         mono: ['"IBM Plex Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
-    }
+    },
   },
-  plugins: []
+  plugins: [],
 };
