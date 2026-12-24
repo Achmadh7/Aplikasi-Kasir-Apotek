@@ -491,14 +491,6 @@ test('sanitizeExcelCellValue escapes formula prefixes including leading spaces a
   assert.equal(headerMap['Referrer-Policy'], 'strict-origin-when-cross-origin');
   assert.match(headerMap['Content-Security-Policy'], /object-src 'none'/);
   assert.match(headerMap['Content-Security-Policy'], /frame-ancestors 'none'/);
-
-  const apiRewriteIdx = fb.hosting.rewrites.findIndex((r) => r.source === '/api/**');
-  const fallbackIdx = fb.hosting.rewrites.findIndex((r) => r.source === '**');
-  assert.ok(apiRewriteIdx >= 0 && fallbackIdx > apiRewriteIdx);
-  assert.deepEqual(fb.hosting.rewrites[apiRewriteIdx].run, {
-    serviceId: 'apotek-backend',
-    region: 'asia-southeast2',
-  });
 });
 
 test('formatAuthError maps raw Firebase auth errors into clear Indonesian messages', () => {

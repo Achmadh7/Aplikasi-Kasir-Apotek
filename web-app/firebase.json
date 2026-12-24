@@ -74,13 +74,6 @@
     ],
     "rewrites": [
       {
-        "source": "/api/**",
-        "run": {
-          "serviceId": "apotek-backend",
-          "region": "asia-southeast2"
-        }
-      },
-      {
         "source": "**",
         "destination": "/index.html"
       }
