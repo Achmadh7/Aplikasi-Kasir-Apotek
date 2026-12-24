@@ -9,6 +9,7 @@ import {
   formatDateTimeID,
   daysUntilExpiry,
   formatFullDateWIB,
+  formatTimeWIB,
   getWibGreeting,
   extractGreetingName,
 } from '../types';
@@ -105,30 +106,19 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
   const [greetingNow, setGreetingNow] = useState(() => new Date());
 
   useEffect(() => {
-    let active = true;
-    let timer = 0;
     const syncGreetingTime = () => {
-      if (active) setGreetingNow(new Date());
+      if (document.visibilityState === 'visible') {
+        setGreetingNow(new Date());
+      }
     };
-    const scheduleNextHour = () => {
-      const msUntilNextHour = 3_600_000 - (Date.now() % 3_600_000) + 250;
-      timer = window.setTimeout(() => {
-        if (!active) return;
-        syncGreetingTime();
-        scheduleNextHour();
-      }, msUntilNextHour);
-    };
-    scheduleNextHour();
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') syncGreetingTime();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('focus', syncGreetingTime);
+    const timer = window.setInterval(syncGreetingTime, 1000);
+    const onFocus = () => setGreetingNow(new Date());
+    document.addEventListener('visibilitychange', syncGreetingTime);
+    window.addEventListener('focus', onFocus);
     return () => {
-      active = false;
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('focus', syncGreetingTime);
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', syncGreetingTime);
+      window.removeEventListener('focus', onFocus);
     };
   }, []);
 
@@ -140,6 +130,7 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
     ? `${getWibGreeting(greetingNow)}, ${greetingName}`
     : getWibGreeting(greetingNow);
   const fullDateWib = formatFullDateWIB(greetingNow);
+  const clockWib = formatTimeWIB(greetingNow);
   const roleLabel = currentRole === 'owner' ? 'Owner' : 'Kasir';
 
   return (
@@ -148,14 +139,22 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
         title={greetingHeading}
         subtitle={`${fullDateWib} • ${roleLabel}`}
         action={
-          <button
-            type="button"
-            onClick={() => onNavigate('kasir')}
-            className="btn-press coui-btn-primary min-h-[44px] px-5 py-2 rounded-full text-xs sm:text-sm font-bold shrink-0 inline-flex items-center gap-2"
-          >
-            <ShoppingBag className="w-4 h-4" aria-hidden="true" />
-            Buka Kasir
-          </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <div
+              aria-label="Waktu operasional WIB"
+              className="inline-flex items-center px-3.5 py-2 min-h-[44px] rounded-full bg-white/90 border border-[#0F172A]/[0.08] font-mono text-xs font-bold text-[#047857] tabular-nums"
+            >
+              {clockWib}
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('kasir')}
+              className="btn-press coui-btn-primary min-h-[44px] px-5 py-2 rounded-full text-xs sm:text-sm font-bold shrink-0 inline-flex items-center gap-2"
+            >
+              <ShoppingBag className="w-4 h-4" aria-hidden="true" />
+              Buka Kasir
+            </button>
+          </div>
         }
       />
 

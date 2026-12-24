@@ -200,6 +200,13 @@ const WIB_HOUR_FMT = new Intl.DateTimeFormat('en-US', {
   hour: 'numeric',
   hourCycle: 'h23',
 });
+const WIB_TIME_FMT = new Intl.DateTimeFormat('id-ID', {
+  timeZone: WIB_TZ,
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+});
 
 let cachedWibTodayStart = 0;
 let cachedWibTomorrowStart = 0;
@@ -489,6 +496,11 @@ export function parseThousandID(formatted: string): number {
 
 export function formatFullDateWIB(d: Date = new Date()): string {
   return WIB_FULL_DATE_FMT.format(Number.isNaN(d.getTime()) ? new Date() : d);
+}
+
+export function formatTimeWIB(d: Date = new Date()): string {
+  const safeDate = Number.isNaN(d.getTime()) ? new Date() : d;
+  return `${WIB_TIME_FMT.format(safeDate).replace(/\./g, ':')} WIB`;
 }
 
 export function getWibGreeting(d: Date = new Date()): string {

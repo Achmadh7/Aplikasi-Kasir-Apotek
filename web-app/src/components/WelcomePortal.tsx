@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AuthErrorInfo, formatFullDateWIB, getWibGreeting } from '../types';
+import { AuthErrorInfo, formatFullDateWIB, formatTimeWIB, getWibGreeting } from '../types';
 import { useExitPresence } from './Feedback';
 
 type PillarId = 'kasir' | 'stok' | 'keuangan';
@@ -50,19 +50,6 @@ const PILLAR_ITEMS: PillarItem[] = [
     chips: ['Faktur PBF & tempo', 'Arus kas harian', 'Laba & ekspor Excel'],
   },
 ];
-
-const WIB_CLOCK_FMT = new Intl.DateTimeFormat('id-ID', {
-  timeZone: 'Asia/Jakarta',
-  hour: '2-digit',
-  minute: '2-digit',
-  second: '2-digit',
-  hour12: false,
-});
-
-function formatTimeWIB(d: Date): string {
-  const safeDate = Number.isNaN(d.getTime()) ? new Date() : d;
-  return `${WIB_CLOCK_FMT.format(safeDate).replace(/\./g, ':')} WIB`;
-}
 
 function renderPillarIcon(id: PillarId): React.ReactNode {
   if (id === 'kasir') {
