@@ -38,8 +38,13 @@ export function resolveApiBaseUrl(raw?: string): string | null {
       : typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_API_BASE_URL
         ? String((import.meta as any).env.VITE_API_BASE_URL)
         : '';
-  const trimmed = candidate.trim().replace(/\/+$/, '');
-  return trimmed ? trimmed : null;
+  const trimmed = candidate.trim();
+  if (!trimmed) return null;
+  if (trimmed === '/' || trimmed.toLowerCase() === 'same-origin') {
+    return typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '/';
+  }
+  const normalized = trimmed.replace(/\/+$/, '');
+  return normalized ? normalized : null;
 }
 
 export function isGoBackendEnabled(override?: string): boolean {
@@ -69,7 +74,8 @@ export async function requestGoJson<T>(
   if (!fetchFn) {
     throw new GoApiError('Fetch API tidak tersedia', 'unavailable', 0);
   }
-  const url = `${baseUrl.replace(/\/+$/, '')}${path}`;
+  const prefix = baseUrl === '/' ? '' : baseUrl.replace(/\/+$/, '');
+  const url = `${prefix}${path}`;
   let res: Response;
   try {
     res = await fetchFn(url, {

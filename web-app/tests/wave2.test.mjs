@@ -491,6 +491,14 @@ test('sanitizeExcelCellValue escapes formula prefixes including leading spaces a
   assert.equal(headerMap['Referrer-Policy'], 'strict-origin-when-cross-origin');
   assert.match(headerMap['Content-Security-Policy'], /object-src 'none'/);
   assert.match(headerMap['Content-Security-Policy'], /frame-ancestors 'none'/);
+
+  const apiRewriteIdx = fb.hosting.rewrites.findIndex((r) => r.source === '/api/**');
+  const fallbackIdx = fb.hosting.rewrites.findIndex((r) => r.source === '**');
+  assert.ok(apiRewriteIdx >= 0 && fallbackIdx > apiRewriteIdx);
+  assert.deepEqual(fb.hosting.rewrites[apiRewriteIdx].run, {
+    serviceId: 'apotek-backend',
+    region: 'asia-southeast2',
+  });
 });
 
 test('formatAuthError maps raw Firebase auth errors into clear Indonesian messages', () => {
@@ -1481,7 +1489,15 @@ test('resolvePinAutoSubmitLength adapts to saved pinLength (4-6) and defaults le
 test('backendApi resolves base URLs and handles Go checkout stocks and 409 stock conflicts', async () => {
   assert.equal(resolveApiBaseUrl(''), null);
   assert.equal(resolveApiBaseUrl('   '), null);
-  assert.equal(resolveApiBaseUrl('https://api.apoteklestari.web.id///'), 'https://api.apoteklestari.web.id');
+  assert.equal(resolveApiBaseUrl('/'), '/');
+  assert.equal(resolveApiBaseUrl('same-origin'), '/');
+  assert.equal(resolveApiBaseUrl('https://apoteklestari.web.id///'), 'https://apoteklestari.web.id');
+
+  const sameOriginStatus = await fetchAuthorityPinStatusViaGoApi('/', 'tok-so', async (u) => {
+    assert.equal(String(u), '/api/v1/authority/pin/status');
+    return new Response(JSON.stringify({ exists: false }), { status: 200 });
+  });
+  assert.equal(sameOriginStatus.exists, false);
 
   let seenAuth = '';
   let seenUrl = '';
