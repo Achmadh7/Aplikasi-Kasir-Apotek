@@ -2,6 +2,17 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
+import {
+  GoApiError,
+  GoStockConflictError,
+  checkoutViaGoApi,
+  clearPullCoalesceCache,
+  fetchAuthorityPinStatusViaGoApi,
+  pullSyncViaGoApi,
+  pushDocsViaGoApi,
+  resolveApiBaseUrl,
+  verifyAuthorityPinViaGoApi,
+} from '../src/backendApi.ts';
 import { parseAndValidateBackupJson } from '../src/backup.ts';
 import {
   HELD_CART_STORAGE_KEY,
@@ -1465,4 +1476,136 @@ test('resolvePinAutoSubmitLength adapts to saved pinLength (4-6) and defaults le
   assert.equal(resolvePinAutoSubmitLength(null), 6);
   assert.equal(resolvePinAutoSubmitLength(3), 6);
   assert.equal(resolvePinAutoSubmitLength(8), 6);
+});
+
+test('backendApi resolves base URLs and handles Go checkout stocks and 409 stock conflicts', async () => {
+  assert.equal(resolveApiBaseUrl(''), null);
+  assert.equal(resolveApiBaseUrl('   '), null);
+  assert.equal(resolveApiBaseUrl('https://api.apoteklestari.web.id///'), 'https://api.apoteklestari.web.id');
+
+  let seenAuth = '';
+  let seenUrl = '';
+  const okFetch = async (url, init) => {
+    seenUrl = String(url);
+    seenAuth = init?.headers?.Authorization || '';
+    return new Response(
+      JSON.stringify({ stocks: { 'obat-1': { stock: 7, updatedAt: 5000 } } }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  };
+
+  const med = {
+    id: 1,
+    remoteId: 'obat-1',
+    updatedAt: 1000,
+    terhapus: false,
+    kotor: false,
+    name: 'Paracetamol',
+    category: 'Obat Bebas',
+    unit: 'Strip',
+    buyPrice: 3000,
+    sellPrice: 5000,
+    wholesalePrice: 4500,
+    stock: 10,
+    createdAt: '2026-12-24T00:00:00+07:00',
+  };
+  const stocks = await checkoutViaGoApi(
+    'http://localhost:8080/',
+    'id-tok-123',
+    {
+      deductions: [{ medicine: med, qty: 3 }],
+      sale: { remoteId: 'sl-1', updatedAt: 2000, terhapus: false, kotor: true, invoiceNo: 'INV-1', total: 15000, paymentMethod: 'QRIS', amountPaid: 15000, changeAmount: 0, createdAt: '2026-12-24T01:00:00+07:00' },
+      items: [],
+      cash: { remoteId: 'kas-1', updatedAt: 2000, terhapus: false, kotor: true, type: 'in', category: 'Penjualan', description: 'INV-1', amount: 15000, source: 'sale', createdAt: '2026-12-24T01:00:00+07:00' },
+      nowMs: 2000,
+    },
+    {
+      obatToMap: (m) => m,
+      penjualanToMap: (s) => s,
+      itemJualToMap: (it) => it,
+      kasToMap: (c) => c,
+    },
+    okFetch
+  );
+  assert.equal(seenUrl, 'http://localhost:8080/api/v1/sales/checkout');
+  assert.equal(seenAuth, 'Bearer id-tok-123');
+  assert.deepEqual(stocks.get('obat-1'), { stock: 7, updatedAt: 5000 });
+
+  const conflictFetch = async () =>
+    new Response(
+      JSON.stringify({ code: 'stock_conflict', error: 'Stok habis', remoteId: 'obat-1', serverStock: 1 }),
+      { status: 409, headers: { 'Content-Type': 'application/json' } }
+    );
+  await assert.rejects(
+    () =>
+      checkoutViaGoApi(
+        'http://localhost:8080',
+        'tok',
+        {
+          deductions: [{ medicine: med, qty: 3 }],
+          sale: { remoteId: 'sl-1', updatedAt: 2000, terhapus: false, kotor: true, invoiceNo: 'INV-1', total: 15000, paymentMethod: 'QRIS', amountPaid: 15000, changeAmount: 0, createdAt: '2026-12-24T01:00:00+07:00' },
+          items: [],
+          cash: { remoteId: 'kas-1', updatedAt: 2000, terhapus: false, kotor: true, type: 'in', category: 'Penjualan', description: 'INV-1', amount: 15000, source: 'sale', createdAt: '2026-12-24T01:00:00+07:00' },
+          nowMs: 2000,
+        },
+        {
+          obatToMap: (m) => m,
+          penjualanToMap: (s) => s,
+          itemJualToMap: (it) => it,
+          kasToMap: (c) => c,
+        },
+        conflictFetch
+      ),
+    (err) => err instanceof GoStockConflictError && err.remoteId === 'obat-1' && err.serverStock === 1
+  );
+
+  const downFetch = async () => {
+    throw new TypeError('network down');
+  };
+  await assert.rejects(
+    () => pushDocsViaGoApi('http://localhost:8080', 'tok', 'obat', [{ remoteId: 'obat-1', data: {} }], downFetch),
+    (err) => err instanceof GoApiError && err.code === 'unavailable'
+  );
+
+  // Server PIN status & verify endpoints (including 429 rate-limit mapping)
+  const pinStatus = await fetchAuthorityPinStatusViaGoApi('http://localhost:8080', 'tok', async () =>
+    new Response(JSON.stringify({ exists: true, pinLength: 4 }), { status: 200 })
+  );
+  assert.deepEqual(pinStatus, { exists: true, pinLength: 4 });
+
+  await assert.rejects(
+    () =>
+      verifyAuthorityPinViaGoApi('http://localhost:8080', 'tok', '0000', async () =>
+        new Response(JSON.stringify({ code: 'too_many_requests', error: 'Tunggu 30 detik' }), { status: 429 })
+      ),
+    (err) => err instanceof GoApiError && err.status === 429 && err.code === 'resource-exhausted'
+  );
+
+  // Pull sync coalesces concurrent default-fetch collection requests into 1 HTTP call
+  clearPullCoalesceCache();
+  const prevFetch = globalThis.fetch;
+  let pullHits = 0;
+  globalThis.fetch = async (url) => {
+    pullHits++;
+    assert.ok(String(url).includes('/api/v1/sync/pull?since=500'));
+    return new Response(
+      JSON.stringify({
+        meta: { sharedResetAt: 0, closedMonths: ['2026-11'], closedMonthsUpdatedAt: 100 },
+        collections: { obat: [{ id: 'o1', data: { remoteId: 'o1' } }], penjualan: [] },
+      }),
+      { status: 200 }
+    );
+  };
+  try {
+    const [r1, r2] = await Promise.all([
+      pullSyncViaGoApi('http://localhost:8080', 'tok', 500),
+      pullSyncViaGoApi('http://localhost:8080', 'tok', 500),
+    ]);
+    assert.equal(pullHits, 1);
+    assert.equal(r1.collections.obat.length, 1);
+    assert.deepEqual(r2.meta.closedMonths, ['2026-11']);
+  } finally {
+    globalThis.fetch = prevFetch;
+    clearPullCoalesceCache();
+  }
 });

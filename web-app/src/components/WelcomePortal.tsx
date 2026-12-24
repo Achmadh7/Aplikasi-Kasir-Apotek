@@ -187,7 +187,7 @@ export const WelcomePortal: React.FC<WelcomePortalProps> = ({
                   alt="Logo Apotek Lestari"
                   width={44}
                   height={44}
-                  fetchPriority="high"
+                  {...({ fetchpriority: 'high' } as Record<string, string>)}
                   className="w-11 h-11 rounded-2xl object-cover shadow-sm ring-1 ring-[#0F172A]/10"
                 />
                 <div>

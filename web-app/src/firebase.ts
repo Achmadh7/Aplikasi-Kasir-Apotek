@@ -26,6 +26,22 @@ import {
 } from 'firebase/firestore';
 import { computeAtomicStockUpdates } from './syncMerge';
 import {
+  GoStockConflictError,
+  checkoutViaGoApi,
+  clearPullCoalesceCache,
+  fetchAuthorityConfigViaGoApi,
+  fetchAuthorityPinStatusViaGoApi,
+  fetchSyncMetaViaGoApi,
+  pullSyncViaGoApi,
+  pushClosedMonthsViaGoApi,
+  pushDocsViaGoApi,
+  resetSharedDataViaGoApi,
+  resolveApiBaseUrl,
+  saveAuthorityConfigViaGoApi,
+  saveAuthorityPinViaGoApi,
+  verifyAuthorityPinViaGoApi,
+} from './backendApi';
+import {
   DEFAULT_AUTHORITY_EMAILS,
   Medicine,
   Sale,
@@ -104,6 +120,23 @@ export function clearAuthorityCache() {
 }
 
 export async function fetchAuthorityConfig(seedIfEmpty = false): Promise<AuthorityConfig> {
+  const apiBase = resolveApiBaseUrl();
+  if (apiBase && auth.currentUser) {
+    try {
+      const token = await auth.currentUser.getIdToken();
+      const cfg = await fetchAuthorityConfigViaGoApi(apiBase, token);
+      writeAuthorityCache(cfg);
+      return cfg;
+    } catch (err: any) {
+      const code = err?.code || '';
+      if (code === 'permission-denied' || code === 'unauthenticated') {
+        return { emails: [], ownerEmails: [] };
+      }
+      const cached = readAuthorityCache();
+      if (cached) return cached;
+      return { emails: [], ownerEmails: [] };
+    }
+  }
   const ref = doc(db, 'authority', 'config');
   try {
     const snap = await getDoc(ref);
@@ -149,6 +182,13 @@ export async function saveAuthorityConfig(
     ...(Array.isArray(emails) ? emails : []),
     ...cleanOwners,
   ]);
+  const apiBase = resolveApiBaseUrl();
+  if (apiBase && auth.currentUser) {
+    const token = await auth.currentUser.getIdToken();
+    const saved = await saveAuthorityConfigViaGoApi(apiBase, token, cleanEmails, cleanOwners);
+    writeAuthorityCache(saved);
+    return saved;
+  }
   await setDoc(
     doc(db, 'authority', 'config'),
     {
@@ -191,7 +231,7 @@ export async function reauthenticateOwnerWithGoogle(): Promise<void> {
   await reauthenticateWithPopup(cur, googleProvider);
 }
 
-export type PinAlgo = 'pbkdf2-sha256-100k' | 'sha256-v1';
+export type PinAlgo = 'pbkdf2-sha256-100k' | 'sha256-v1' | 'server-pbkdf2';
 
 export interface AuthorityPinConfig {
   pinHash: string;
@@ -239,6 +279,18 @@ function generatePinSalt(): string {
 }
 
 export async function fetchAuthorityPin(): Promise<AuthorityPinConfig | null> {
+  const apiBase = resolveApiBaseUrl();
+  if (apiBase && auth.currentUser) {
+    const token = await auth.currentUser.getIdToken();
+    const status = await fetchAuthorityPinStatusViaGoApi(apiBase, token);
+    if (!status.exists) return null;
+    return {
+      pinHash: '',
+      pinSalt: '',
+      algo: 'server-pbkdf2',
+      pinLength: normalizePinLength(status.pinLength),
+    };
+  }
   const pinSnap = await getDoc(doc(db, 'authority', 'pin'));
   if (pinSnap.exists()) {
     const data = pinSnap.data();
@@ -270,6 +322,17 @@ export async function fetchAuthorityPin(): Promise<AuthorityPinConfig | null> {
 export async function saveAuthorityPin(pin: string): Promise<AuthorityPinConfig> {
   if (!/^\d{4,6}$/.test(pin)) {
     throw new Error('PIN harus berupa 4 sampai 6 digit angka.');
+  }
+  const apiBase = resolveApiBaseUrl();
+  if (apiBase && auth.currentUser) {
+    const token = await auth.currentUser.getIdToken();
+    const res = await saveAuthorityPinViaGoApi(apiBase, token, pin);
+    return {
+      pinHash: '',
+      pinSalt: '',
+      algo: 'server-pbkdf2',
+      pinLength: normalizePinLength(res.pinLength) ?? (pin.length as 4 | 5 | 6),
+    };
   }
   const pinSalt = generatePinSalt();
   const pinHash = await hashPinPbkdf2(pin, pinSalt);
@@ -309,6 +372,15 @@ function timingSafeEqualStr(a: string, b: string): boolean {
 
 export async function verifyAuthorityPin(pin: string, config: AuthorityPinConfig): Promise<boolean> {
   if (!/^\d{4,6}$/.test(pin)) return false;
+  if (config.algo === 'server-pbkdf2') {
+    const apiBase = resolveApiBaseUrl();
+    if (!apiBase || !auth.currentUser) {
+      throw new Error('Koneksi backend tidak tersedia untuk verifikasi PIN.');
+    }
+    const token = await auth.currentUser.getIdToken();
+    const res = await verifyAuthorityPinViaGoApi(apiBase, token, pin);
+    return Boolean(res.valid);
+  }
   const candidate =
     config.algo === 'sha256-v1'
       ? await hashPinLegacySha256(pin, config.pinSalt)
@@ -582,6 +654,12 @@ export async function pushBatchDocs(
   colName: string,
   items: Array<{ remoteId: string; data: Record<string, any> }>
 ) {
+  const apiBase = resolveApiBaseUrl();
+  if (apiBase && auth.currentUser) {
+    const token = await auth.currentUser.getIdToken();
+    await pushDocsViaGoApi(apiBase, token, colName, items);
+    return;
+  }
   const [r0, r1, cName] = colTuple(colName);
   for (let i = 0; i < items.length; i += 400) {
     const batch = writeBatch(db);
@@ -593,6 +671,12 @@ export async function pushBatchDocs(
 }
 
 export async function fetchCollectionDocs(colName: string, sinceMs: number = 0) {
+  const apiBase = resolveApiBaseUrl();
+  if (apiBase && auth.currentUser) {
+    const token = await auth.currentUser.getIdToken();
+    const pull = await pullSyncViaGoApi(apiBase, token, sinceMs);
+    return pull.collections?.[colName] || [];
+  }
   const [r0, r1, cName] = colTuple(colName);
   const colRef = collection(db, r0, r1, cName);
   const q = sinceMs > 0 ? query(colRef, where('updatedAt', '>', sinceMs)) : colRef;
@@ -675,6 +759,28 @@ export interface CloudSyncMeta {
 }
 
 export async function fetchCloudSyncMeta(): Promise<CloudSyncMeta> {
+  const apiBase = resolveApiBaseUrl();
+  if (apiBase && auth.currentUser) {
+    try {
+      const token = await auth.currentUser.getIdToken();
+      const meta = await fetchSyncMetaViaGoApi(apiBase, token);
+      return {
+        sharedResetAt: Number(meta?.sharedResetAt) || 0,
+        userResetAt: 0,
+        closedMonths: Array.isArray(meta?.closedMonths)
+          ? meta.closedMonths.filter((b): b is string => typeof b === 'string')
+          : [],
+        closedMonthsUpdatedAt: Number(meta?.closedMonthsUpdatedAt) || 0,
+      };
+    } catch {
+      return {
+        sharedResetAt: 0,
+        userResetAt: 0,
+        closedMonths: [],
+        closedMonthsUpdatedAt: 0,
+      };
+    }
+  }
   let sharedData: Record<string, any> | null = null;
   try {
     const snap = await getDoc(doc(db, SHARED_ROOT[0], SHARED_ROOT[1], 'web_meta', 'sync'));
@@ -693,6 +799,12 @@ export async function fetchCloudSyncMeta(): Promise<CloudSyncMeta> {
 }
 
 export async function pushCloudClosedMonths(closedMonths: string[], updatedAt: number) {
+  const apiBase = resolveApiBaseUrl();
+  if (apiBase && auth.currentUser) {
+    const token = await auth.currentUser.getIdToken();
+    await pushClosedMonthsViaGoApi(apiBase, token, closedMonths, updatedAt);
+    return;
+  }
   await setDoc(
     doc(db, SHARED_ROOT[0], SHARED_ROOT[1], 'web_meta', 'sync'),
     { closedMonths, closedMonthsUpdatedAt: updatedAt },
@@ -705,6 +817,20 @@ export async function tombstoneCloudDocs(
   docsToTombstone: Array<{ id: string; data: Record<string, any> }>,
   updatedAt: number
 ) {
+  const apiBase = resolveApiBaseUrl();
+  if (apiBase && auth.currentUser) {
+    const token = await auth.currentUser.getIdToken();
+    await pushDocsViaGoApi(
+      apiBase,
+      token,
+      colName,
+      docsToTombstone.map((d) => ({
+        remoteId: d.id,
+        data: { ...d.data, remoteId: d.id, terhapus: true, updatedAt },
+      }))
+    );
+    return;
+  }
   const [r0, r1, cName] = colTuple(colName);
   for (let i = 0; i < docsToTombstone.length; i += 400) {
     const batch = writeBatch(db);
@@ -738,6 +864,23 @@ export async function commitAtomicSaleToCloud(params: {
   cash: CashEntry;
   nowMs: number;
 }): Promise<Map<string, { stock: number; updatedAt: number }>> {
+  const apiBase = resolveApiBaseUrl();
+  if (apiBase && auth.currentUser) {
+    const token = await auth.currentUser.getIdToken();
+    try {
+      return await checkoutViaGoApi(apiBase, token, params, {
+        obatToMap: FirestoreMapper.obatToMap,
+        penjualanToMap: FirestoreMapper.penjualanToMap,
+        itemJualToMap: FirestoreMapper.itemJualToMap,
+        kasToMap: FirestoreMapper.kasToMap,
+      });
+    } catch (err) {
+      if (err instanceof GoStockConflictError) {
+        throw new StockConflictError(err.message, err.remoteId, err.serverStock);
+      }
+      throw err;
+    }
+  }
   const ordered = [...params.deductions].sort((a, b) =>
     a.medicine.remoteId.localeCompare(b.medicine.remoteId)
   );
@@ -818,14 +961,21 @@ export async function resetAllCloudData(
   };
 
   if (options?.resetSharedMedicines !== false) {
-    // Write resetAt before batch deletes so interrupted resets stay idempotent across clients.
-    await setDoc(
-      doc(db, SHARED_ROOT[0], SHARED_ROOT[1], 'web_meta', 'sync'),
-      { resetAt, closedMonths: [], closedMonthsUpdatedAt: resetAt },
-      { merge: true }
-    );
-    for (const colName of SHARED_WEB_COLS) {
-      await wipeCol(collection(db, SHARED_ROOT[0], SHARED_ROOT[1], webCol(colName)));
+    clearPullCoalesceCache();
+    const apiBase = resolveApiBaseUrl();
+    if (apiBase && auth.currentUser) {
+      const token = await auth.currentUser.getIdToken();
+      await resetSharedDataViaGoApi(apiBase, token, resetAt);
+    } else {
+      // Write resetAt before batch deletes so interrupted resets stay idempotent across clients.
+      await setDoc(
+        doc(db, SHARED_ROOT[0], SHARED_ROOT[1], 'web_meta', 'sync'),
+        { resetAt, closedMonths: [], closedMonthsUpdatedAt: resetAt },
+        { merge: true }
+      );
+      for (const colName of SHARED_WEB_COLS) {
+        await wipeCol(collection(db, SHARED_ROOT[0], SHARED_ROOT[1], webCol(colName)));
+      }
     }
   }
 
