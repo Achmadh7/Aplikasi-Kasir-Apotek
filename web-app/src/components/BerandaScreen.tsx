@@ -5,13 +5,15 @@ import {
   formatIDR,
   formatCompactIDR,
   jakartaDayStartMillis,
-  parseISODate,
+  dayKeyID,
+  getTimestampMs,
+  isExpiryOnOrBeforeKey,
   formatDateTimeID,
-  daysUntilExpiry,
   formatFullDateWIB,
   formatTimeWIB,
   getWibGreeting,
   extractGreetingName,
+  Sale,
 } from '../types';
 import { PageHeader, useJakartaDayKey } from './ScreenShared';
 import { CapsuleBadge } from './CouiPrimitives';
@@ -27,63 +29,74 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
     const startToday = jakartaDayStartMillis(0);
     const endToday = jakartaDayStartMillis(1);
     const startYesterday = jakartaDayStartMillis(-1);
+    const start7Days = jakartaDayStartMillis(-6);
+    const in30Key = dayKeyID(new Date(jakartaDayStartMillis(30)));
 
-    let todayIn = 0,
-      yesterdayIn = 0;
-
-    for (const e of cashEntries) {
-      const t = parseISODate(e.createdAt)?.getTime();
-      if (!t) continue;
-      if (t >= startToday && t < endToday) {
-        if (e.type === 'in' && e.source === 'sale') todayIn += e.amount;
-      }
-      if (t >= startYesterday && t < startToday) {
-        if (e.type === 'in' && e.source === 'sale') yesterdayIn += e.amount;
-      }
-    }
-
-    const lowStockCount = medicines.filter((m) => m.stock < 10).length;
-    const expiringCount = medicines.filter((m) => {
-      const d = daysUntilExpiry(m.expiryDate);
-      return d !== null && d <= 30;
-    }).length;
-    const creditPbfCount = purchases.filter((p) => p.paymentType === 'KREDIT').length;
-
-    const todaySales = sales.filter((s) => {
-      const t = parseISODate(s.createdAt)?.getTime() ?? -1;
-      return t >= startToday && t < endToday;
+    const dayLabelFmt = new Intl.DateTimeFormat('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      weekday: 'short',
     });
-
-    const recentSales = [...sales]
-      .sort(
-        (a, b) =>
-          (parseISODate(b.createdAt)?.getTime() ?? 0) -
-          (parseISODate(a.createdAt)?.getTime() ?? 0)
-      )
-      .slice(0, 4);
-
-    const itemsCountBySale = new Map<number, number>();
-    for (const it of saleItems) {
-      itemsCountBySale.set(it.saleId, (itemsCountBySale.get(it.saleId) || 0) + 1);
-    }
-
     const last7Days = Array.from({ length: 7 }, (_, i) => {
       const offset = 6 - i;
       const dStart = jakartaDayStartMillis(-offset);
-      const dEnd = dStart + 86_400_000;
-      let inc = 0;
-      for (const e of cashEntries) {
-        const t = parseISODate(e.createdAt)?.getTime();
-        if (!t || t < dStart || t >= dEnd) continue;
-        if (e.type === 'in' && e.source === 'sale') inc += e.amount;
-      }
-      const d = new Date(dStart);
-      const label = new Intl.DateTimeFormat('id-ID', {
-        timeZone: 'Asia/Jakarta',
-        weekday: 'short',
-      }).format(d);
-      return { label, inc, isToday: offset === 0 };
+      return {
+        label: dayLabelFmt.format(new Date(dStart)),
+        inc: 0,
+        isToday: offset === 0,
+      };
     });
+
+    let todayIn = 0;
+    let yesterdayIn = 0;
+    for (let i = 0; i < cashEntries.length; i++) {
+      const e = cashEntries[i];
+      if (e.type !== 'in' || e.source !== 'sale') continue;
+      const t = getTimestampMs(e.createdAt);
+      if (!t || t >= endToday) continue;
+      if (t >= startToday) {
+        todayIn += e.amount;
+      } else if (t >= startYesterday) {
+        yesterdayIn += e.amount;
+      }
+      if (t >= start7Days) {
+        const idx = Math.floor((t - start7Days) / 86_400_000);
+        if (idx >= 0 && idx < 7) {
+          last7Days[idx].inc += e.amount;
+        }
+      }
+    }
+
+    let lowStockCount = 0;
+    let expiringCount = 0;
+    for (let i = 0; i < medicines.length; i++) {
+      const m = medicines[i];
+      if (m.stock < 10) lowStockCount++;
+      if (isExpiryOnOrBeforeKey(m.expiryDate, in30Key)) expiringCount++;
+    }
+    let creditPbfCount = 0;
+    for (let i = 0; i < purchases.length; i++) {
+      if (purchases[i].paymentType === 'KREDIT') creditPbfCount++;
+    }
+
+    let totalSalesToday = 0;
+    const top4: Array<{ s: Sale; ts: number }> = [];
+    for (let i = 0; i < sales.length; i++) {
+      const s = sales[i];
+      const t = getTimestampMs(s.createdAt);
+      if (t >= startToday && t < endToday) totalSalesToday++;
+      if (top4.length < 4 || t > top4[top4.length - 1].ts) {
+        top4.push({ s, ts: t });
+        top4.sort((a, b) => b.ts - a.ts);
+        if (top4.length > 4) top4.pop();
+      }
+    }
+    const recentSales = top4.map((x) => x.s);
+
+    const itemsCountBySale = new Map<number, number>();
+    for (let i = 0; i < saleItems.length; i++) {
+      const sId = saleItems[i].saleId;
+      itemsCountBySale.set(sId, (itemsCountBySale.get(sId) || 0) + 1);
+    }
 
     const total7Days = last7Days.reduce((sum, d) => sum + d.inc, 0);
 
@@ -93,7 +106,7 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
       lowStockCount,
       expiringCount,
       creditPbfCount,
-      totalSalesToday: todaySales.length,
+      totalSalesToday,
       last7Days,
       total7Days,
       avg7Days: Math.round(total7Days / 7),

@@ -263,6 +263,23 @@ export function parseISODate(s?: string | null): Date | null {
   return isNaN(d.getTime()) ? null : d;
 }
 
+const TIMESTAMP_CACHE_MAX = 20_000;
+const timestampCache = new Map<string, number>();
+
+export function getTimestampMs(s?: string | null): number {
+  if (!s) return 0;
+  const v = s.trim();
+  if (!v) return 0;
+  const cached = timestampCache.get(v);
+  if (cached !== undefined) return cached;
+  const ms = parseISODate(v)?.getTime() ?? 0;
+  if (timestampCache.size >= TIMESTAMP_CACHE_MAX) {
+    timestampCache.clear();
+  }
+  timestampCache.set(v, ms);
+  return ms;
+}
+
 export function formatDateTimeID(s?: string | null): string {
   const d = parseISODate(s);
   if (!d) return s || '-';
@@ -281,6 +298,14 @@ export function daysUntilExpiry(expiry?: string | null): number | null {
   if (isNaN(expMs)) return null;
   const todayMs = jakartaDayStartMillis(0);
   return Math.floor((expMs - todayMs) / 86_400_000);
+}
+
+/** Fast string check equivalent to `daysUntilExpiry(expiry) <= 30` when passed `dayKeyID(new Date(jakartaDayStartMillis(30)))`. */
+export function isExpiryOnOrBeforeKey(expiry: string | null | undefined, cutoffKey: string): boolean {
+  if (!expiry) return false;
+  const prefix = expiry.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(prefix)) return false;
+  return prefix <= cutoffKey;
 }
 
 export function dueDaysLeft(dueDate?: string | null): number | null {
@@ -358,47 +383,93 @@ export function paginateSlice(
   return { page: safePage, totalPages, start, end };
 }
 
+interface PreparedMedEntry {
+  med: Medicine;
+  nameLower: string;
+  barcodeLower: string;
+  haystackLower: string;
+  sellable: boolean;
+}
+
+interface PreparedMedIndex {
+  az: PreparedMedEntry[];
+  za?: PreparedMedEntry[];
+}
+
+const medIndexCache = new WeakMap<readonly Medicine[], PreparedMedIndex>();
+
+function getPreparedMedicines(medicines: readonly Medicine[], sortAz: boolean): PreparedMedEntry[] {
+  let idx = medIndexCache.get(medicines);
+  if (!idx) {
+    const az: PreparedMedEntry[] = medicines.map((med) => ({
+      med,
+      nameLower: med.name.toLowerCase(),
+      barcodeLower: med.barcode ? med.barcode.toLowerCase() : '',
+      haystackLower: `${med.name} ${med.category} ${med.medicineType || ''} ${med.barcode || ''}`.toLowerCase(),
+      sellable: med.stock > 0 && med.sellPrice > 0,
+    }));
+    az.sort((a, b) => compareNameID(a.med.name, b.med.name));
+    idx = { az };
+    medIndexCache.set(medicines, idx);
+  }
+  if (sortAz) return idx.az;
+  if (!idx.za) {
+    idx.za = [...idx.az].sort((a, b) => compareNameID(b.med.name, a.med.name));
+  }
+  return idx.za;
+}
+
 export function filterAndRankMedicines(
   medicines: readonly Medicine[],
   rawQuery: string,
-  opts: { sortAz?: boolean; prioritizeSellable?: boolean } = {}
+  opts: { sortAz?: boolean; prioritizeSellable?: boolean; predicate?: (m: Medicine) => boolean } = {}
 ): Medicine[] {
-  const { sortAz = true, prioritizeSellable = false } = opts;
+  const { sortAz = true, prioritizeSellable = false, predicate } = opts;
   const q = rawQuery.trim().toLowerCase();
   const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+  const entries = getPreparedMedicines(medicines, sortAz);
+  const bucketCount = prioritizeSellable ? 10 : 5;
+  const buckets: Medicine[][] = Array.from({ length: bucketCount }, () => []);
 
-  const matched =
-    tokens.length === 0
-      ? [...medicines]
-      : medicines.filter((m) => {
-          const hay = `${m.name} ${m.category} ${m.medicineType || ''} ${m.barcode || ''}`.toLowerCase();
-          return tokens.every((t) => hay.includes(t));
-        });
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    if (predicate && !predicate(entry.med)) continue;
 
-  const scoreOf = (m: Medicine): number => {
-    if (!q) return 0;
-    const barcode = m.barcode?.toLowerCase() || '';
-    if (barcode && barcode === q) return 0;
-    const name = m.name.toLowerCase();
-    if (name.startsWith(q)) return 1;
-    if (tokens.length > 0 && name.startsWith(tokens[0])) return 2;
-    if (name.includes(q) || tokens.every((t) => name.includes(t))) return 3;
-    return 4;
-  };
+    let score = 0;
+    if (tokens.length > 0) {
+      let matchedAll = true;
+      for (let t = 0; t < tokens.length; t++) {
+        if (!entry.haystackLower.includes(tokens[t])) {
+          matchedAll = false;
+          break;
+        }
+      }
+      if (!matchedAll) continue;
 
-  return matched.sort((a, b) => {
-    if (q) {
-      const sa = scoreOf(a);
-      const sb = scoreOf(b);
-      if (sa !== sb) return sa - sb;
+      if (entry.barcodeLower && entry.barcodeLower === q) {
+        score = 0;
+      } else if (entry.nameLower.startsWith(q)) {
+        score = 1;
+      } else if (entry.nameLower.startsWith(tokens[0])) {
+        score = 2;
+      } else if (entry.nameLower.includes(q) || tokens.every((t) => entry.nameLower.includes(t))) {
+        score = 3;
+      } else {
+        score = 4;
+      }
     }
-    if (prioritizeSellable) {
-      const ra = a.stock > 0 && a.sellPrice > 0 ? 0 : 1;
-      const rb = b.stock > 0 && b.sellPrice > 0 ? 0 : 1;
-      if (ra !== rb) return ra - rb;
-    }
-    return sortAz ? compareNameID(a.name, b.name) : compareNameID(b.name, a.name);
-  });
+
+    const bucketIdx = prioritizeSellable ? score * 2 + (entry.sellable ? 0 : 1) : score;
+    buckets[bucketIdx].push(entry.med);
+  }
+
+  if (bucketCount === 5 && tokens.length === 0) return buckets[0];
+  const out: Medicine[] = [];
+  for (let b = 0; b < buckets.length; b++) {
+    const arr = buckets[b];
+    for (let j = 0; j < arr.length; j++) out.push(arr[j]);
+  }
+  return out;
 }
 
 export interface AuthErrorInfo {

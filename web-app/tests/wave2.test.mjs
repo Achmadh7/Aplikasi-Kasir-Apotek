@@ -21,6 +21,7 @@ import {
   computeAtomicStockUpdates,
   computeDeltaSinceMs,
   computeRealtimeMedicineSinceMs,
+  mergeCatalogStage1,
   mergeClosedMonthsLww,
   mergeMedicineDeltaRows,
   mergeSyncIntoState,
@@ -44,8 +45,10 @@ import {
   formatFullDateWIB,
   formatLocaleDateTimeWIB,
   formatThousandID,
+  getTimestampMs,
   getWibGreeting,
   isEmailAuthorized,
+  isExpiryOnOrBeforeKey,
   isWithinInt32Range,
   mergeClosedIntoPastMonths,
   nextProgressiveLimit,
@@ -1465,4 +1468,220 @@ test('resolvePinAutoSubmitLength adapts to saved pinLength (4-6) and defaults le
   assert.equal(resolvePinAutoSubmitLength(null), 6);
   assert.equal(resolvePinAutoSubmitLength(3), 6);
   assert.equal(resolvePinAutoSubmitLength(8), 6);
+});
+
+test('mergeCatalogStage1 updates medicines and suppliers without advancing lastSyncAt or losing dirty rows', () => {
+  const prev = {
+    medicines: [
+      {
+        id: 1,
+        remoteId: 'obat-1',
+        updatedAt: 500,
+        terhapus: false,
+        kotor: true,
+        name: 'Obat Lokal Baru',
+        category: 'Obat Bebas',
+        unit: 'Strip',
+        buyPrice: 1000,
+        sellPrice: 2000,
+        wholesalePrice: 0,
+        stock: 9,
+        expiryDate: null,
+        barcode: null,
+        createdAt: '2026-12-24T00:00:00Z',
+      },
+    ],
+    sales: [
+      {
+        id: 1,
+        remoteId: 'sl-1',
+        updatedAt: 200,
+        terhapus: false,
+        kotor: true,
+        invoiceNo: 'INV-1',
+        total: 5000,
+        paymentMethod: 'Tunai',
+        amountPaid: 5000,
+        changeAmount: 0,
+        createdAt: '2026-12-24T00:00:00Z',
+      },
+    ],
+    saleItems: [],
+    cashEntries: [],
+    purchases: [],
+    purchaseItems: [],
+    suppliers: [],
+    closedMonths: [],
+    closedMonthsUpdatedAt: 0,
+    lastSyncAt: 100,
+    pendingCloudReplaceAt: 400,
+    lastResetSeenAt: 0,
+    lastUserResetSeenAt: 0,
+  };
+
+  const res = mergeCatalogStage1(
+    prev,
+    {
+      obat: [
+        {
+          id: 'obat-1',
+          data: {
+            remoteId: 'obat-1',
+            updatedAt: 450,
+            terhapus: false,
+            name: 'Obat Lama Server',
+            category: 'Obat Bebas',
+            unit: 'Strip',
+            buyPrice: 1000,
+            sellPrice: 1800,
+            stock: 5,
+          },
+        },
+        {
+          id: 'obat-2',
+          data: {
+            remoteId: 'obat-2',
+            updatedAt: 600,
+            terhapus: false,
+            name: 'Amoxicillin 500mg',
+            category: 'Obat Keras',
+            unit: 'Strip',
+            buyPrice: 3000,
+            sellPrice: 6000,
+            stock: 20,
+          },
+        },
+      ],
+      pemasok: [
+        {
+          id: 'sup-1',
+          data: {
+            remoteId: 'sup-1',
+            updatedAt: 600,
+            terhapus: false,
+            name: 'PBF KimFarma',
+            contact: '08123',
+            createdAt: '2026-12-24T00:00:00Z',
+          },
+        },
+      ],
+    },
+    {
+      medicines: new Map([['obat-1', 490]]),
+      suppliers: new Map(),
+    },
+    {
+      obatFromMap: (m, localId) => ({
+        id: localId,
+        remoteId: m.remoteId,
+        updatedAt: m.updatedAt,
+        terhapus: Boolean(m.terhapus),
+        kotor: false,
+        name: m.name,
+        category: m.category,
+        unit: m.unit,
+        buyPrice: m.buyPrice,
+        sellPrice: m.sellPrice,
+        wholesalePrice: 0,
+        stock: m.stock,
+        expiryDate: null,
+        barcode: null,
+        createdAt: '2026-12-24T00:00:00Z',
+      }),
+      pemasokFromMap: (m, localId) => ({
+        id: localId,
+        remoteId: m.remoteId,
+        updatedAt: m.updatedAt,
+        terhapus: Boolean(m.terhapus),
+        kotor: false,
+        name: m.name,
+        contact: m.contact,
+        createdAt: m.createdAt,
+      }),
+    }
+  );
+
+  // Stage 1 updates catalog & pulled count
+  assert.equal(res.pulled, 2);
+  assert.equal(res.nextDb.medicines.length, 2);
+  assert.equal(res.nextDb.suppliers.length, 1);
+  // Concurrent local edit (updatedAt 500 > pushed 490) stays kotor and keeps local name
+  const m1 = res.nextDb.medicines.find((m) => m.remoteId === 'obat-1');
+  assert.equal(m1?.name, 'Obat Lokal Baru');
+  assert.equal(m1?.kotor, true);
+  // Stage 1 MUST NOT advance lastSyncAt or clear pendingCloudReplaceAt or touch Stage 2 sales
+  assert.equal(res.nextDb.lastSyncAt, 100);
+  assert.equal(res.nextDb.pendingCloudReplaceAt, 400);
+  assert.equal(res.nextDb.sales.length, 1);
+});
+
+test('filterAndRankMedicines supports predicate, reverse Z-A sort, and O(N) indexed 10k scan', () => {
+  const mk = (id, name, category = 'Obat Bebas', stock = 10, sellPrice = 5000) => ({
+    id,
+    name,
+    category,
+    medicineType: '',
+    unit: 'Strip',
+    buyPrice: 3000,
+    sellPrice,
+    wholesalePrice: 0,
+    stock,
+    expiryDate: null,
+    barcode: null,
+    createdAt: '2026-12-24T00:00:00.000Z',
+    remoteId: `m-${id}`,
+    updatedAt: 1,
+    terhapus: false,
+  });
+
+  const sample = [
+    mk(1, 'Alpha', 'Obat Bebas', 5, 5000),
+    mk(2, 'Beta', 'Obat Keras', 10, 5000),
+    mk(3, 'Gamma', 'Obat Bebas', 0, 5000),
+  ];
+
+  const za = filterAndRankMedicines(sample, '', { sortAz: false });
+  assert.deepEqual(
+    za.map((m) => m.name),
+    ['Gamma', 'Beta', 'Alpha']
+  );
+
+  const kerasOnly = filterAndRankMedicines(sample, '', {
+    predicate: (m) => m.category === 'Obat Keras',
+  });
+  assert.deepEqual(
+    kerasOnly.map((m) => m.name),
+    ['Beta']
+  );
+
+  // 10,000 items repeated search should stay sub-100ms in O(N) WeakMap mode
+  const big = Array.from({ length: 10000 }, (_, i) =>
+    mk(i + 1, `Obat Seri ${String(i).padStart(5, '0')}`, i % 2 === 0 ? 'Obat Bebas' : 'Obat Keras')
+  );
+  const res1 = filterAndRankMedicines(big, 'seri 0999', { sortAz: true });
+  assert.equal(res1.length, 11);
+  const t0 = performance.now();
+  for (let i = 0; i < 5; i++) {
+    filterAndRankMedicines(big, 'seri 005', { sortAz: true, prioritizeSellable: true });
+  }
+  assert.ok(performance.now() - t0 < 250);
+});
+
+test('getTimestampMs and isExpiryOnOrBeforeKey parse valid dates accurately and reject invalid inputs', () => {
+  assert.equal(getTimestampMs(null), 0);
+  assert.equal(getTimestampMs('   '), 0);
+  assert.equal(getTimestampMs('not-a-date'), 0);
+  assert.equal(
+    getTimestampMs('2026-12-24T01:00:00.000Z'),
+    new Date('2026-12-24T01:00:00.000Z').getTime()
+  );
+  assert.equal(
+    getTimestampMs('2026-12-24'),
+    new Date('2026-12-24T00:00:00Z').getTime()
+  );
+
+  assert.equal(isExpiryOnOrBeforeKey('2026-12-20', '2027-01-23'), true);
+  assert.equal(isExpiryOnOrBeforeKey('2027-02-01', '2027-01-23'), false);
+  assert.equal(isExpiryOnOrBeforeKey('   ', '2027-01-23'), false);
+  assert.equal(isExpiryOnOrBeforeKey(null, '2027-01-23'), false);
 });

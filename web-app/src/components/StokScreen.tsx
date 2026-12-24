@@ -173,16 +173,20 @@ export const StokScreen: React.FC = () => {
   );
 
   const filtered = useMemo(() => {
-    const preFiltered = medicines.filter((m) => {
-      if (catFilter !== 'Semua' && m.category !== catFilter) return false;
-      if (stockFilter === 'LOW' && m.stock >= 10) return false;
-      if (stockFilter === 'EXP') {
-        const days = daysUntilExpiry(m.expiryDate);
-        if (days === null || days > 30) return false;
-      }
-      return true;
-    });
-    return filterAndRankMedicines(preFiltered, deferredSearch, { sortAz });
+    const hasCustomFilter =
+      catFilter !== 'Semua' || stockFilter === 'LOW' || stockFilter === 'EXP';
+    const predicate = hasCustomFilter
+      ? (m: Medicine) => {
+          if (catFilter !== 'Semua' && m.category !== catFilter) return false;
+          if (stockFilter === 'LOW' && m.stock >= 10) return false;
+          if (stockFilter === 'EXP') {
+            const days = daysUntilExpiry(m.expiryDate);
+            if (days === null || days > 30) return false;
+          }
+          return true;
+        }
+      : undefined;
+    return filterAndRankMedicines(medicines, deferredSearch, { sortAz, predicate });
   }, [medicines, deferredSearch, catFilter, stockFilter, sortAz]);
 
   const stokPager = usePagedList(filtered, {

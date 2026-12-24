@@ -369,11 +369,11 @@ export const KasirScreen: React.FC = () => {
   }, [availableCategories, selectedCategory]);
 
   const filteredMeds = useMemo(() => {
-    const base = filterAndRankMedicines(medicines, deferredSearch, {
+    return filterAndRankMedicines(medicines, deferredSearch, {
       prioritizeSellable: true,
+      predicate:
+        selectedCategory === 'Semua' ? undefined : (m) => m.category === selectedCategory,
     });
-    if (selectedCategory === 'Semua') return base;
-    return base.filter((m) => m.category === selectedCategory);
   }, [medicines, deferredSearch, selectedCategory]);
 
   const kasirPager = useProgressiveList(filteredMeds, {

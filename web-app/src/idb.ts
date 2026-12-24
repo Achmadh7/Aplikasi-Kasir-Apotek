@@ -61,3 +61,53 @@ export async function idbDel(key: string): Promise<void> {
     tx.onerror = () => reject(tx.error);
   });
 }
+
+export async function idbGetMany<T = unknown>(
+  keys: readonly string[]
+): Promise<Record<string, T | undefined>> {
+  if (keys.length === 0) return {};
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const out: Record<string, T | undefined> = {};
+    const tx = db.transaction(STORE_NAME, 'readonly');
+    const store = tx.objectStore(STORE_NAME);
+    for (const key of keys) {
+      const req = store.get(key);
+      req.onsuccess = () => {
+        out[key] = req.result as T | undefined;
+      };
+    }
+    tx.oncomplete = () => resolve(out);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function idbSetMany(
+  entries: ReadonlyArray<readonly [string, unknown]>
+): Promise<void> {
+  if (entries.length === 0) return;
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    const store = tx.objectStore(STORE_NAME);
+    for (const [key, value] of entries) {
+      store.put(value, key);
+    }
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function idbDelMany(keys: readonly string[]): Promise<void> {
+  if (keys.length === 0) return;
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    const store = tx.objectStore(STORE_NAME);
+    for (const key of keys) {
+      store.delete(key);
+    }
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}

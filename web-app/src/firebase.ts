@@ -14,15 +14,22 @@ import {
   getFirestore,
   collection,
   doc,
+  documentId,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
+  orderBy,
   setDoc,
   deleteField,
   query,
   runTransaction,
+  startAfter,
   where,
   writeBatch,
+  type DocumentData,
+  type QueryConstraint,
+  type QueryDocumentSnapshot,
 } from 'firebase/firestore';
 import { computeAtomicStockUpdates } from './syncMerge';
 import {
@@ -592,12 +599,32 @@ export async function pushBatchDocs(
   }
 }
 
+const FIRESTORE_PAGE_SIZE = 1000;
+
 export async function fetchCollectionDocs(colName: string, sinceMs: number = 0) {
   const [r0, r1, cName] = colTuple(colName);
   const colRef = collection(db, r0, r1, cName);
-  const q = sinceMs > 0 ? query(colRef, where('updatedAt', '>', sinceMs)) : colRef;
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, data: d.data() }));
+  const out: Array<{ id: string; data: Record<string, any> }> = [];
+  let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
+
+  for (;;) {
+    const constraints: QueryConstraint[] =
+      sinceMs > 0
+        ? [where('updatedAt', '>', sinceMs), orderBy('updatedAt', 'asc')]
+        : [orderBy(documentId())];
+    if (cursor) constraints.push(startAfter(cursor));
+    constraints.push(limit(FIRESTORE_PAGE_SIZE));
+
+    const snap = await getDocs(query(colRef, ...constraints));
+    for (const d of snap.docs) {
+      out.push({ id: d.id, data: d.data() });
+    }
+    if (snap.docs.length < FIRESTORE_PAGE_SIZE) break;
+    cursor = snap.docs[snap.docs.length - 1];
+    // Yield between pages so large collection pulls keep UI responsive.
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  return out;
 }
 
 export async function hasLegacyWebMigrationMarker(uid: string): Promise<boolean> {

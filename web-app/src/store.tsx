@@ -24,6 +24,7 @@ import {
   commitSaleIntoState,
   computeDeltaSinceMs,
   computeRealtimeMedicineSinceMs,
+  mergeCatalogStage1,
   mergeClosedMonthsLww,
   mergeMedicineDeltaRows,
   mergeSyncIntoState,
@@ -57,13 +58,116 @@ import {
   isEmailAuthorized,
   normalizeEmail,
 } from './firebase';
-import { idbDel, idbGet, idbSet } from './idb';
+import { idbDel, idbDelMany, idbGet, idbGetMany, idbSetMany } from './idb';
 
 export type SyncStatus = 'BELUM_MASUK' | 'PROSES' | 'BERHASIL' | 'GAGAL';
 
 const STORAGE_KEY = 'apotek_lestari_web_db_v1';
+const IDB_V2_PREFIX = 'apotek_lestari_web_db_v2';
+const V2_PARTS = [
+  'meta',
+  'medicines',
+  'sales',
+  'saleItems',
+  'cashEntries',
+  'purchases',
+  'purchaseItems',
+  'suppliers',
+] as const;
 const storageKeyForUid = (uid?: string | null) =>
   uid ? `${STORAGE_KEY}_u_${uid}` : STORAGE_KEY;
+const v2KeyForUid = (uid: string, part: (typeof V2_PARTS)[number]) =>
+  `${IDB_V2_PREFIX}_u_${uid}_${part}`;
+const allV2KeysForUid = (uid: string) => V2_PARTS.map((p) => v2KeyForUid(uid, p));
+
+interface LocalDBMeta {
+  closedMonths: string[];
+  closedMonthsUpdatedAt: number;
+  lastSyncAt: number;
+  pendingCloudReplaceAt: number;
+  lastResetSeenAt: number;
+  lastUserResetSeenAt: number;
+}
+
+function extractMeta(db: LocalDB): LocalDBMeta {
+  return {
+    closedMonths: db.closedMonths,
+    closedMonthsUpdatedAt: db.closedMonthsUpdatedAt || 0,
+    lastSyncAt: db.lastSyncAt || 0,
+    pendingCloudReplaceAt: db.pendingCloudReplaceAt || 0,
+    lastResetSeenAt: db.lastResetSeenAt || 0,
+    lastUserResetSeenAt: db.lastUserResetSeenAt || 0,
+  };
+}
+
+function metaChanged(a: LocalDBMeta, b: LocalDBMeta): boolean {
+  return (
+    a.closedMonths !== b.closedMonths ||
+    a.closedMonthsUpdatedAt !== b.closedMonthsUpdatedAt ||
+    a.lastSyncAt !== b.lastSyncAt ||
+    a.pendingCloudReplaceAt !== b.pendingCloudReplaceAt ||
+    a.lastResetSeenAt !== b.lastResetSeenAt ||
+    a.lastUserResetSeenAt !== b.lastUserResetSeenAt
+  );
+}
+
+function diffIdbEntries(
+  uid: string,
+  prev: LocalDB | null,
+  next: LocalDB
+): Array<[string, unknown]> {
+  const entries: Array<[string, unknown]> = [];
+  const nextMeta = extractMeta(next);
+  if (!prev || metaChanged(extractMeta(prev), nextMeta)) {
+    entries.push([v2KeyForUid(uid, 'meta'), nextMeta]);
+  }
+  if (!prev || prev.medicines !== next.medicines) {
+    entries.push([v2KeyForUid(uid, 'medicines'), next.medicines]);
+  }
+  if (!prev || prev.sales !== next.sales) {
+    entries.push([v2KeyForUid(uid, 'sales'), next.sales]);
+  }
+  if (!prev || prev.saleItems !== next.saleItems) {
+    entries.push([v2KeyForUid(uid, 'saleItems'), next.saleItems]);
+  }
+  if (!prev || prev.cashEntries !== next.cashEntries) {
+    entries.push([v2KeyForUid(uid, 'cashEntries'), next.cashEntries]);
+  }
+  if (!prev || prev.purchases !== next.purchases) {
+    entries.push([v2KeyForUid(uid, 'purchases'), next.purchases]);
+  }
+  if (!prev || prev.purchaseItems !== next.purchaseItems) {
+    entries.push([v2KeyForUid(uid, 'purchaseItems'), next.purchaseItems]);
+  }
+  if (!prev || prev.suppliers !== next.suppliers) {
+    entries.push([v2KeyForUid(uid, 'suppliers'), next.suppliers]);
+  }
+  return entries;
+}
+
+async function loadUserDbFromIdb(uid: string): Promise<LocalDB> {
+  const keys = allV2KeysForUid(uid);
+  const raw = await idbGetMany<any>(keys).catch(() => ({} as Record<string, any>));
+  const meta = raw[v2KeyForUid(uid, 'meta')];
+  if (meta && typeof meta === 'object') {
+    return normalizeDB({
+      ...meta,
+      medicines: raw[v2KeyForUid(uid, 'medicines')],
+      sales: raw[v2KeyForUid(uid, 'sales')],
+      saleItems: raw[v2KeyForUid(uid, 'saleItems')],
+      cashEntries: raw[v2KeyForUid(uid, 'cashEntries')],
+      purchases: raw[v2KeyForUid(uid, 'purchases')],
+      purchaseItems: raw[v2KeyForUid(uid, 'purchaseItems')],
+      suppliers: raw[v2KeyForUid(uid, 'suppliers')],
+    });
+  }
+  const legacy = await idbGet<LocalDB>(storageKeyForUid(uid)).catch(() => undefined);
+  if (!legacy) return emptyDB();
+  const migrated = normalizeDB(legacy);
+  await idbSetMany(diffIdbEntries(uid, null, migrated)).catch(() => {});
+  await idbDel(storageKeyForUid(uid)).catch(() => {});
+  return migrated;
+}
 
 const emptyDB = (): LocalDB => ({
   medicines: [],
@@ -215,6 +319,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   });
   const dbRef = useRef(dbState);
   dbRef.current = dbState;
+  const persistedDbRef = useRef<LocalDB | null>(null);
   const syncingRef = useRef(false);
   const pendingSyncRef = useRef(false);
   const resyncStreakRef = useRef(0);
@@ -268,6 +373,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
     const clean = emptyDB();
     dbRef.current = clean;
+    persistedDbRef.current = null;
     setDbState(clean);
     clearAuthorityCache();
     if (!deletePersistentCache) return;
@@ -278,13 +384,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
+  const persistDiffToIdb = async (uid: string, nextDb: LocalDB) => {
+    const entries = diffIdbEntries(uid, persistedDbRef.current, nextDb);
+    persistedDbRef.current = nextDb;
+    if (entries.length > 0) {
+      await idbSetMany(entries);
+    }
+  };
+
   const wipeLocalSessionData = async (uid?: string | null) => {
     const targetUid = uid ?? activeCacheUidRef.current;
     activeCacheUidRef.current = null;
     setIdbReady(false);
     clearSyncTimersAndMemory(true);
-    if (targetUid) await idbDel(storageKeyForUid(targetUid)).catch(() => {});
-    await idbDel(STORAGE_KEY).catch(() => {});
+    const delKeys = [STORAGE_KEY];
+    if (targetUid) {
+      delKeys.push(storageKeyForUid(targetUid), ...allV2KeysForUid(targetUid));
+    }
+    await idbDelMany(delKeys).catch(() => {});
   };
 
   const clearInMemorySessionKeepCache = async () => {
@@ -293,20 +410,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setUser(null);
     setIdbReady(false);
     if (dirtyIdbRef.current && flushUid) {
-      await idbSet(storageKeyForUid(flushUid), dbRef.current).catch(() => {});
+      await persistDiffToIdb(flushUid, dbRef.current).catch(() => {});
     }
     clearSyncTimersAndMemory(false);
   };
 
   useEffect(() => {
     if (!idbReady || !user) return;
+    if (persistedDbRef.current === dbState) return;
     dirtyIdbRef.current = true;
     const uid = user.uid;
     if (idbSaveTimerRef.current) window.clearTimeout(idbSaveTimerRef.current);
     idbSaveTimerRef.current = window.setTimeout(() => {
       idbSaveTimerRef.current = null;
       dirtyIdbRef.current = false;
-      idbSet(storageKeyForUid(uid), dbRef.current).catch((e) => {
+      persistDiffToIdb(uid, dbRef.current).catch((e) => {
         console.error('Failed saving IndexedDB', e);
       });
     }, 200);
@@ -321,7 +439,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         window.clearTimeout(idbSaveTimerRef.current);
         idbSaveTimerRef.current = null;
       }
-      void idbSet(storageKeyForUid(uid), dbRef.current).catch(() => {});
+      void persistDiffToIdb(uid, dbRef.current).catch(() => {});
     };
     window.addEventListener('pagehide', flushIdb);
     window.addEventListener('beforeunload', flushIdb);
@@ -359,10 +477,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         );
         return;
       }
-      const saved = await idbGet<LocalDB>(storageKeyForUid(u.uid)).catch(() => undefined);
+      const nextDb = await loadUserDbFromIdb(u.uid);
       if (!active) return;
-      const nextDb = saved ? normalizeDB(saved) : emptyDB();
       dbRef.current = nextDb;
+      persistedDbRef.current = nextDb;
       setDbState(nextDb);
       activeCacheUidRef.current = u.uid;
       setAuthError(null);
@@ -563,52 +681,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         forceFull,
       });
 
-      const [
-        remObat,
-        remJual,
-        remPbf,
-        remKas,
-        remPemasok,
-        remItemJual,
-        remItemPbf,
-      ] = await Promise.all([
-        fetchCollectionDocs('obat', sharedSinceMs),
-        fetchCollectionDocs('penjualan', sharedSinceMs),
-        fetchCollectionDocs('pbf', sharedSinceMs),
-        fetchCollectionDocs('kas', sharedSinceMs),
-        fetchCollectionDocs('pemasok', sharedSinceMs),
-        fetchCollectionDocs('penjualan_item', sharedSinceMs),
-        fetchCollectionDocs('pbf_item', sharedSinceMs),
-      ]);
-
-      if (!alreadyMigrated) {
-        const migratedCount = await migrateLegacyUserWebData(
-          uid,
-          {
-            obat: remObat,
-            penjualan: remJual,
-            penjualan_item: remItemJual,
-            kas: remKas,
-            pbf: remPbf,
-            pbf_item: remItemPbf,
-            pemasok: remPemasok,
-          },
-          currentRole === 'owner'
-        );
-        pushed += migratedCount;
-        try {
-          localStorage.setItem(legacyFlagKey, '1');
-        } catch {
-          // ignore storage errors
-        }
-      }
-
-      const remoteUpdatedMap = (docs: Array<{ id: string; data: Record<string, any> }>) => {
-        const m = new Map<string, number>();
-        docs.forEach((d) => m.set(d.id, Number(d.data.updatedAt) || 0));
-        return m;
-      };
-
       const pushedWatermarks: PushedWatermarks = {
         medicines: new Map(),
         sales: new Map(),
@@ -617,6 +689,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         suppliers: new Map(),
         saleItems: new Map(),
         purchaseItems: new Map(),
+      };
+
+      const remoteUpdatedMap = (docs: Array<{ id: string; data: Record<string, any> }>) => {
+        const m = new Map<string, number>();
+        docs.forEach((d) => m.set(d.id, Number(d.data.updatedAt) || 0));
+        return m;
       };
 
       const pushTable = async <T extends { remoteId: string; updatedAt: number; kotor?: boolean }>(
@@ -655,21 +733,94 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const b = bulanKeyDariIso(iso);
         return Boolean(b && closedSet.has(b));
       };
-      const saleMonthByRemote = new Map(snap.sales.map((s) => [s.remoteId, s.createdAt]));
-      const pbfMonthByRemote = new Map(snap.purchases.map((p) => [p.remoteId, p.date]));
-
       const replaceAt = currentRole === 'owner' ? snap.pendingCloudReplaceAt || 0 : 0;
+
+      // Stage 1 (Operational Priority): pull & apply catalog (`obat`, `pemasok`) immediately so
+      // Kasir and Stok become interactive right away without advancing `lastSyncAt` ahead of Stage 2.
+      const [remObat, remPemasok] = await Promise.all([
+        fetchCollectionDocs('obat', sharedSinceMs),
+        fetchCollectionDocs('pemasok', sharedSinceMs),
+      ]);
+      if (activeCacheUidRef.current !== uid) return;
+
+      await pushTable(snap.medicines, 'obat', remoteUpdatedMap(remObat), pushedWatermarks.medicines, FirestoreMapper.obatToMap);
+      await pushTable(snap.suppliers, 'pemasok', remoteUpdatedMap(remPemasok), pushedWatermarks.suppliers, FirestoreMapper.pemasokToMap);
+
+      const stageHeaderOpts = {
+        remoteResetAt: sharedResetAt,
+        remoteClosedMonths: closedMerge.shouldPushToCloud
+          ? closedMerge.closedMonths
+          : remoteClosedMonths,
+        remoteClosedMonthsUpdatedAt: closedMerge.shouldPushToCloud
+          ? activeClosedUpdatedAt
+          : remoteClosedMonthsUpdatedAt,
+        isOwner: currentRole === 'owner',
+      };
+      if (activeCacheUidRef.current !== uid) return;
+      const stage1Base = dbRef.current;
+      const stage1Res = mergeCatalogStage1(
+        stage1Base,
+        { obat: remObat, pemasok: remPemasok },
+        pushedWatermarks,
+        FirestoreMapper,
+        stageHeaderOpts
+      );
+      setDbState((prev) =>
+        prev === stage1Base
+          ? stage1Res.nextDb
+          : mergeCatalogStage1(
+              prev,
+              { obat: remObat, pemasok: remPemasok },
+              pushedWatermarks,
+              FirestoreMapper,
+              stageHeaderOpts
+            ).nextDb
+      );
+      await persistDiffToIdb(uid, stage1Res.nextDb).catch(() => {});
+
+      // Stage 2 (Ledger & History): pull transactions/items in parallel and advance `lastSyncAt`.
+      const [remJual, remPbf, remKas, remItemJual, remItemPbf] = await Promise.all([
+        fetchCollectionDocs('penjualan', sharedSinceMs),
+        fetchCollectionDocs('pbf', sharedSinceMs),
+        fetchCollectionDocs('kas', sharedSinceMs),
+        fetchCollectionDocs('penjualan_item', sharedSinceMs),
+        fetchCollectionDocs('pbf_item', sharedSinceMs),
+      ]);
+
+      if (!alreadyMigrated) {
+        const migratedCount = await migrateLegacyUserWebData(
+          uid,
+          {
+            obat: remObat,
+            penjualan: remJual,
+            penjualan_item: remItemJual,
+            kas: remKas,
+            pbf: remPbf,
+            pbf_item: remItemPbf,
+            pemasok: remPemasok,
+          },
+          currentRole === 'owner'
+        );
+        pushed += migratedCount;
+        try {
+          localStorage.setItem(legacyFlagKey, '1');
+        } catch {
+          // ignore storage errors
+        }
+      }
+
+      const txSnap = applyCloudResetEpoch(dbRef.current, sharedResetAt, 'all');
+      const saleMonthByRemote = new Map(txSnap.sales.map((s) => [s.remoteId, s.createdAt]));
+      const pbfMonthByRemote = new Map(txSnap.purchases.map((p) => [p.remoteId, p.date]));
       const canPushMonth = (iso?: string | null) =>
         shouldPushRowForMonth(isClosedMonth(iso), replaceAt);
 
       // Push parents before children; skip closed months unless restoring.
-      await pushTable(snap.medicines, 'obat', remoteUpdatedMap(remObat), pushedWatermarks.medicines, FirestoreMapper.obatToMap);
-      await pushTable(snap.sales, 'penjualan', remoteUpdatedMap(remJual), pushedWatermarks.sales, FirestoreMapper.penjualanToMap, (e) => canPushMonth(e.createdAt));
-      await pushTable(snap.purchases, 'pbf', remoteUpdatedMap(remPbf), pushedWatermarks.purchases, FirestoreMapper.pbfToMap, (e) => canPushMonth(e.date));
-      await pushTable(snap.cashEntries, 'kas', remoteUpdatedMap(remKas), pushedWatermarks.cashEntries, FirestoreMapper.kasToMap, (e) => canPushMonth(e.createdAt));
-      await pushTable(snap.suppliers, 'pemasok', remoteUpdatedMap(remPemasok), pushedWatermarks.suppliers, FirestoreMapper.pemasokToMap);
+      await pushTable(txSnap.sales, 'penjualan', remoteUpdatedMap(remJual), pushedWatermarks.sales, FirestoreMapper.penjualanToMap, (e) => canPushMonth(e.createdAt));
+      await pushTable(txSnap.purchases, 'pbf', remoteUpdatedMap(remPbf), pushedWatermarks.purchases, FirestoreMapper.pbfToMap, (e) => canPushMonth(e.date));
+      await pushTable(txSnap.cashEntries, 'kas', remoteUpdatedMap(remKas), pushedWatermarks.cashEntries, FirestoreMapper.kasToMap, (e) => canPushMonth(e.createdAt));
       await pushTable(
-        snap.saleItems,
+        txSnap.saleItems,
         'penjualan_item',
         remoteUpdatedMap(remItemJual),
         pushedWatermarks.saleItems,
@@ -677,7 +828,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         (e) => Boolean(e.saleRemoteId) && canPushMonth(saleMonthByRemote.get(e.saleRemoteId))
       );
       await pushTable(
-        snap.purchaseItems,
+        txSnap.purchaseItems,
         'pbf_item',
         remoteUpdatedMap(remItemPbf),
         pushedWatermarks.purchaseItems,
@@ -688,13 +839,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // After a local backup restore (Owner-only), tombstone older remote docs missing from backup
       if (replaceAt > 0) {
         const replacePairs: Array<[string, Array<{ id: string; data: Record<string, any> }>, Array<{ remoteId: string; terhapus: boolean }>]> = [
-          ['obat', remObat, snap.medicines],
-          ['penjualan', remJual, snap.sales],
-          ['pbf', remPbf, snap.purchases],
-          ['kas', remKas, snap.cashEntries],
-          ['pemasok', remPemasok, snap.suppliers],
-          ['penjualan_item', remItemJual, snap.saleItems],
-          ['pbf_item', remItemPbf, snap.purchaseItems],
+          ['obat', remObat, txSnap.medicines],
+          ['penjualan', remJual, txSnap.sales],
+          ['pbf', remPbf, txSnap.purchases],
+          ['kas', remKas, txSnap.cashEntries],
+          ['pemasok', remPemasok, txSnap.suppliers],
+          ['penjualan_item', remItemJual, txSnap.saleItems],
+          ['pbf_item', remItemPbf, txSnap.purchaseItems],
         ];
         for (const [colName, remDocs, localRows] of replacePairs) {
           const keepSet = new Set(localRows.filter((x) => !x.terhapus && x.remoteId).map((x) => x.remoteId));
@@ -727,19 +878,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       };
       const nowMs = Date.now();
       const mergeOpts = {
+        ...stageHeaderOpts,
         replaceHandledAt: replaceAt,
-        remoteResetAt: sharedResetAt,
-        remoteClosedMonths: closedMerge.shouldPushToCloud
-          ? closedMerge.closedMonths
-          : remoteClosedMonths,
-        remoteClosedMonthsUpdatedAt: closedMerge.shouldPushToCloud
-          ? activeClosedUpdatedAt
-          : remoteClosedMonthsUpdatedAt,
-        isOwner: currentRole === 'owner',
       };
       if (activeCacheUidRef.current !== uid) return;
-      const preview = mergeSyncIntoState(
-        dbRef.current,
+      const stage2Base = dbRef.current;
+      const stage2Result = mergeSyncIntoState(
+        stage2Base,
         remoteBundle,
         pushedWatermarks,
         FirestoreMapper,
@@ -747,11 +892,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         mergeOpts
       );
       setDbState((prev) =>
-        mergeSyncIntoState(prev, remoteBundle, pushedWatermarks, FirestoreMapper, nowMs, mergeOpts).nextDb
+        prev === stage2Base
+          ? stage2Result.nextDb
+          : mergeSyncIntoState(prev, remoteBundle, pushedWatermarks, FirestoreMapper, nowMs, mergeOpts).nextDb
       );
       // Persist synced state & lastSyncAt immediately so fast refreshes never lose the delta cursor
-      await idbSet(storageKeyForUid(uid), preview.nextDb).catch(() => {});
-      if (preview.stillDirty) {
+      await persistDiffToIdb(uid, stage2Result.nextDb).catch(() => {});
+      if (stage2Result.stillDirty) {
         if (pushed > 0 || resyncStreakRef.current < 2) {
           resyncStreakRef.current = pushed > 0 ? 0 : resyncStreakRef.current + 1;
           pendingSyncRef.current = true;
@@ -761,7 +908,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
       setSyncStatus('BERHASIL');
       if (!silent) {
-        setSyncMessage(`Tersinkron (↑${pushed} ↓${preview.pulled})`);
+        setSyncMessage(`Tersinkron (↑${pushed} ↓${stage1Res.pulled + stage2Result.pulled})`);
       }
     } catch (e: any) {
       console.error('Sync error:', e);
@@ -1641,55 +1788,79 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [dbState.suppliers]
   );
 
+  const contextValue = useMemo(
+    () => ({
+      medicines: activeMedicines,
+      sales: activeSales,
+      saleItems: activeSaleItems,
+      cashEntries: activeCashEntries,
+      purchases: activePurchases,
+      purchaseItems: activePurchaseItems,
+      suppliers: activeSuppliers,
+      closedMonths: dbState.closedMonths,
+      user,
+      authLoading,
+      authError,
+      clearAuthError: () => setAuthError(null),
+      authorityEmails,
+      ownerEmails,
+      currentRole,
+      addAuthorityEmail,
+      setAuthorityRole,
+      removeAuthorityEmail,
+      syncStatus,
+      syncSilent,
+      lastSyncAt: dbState.lastSyncAt,
+      syncMessage,
+      autoSync,
+      setAutoSync,
+      syncNow,
+      saveMedicine,
+      deleteMedicine,
+      bulkImportMedicines,
+      createSale,
+      createCashEntry,
+      deleteCashEntry,
+      createPurchase,
+      updatePurchase,
+      markPurchasePaid,
+      deletePurchase,
+      saveSupplier,
+      deleteSupplier,
+      tutupBulan,
+      bukaBulan,
+      bulanTerkunci,
+      exportBackupJson,
+      importBackupJson,
+      resetAllData,
+      logoutAndClear,
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      activeMedicines,
+      activeSales,
+      activeSaleItems,
+      activeCashEntries,
+      activePurchases,
+      activePurchaseItems,
+      activeSuppliers,
+      dbState.closedMonths,
+      dbState.lastSyncAt,
+      user,
+      authLoading,
+      authError,
+      authorityEmails,
+      ownerEmails,
+      currentRole,
+      syncStatus,
+      syncSilent,
+      syncMessage,
+      autoSync,
+    ]
+  );
+
   return (
-    <StoreContext.Provider
-      value={{
-        medicines: activeMedicines,
-        sales: activeSales,
-        saleItems: activeSaleItems,
-        cashEntries: activeCashEntries,
-        purchases: activePurchases,
-        purchaseItems: activePurchaseItems,
-        suppliers: activeSuppliers,
-        closedMonths: dbState.closedMonths,
-        user,
-        authLoading,
-        authError,
-        clearAuthError: () => setAuthError(null),
-        authorityEmails,
-        ownerEmails,
-        currentRole,
-        addAuthorityEmail,
-        setAuthorityRole,
-        removeAuthorityEmail,
-        syncStatus,
-        syncSilent,
-        lastSyncAt: dbState.lastSyncAt,
-        syncMessage,
-        autoSync,
-        setAutoSync,
-        syncNow,
-        saveMedicine,
-        deleteMedicine,
-        bulkImportMedicines,
-        createSale,
-        createCashEntry,
-        deleteCashEntry,
-        createPurchase,
-        updatePurchase,
-        markPurchasePaid,
-        deletePurchase,
-        saveSupplier,
-        deleteSupplier,
-        tutupBulan,
-        bukaBulan,
-        bulanTerkunci,
-        exportBackupJson,
-        importBackupJson,
-        resetAllData,
-        logoutAndClear,
-      }}
-    >
+    <StoreContext.Provider value={contextValue}>
       {children}
     </StoreContext.Provider>
   );

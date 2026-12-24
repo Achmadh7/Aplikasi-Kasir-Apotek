@@ -6,7 +6,7 @@ import {
   formatIDR,
   jakartaDayStartMillis,
   jakartaMonthStartMillis,
-  parseISODate,
+  getTimestampMs,
   formatDateTimeID,
 } from '../types';
 import {
@@ -47,8 +47,8 @@ export const RiwayatScreen: React.FC = () => {
     const endT = jakartaDayStartMillis(1);
     const res = { Tunai: 0, QRIS: 0, Transfer: 0 };
     for (const s of sales) {
-      const t = parseISODate(s.createdAt)?.getTime() ?? -1;
-      if (t >= startM && t < endT) {
+      const t = getTimestampMs(s.createdAt);
+      if (t > 0 && t >= startM && t < endT) {
         res[s.paymentMethod] = (res[s.paymentMethod] || 0) + s.total;
       }
     }
@@ -67,19 +67,15 @@ export const RiwayatScreen: React.FC = () => {
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return [...sales]
-      .sort(
-        (a, b) =>
-          (parseISODate(b.createdAt)?.getTime() ?? 0) -
-          (parseISODate(a.createdAt)?.getTime() ?? 0)
-      )
+    return sales
       .filter((s) => {
         if (paymentFilter !== 'ALL' && s.paymentMethod !== paymentFilter) return false;
         if (!q) return true;
         if (s.invoiceNo.toLowerCase().includes(q)) return true;
         const its = itemsBySale.get(s.id) || [];
         return its.some((i) => i.medicineName.toLowerCase().includes(q));
-      });
+      })
+      .sort((a, b) => getTimestampMs(b.createdAt) - getTimestampMs(a.createdAt));
   }, [sales, paymentFilter, searchQuery, itemsBySale]);
 
   const filteredTotal = useMemo(

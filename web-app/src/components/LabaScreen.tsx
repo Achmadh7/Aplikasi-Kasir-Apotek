@@ -5,7 +5,7 @@ import {
   formatIDR,
   jakartaDayStartMillis,
   jakartaMonthStartMillis,
-  parseISODate,
+  getTimestampMs,
   dayKeyID,
   formatLocaleDateTimeWIB,
 } from '../types';
@@ -37,8 +37,8 @@ export const LabaScreen: React.FC = () => {
     const end = period === 'all' ? Number.MAX_SAFE_INTEGER : endToday;
 
     const inPeriod = (iso: string) => {
-      const t = parseISODate(iso)?.getTime();
-      return t !== undefined && t >= start && t < end;
+      const t = getTimestampMs(iso);
+      return t > 0 && t >= start && t < end;
     };
 
     const periodSales = sales.filter((s) => inPeriod(s.createdAt));

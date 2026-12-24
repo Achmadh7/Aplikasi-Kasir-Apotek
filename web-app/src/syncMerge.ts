@@ -344,26 +344,16 @@ export function mergeClosedMonthsLww(params: {
   return { closedMonths: localNorm, closedMonthsUpdatedAt: localAt, shouldPushToCloud: false };
 }
 
-/**
- * Pure LWW merge applied inside React functional state update (`setDbState(prev => ...)`),
- * preserving concurrent local edits and enforcing `closedMonths` locks.
- */
-export function mergeSyncIntoState(
-  prev: LocalDB,
-  remote: RemoteCollections,
-  pushed: PushedWatermarks,
-  mappers: SyncEntityMappers,
-  nowMs: number = Date.now(),
-  options?: {
-    replaceHandledAt?: number;
-    remoteResetAt?: number;
-    sharedResetAt?: number;
-    userResetAt?: number;
-    remoteClosedMonths?: string[];
-    remoteClosedMonthsUpdatedAt?: number;
-    isOwner?: boolean;
-  }
-): { nextDb: LocalDB; pulled: number; stillDirty: boolean } {
+interface SyncHeaderOptions {
+  remoteResetAt?: number;
+  sharedResetAt?: number;
+  userResetAt?: number;
+  remoteClosedMonths?: string[];
+  remoteClosedMonthsUpdatedAt?: number;
+  isOwner?: boolean;
+}
+
+function resolveSyncHeaderState(prev: LocalDB, options?: SyncHeaderOptions) {
   let basePrev =
     options?.remoteResetAt && options.remoteResetAt > (prev.lastResetSeenAt || 0)
       ? applyCloudResetEpoch(prev, options.remoteResetAt, 'all')
@@ -393,6 +383,62 @@ export function mergeSyncIntoState(
     const b = bulanKeyDariIso(iso);
     return Boolean(b && closedSet.has(b));
   };
+  return { basePrev, mergedClosed, isClosedIso };
+}
+
+/**
+ * Stage 1 priority merge: commits catalog (`medicines` and `suppliers`) immediately
+ * so Kasir and Stok become operational without advancing `lastSyncAt` ahead of Stage 2.
+ */
+export function mergeCatalogStage1(
+  prev: LocalDB,
+  remote: Pick<RemoteCollections, 'obat' | 'pemasok'>,
+  pushed: Pick<PushedWatermarks, 'medicines' | 'suppliers'>,
+  mappers: Pick<SyncEntityMappers, 'obatFromMap' | 'pemasokFromMap'>,
+  options?: SyncHeaderOptions
+): { nextDb: LocalDB; pulled: number } {
+  const { basePrev, mergedClosed, isClosedIso } = resolveSyncHeaderState(prev, options);
+  const cMed = clearPushedDirty(basePrev.medicines, pushed.medicines);
+  const cSup = clearPushedDirty(basePrev.suppliers, pushed.suppliers);
+  const mMed = mergeRemoteParentTable(cMed.rows, remote.obat, mappers.obatFromMap, isClosedIso);
+  const mSup = mergeRemoteParentTable(cSup.rows, remote.pemasok, mappers.pemasokFromMap, isClosedIso);
+
+  return {
+    nextDb: {
+      ...basePrev,
+      medicines: mMed.rows,
+      suppliers: mSup.rows,
+      closedMonths: mergedClosed.closedMonths,
+      closedMonthsUpdatedAt: mergedClosed.closedMonthsUpdatedAt,
+      lastResetSeenAt: Math.max(
+        basePrev.lastResetSeenAt || 0,
+        options?.remoteResetAt || 0,
+        options?.sharedResetAt || 0
+      ),
+      lastUserResetSeenAt: Math.max(
+        basePrev.lastUserResetSeenAt || 0,
+        options?.userResetAt || 0
+      ),
+    },
+    pulled: mMed.pulled + mSup.pulled,
+  };
+}
+
+/**
+ * Pure LWW merge applied inside React functional state update (`setDbState(prev => ...)`),
+ * preserving concurrent local edits and enforcing `closedMonths` locks.
+ */
+export function mergeSyncIntoState(
+  prev: LocalDB,
+  remote: RemoteCollections,
+  pushed: PushedWatermarks,
+  mappers: SyncEntityMappers,
+  nowMs: number = Date.now(),
+  options?: SyncHeaderOptions & {
+    replaceHandledAt?: number;
+  }
+): { nextDb: LocalDB; pulled: number; stillDirty: boolean } {
+  const { basePrev, mergedClosed, isClosedIso } = resolveSyncHeaderState(prev, options);
 
   const cMed = clearPushedDirty(basePrev.medicines, pushed.medicines);
   const cSale = clearPushedDirty(basePrev.sales, pushed.sales);

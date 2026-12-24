@@ -7,7 +7,7 @@ import {
   parseThousandID,
   jakartaDayStartMillis,
   jakartaMonthStartMillis,
-  parseISODate,
+  getTimestampMs,
   formatDateTimeID,
 } from '../types';
 import { ModalShell, PageHeader, useJakartaDayKey } from './ScreenShared';
@@ -64,18 +64,16 @@ export const KeuanganScreen: React.FC = () => {
   );
 
   const filtered = useMemo(() => {
-    return cashEntries
-      .filter((e) => {
-        if (period === 'all') return true;
-        const t = parseISODate(e.createdAt)?.getTime() ?? -1;
-        if (period === 'today') return t >= startToday && t < endToday;
-        return t >= startMonth && t < endToday;
-      })
-      .sort(
-        (a, b) =>
-          (parseISODate(b.createdAt)?.getTime() ?? 0) -
-          (parseISODate(a.createdAt)?.getTime() ?? 0)
-      );
+    const matched =
+      period === 'all'
+        ? [...cashEntries]
+        : cashEntries.filter((e) => {
+            const t = getTimestampMs(e.createdAt);
+            if (!t) return false;
+            if (period === 'today') return t >= startToday && t < endToday;
+            return t >= startMonth && t < endToday;
+          });
+    return matched.sort((a, b) => getTimestampMs(b.createdAt) - getTimestampMs(a.createdAt));
   }, [cashEntries, period, startToday, endToday, startMonth]);
 
   const totals = useMemo(() => {

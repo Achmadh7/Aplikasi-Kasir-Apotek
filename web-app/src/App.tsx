@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { StoreProvider, useStore } from './store';
 import { loginWithGoogle } from './firebase';
-import { daysUntilExpiry, formatAuthError, AuthErrorInfo } from './types';
+import { dayKeyID, isExpiryOnOrBeforeKey, jakartaDayStartMillis, formatAuthError, AuthErrorInfo } from './types';
 import { FeedbackProvider, useFeedback, useEscapeLayer, useExitPresence } from './components/Feedback';
 import { AppBootSkeleton, PageSkeleton } from './components/Skeleton';
 import { WelcomePortal } from './components/WelcomePortal';
@@ -188,14 +188,15 @@ const MainLayout: React.FC = () => {
   }, [authLoading, user, storeAuthError, notify]);
 
   const alertCount = useMemo(() => {
+    const in30Key = dayKeyID(new Date(jakartaDayStartMillis(30)));
     let count = 0;
-    for (const m of medicines) {
+    for (let i = 0; i < medicines.length; i++) {
+      const m = medicines[i];
       if (m.stock < 10) count++;
-      const d = daysUntilExpiry(m.expiryDate);
-      if (d !== null && d <= 30) count++;
+      if (isExpiryOnOrBeforeKey(m.expiryDate, in30Key)) count++;
     }
-    for (const p of purchases) {
-      if (p.paymentType === 'KREDIT') count++;
+    for (let i = 0; i < purchases.length; i++) {
+      if (purchases[i].paymentType === 'KREDIT') count++;
     }
     return count;
   }, [medicines, purchases]);
