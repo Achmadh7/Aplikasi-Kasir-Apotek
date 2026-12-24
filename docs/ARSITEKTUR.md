@@ -28,7 +28,7 @@ Local Storage (Room SQLite / IndexedDB)
 Cloud Firestore (apotek-bdf28)
 ```
 
-Android stores records locally in Room/SQLite and can run offline without `google-services.json`. The Web app caches data in IndexedDB (`idb.ts`) for responsive rendering and authenticates through Google Sign-In to synchronize the shared pharmacy workspace hosted at `https://apoteklestari.web.id/`. In production, both clients run directly on Firebase Spark plan (`$0`) using Firebase Authentication, Cloud Firestore, `firestore.rules`, and Firebase Hosting without requiring a custom server. An optional Go REST companion (`backend-go/`) stays in the repository for local testing or future external integrations when `VITE_API_BASE_URL` is configured.
+Android stores records locally in Room/SQLite and can run offline without `google-services.json`. The Web app caches data in IndexedDB (`idb.ts`) for responsive rendering and authenticates through Google Sign-In to synchronize the shared pharmacy workspace hosted at `https://apoteklestari.web.id/`. In production, both clients run directly on Firebase Spark plan (`$0`) using Firebase Authentication, Cloud Firestore, `firestore.rules`, and Firebase Hosting without requiring a custom server.
 
 ### Android application (`kotlin-app/`)
 
@@ -149,7 +149,6 @@ web-app/
     ├── kasirDrafts.ts
     ├── main.tsx
     ├── index.css
-    ├── backendApi.ts
     └── components/
         ├── WelcomePortal.tsx
         ├── CouiPrimitives.tsx
@@ -168,25 +167,6 @@ web-app/
         ├── RiwayatScreen.tsx
         ├── BackupAndTutupBukuScreen.tsx
         └── AuthorityScreen.tsx
-```
-
-### Optional Go API companion (`backend-go/`)
-
-```text
-backend-go/
-├── go.mod
-├── Dockerfile
-├── cmd/server/
-│   ├── main.go
-│   └── main_test.go
-└── internal/
-    ├── auth/middleware.go
-    ├── store/
-    │   ├── types.go
-    │   └── firestore.go
-    └── api/
-        ├── handlers.go
-        └── handlers_test.go
 ```
 
 ## Data architecture

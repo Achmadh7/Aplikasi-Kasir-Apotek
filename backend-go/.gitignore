@@ -1,6 +1,0 @@
-.env
-.env.*
-!.env.example
-*.exe
-*firebase-adminsdk*.json
-*service-account*.json
