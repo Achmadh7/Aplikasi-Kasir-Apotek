@@ -17,7 +17,7 @@ import {
 } from '../types';
 import { PageHeader, useJakartaDayKey } from './ScreenShared';
 import { CapsuleBadge } from './CouiPrimitives';
-import { AlertTriangle, TrendingUp, Package, CheckCircle2, ShoppingBag, Receipt } from 'lucide-react';
+import { AlertTriangle, TrendingUp, Package, CheckCircle2, Receipt } from 'lucide-react';
 
 export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
   onNavigate,
@@ -152,21 +152,11 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
         title={greetingHeading}
         subtitle={`${fullDateWib} • ${roleLabel}`}
         action={
-          <div className="flex items-center gap-2 flex-wrap">
-            <div
-              aria-label="Waktu operasional WIB"
-              className="inline-flex items-center px-3.5 py-2 min-h-[44px] rounded-full bg-white/90 border border-[#0F172A]/[0.08] font-mono text-xs font-bold text-[#047857] tabular-nums"
-            >
-              {clockWib}
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('kasir')}
-              className="btn-press coui-btn-primary min-h-[44px] px-5 py-2 rounded-full text-xs sm:text-sm font-bold shrink-0 inline-flex items-center gap-2"
-            >
-              <ShoppingBag className="w-4 h-4" aria-hidden="true" />
-              Buka Kasir
-            </button>
+          <div
+            aria-label="Waktu operasional WIB"
+            className="inline-flex items-center px-3.5 py-2 min-h-[44px] rounded-full bg-white/90 border border-[#0F172A]/[0.08] font-mono text-xs font-bold text-[#047857] tabular-nums"
+          >
+            {clockWib}
           </div>
         }
       />

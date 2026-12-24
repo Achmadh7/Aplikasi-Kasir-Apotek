@@ -59,7 +59,7 @@ import {
 } from 'lucide-react';
 
 const NAV_ITEMS = [
-  { id: 'beranda', label: 'Beranda', icon: Home, group: 'Harian' },
+  { id: 'beranda', label: 'Dashboard', icon: Home, group: 'Harian' },
   { id: 'kasir', label: 'Kasir', icon: ShoppingCart, group: 'Harian' },
   { id: 'stok', label: 'Stok Obat', icon: Pill, group: 'Stok & Keuangan' },
   { id: 'keuangan', label: 'Keuangan', icon: Wallet, group: 'Stok & Keuangan' },
@@ -497,7 +497,7 @@ const MainLayout: React.FC = () => {
         className="no-print xl:hidden fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] inset-x-3 z-40 mx-auto max-w-md rounded-full liquid-glass-strong p-1.5 grid grid-cols-4 gap-1 shadow-[0_20px_44px_-12px_rgba(15,23,42,0.28)]"
       >
         {[
-          { id: 'beranda', label: 'Beranda', icon: Home },
+          { id: 'beranda', label: 'Dashboard', icon: Home },
           { id: 'kasir', label: 'Kasir', icon: ShoppingCart },
           { id: 'stok', label: 'Stok', icon: Pill },
         ].map((item) => {
