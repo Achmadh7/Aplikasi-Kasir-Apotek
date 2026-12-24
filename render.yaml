@@ -2,13 +2,13 @@ services:
   - type: web
     name: apotek-lestari-backend-go
     runtime: docker
+    plan: free
+    region: singapore
     rootDir: backend-go
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
     autoDeploy: true
     envVars:
-      - key: PORT
-        value: 8080
       - key: FIREBASE_PROJECT_ID
         value: apotek-bdf28
       - key: ALLOWED_ORIGINS
