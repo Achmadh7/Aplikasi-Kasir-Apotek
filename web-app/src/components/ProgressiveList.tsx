@@ -121,11 +121,11 @@ export const ListPaginationFooter: React.FC<{
   return (
     <div
       ref={sentinelRef}
-      className={`px-4 py-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B] ${className}`}
+      className={`px-4 py-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#757575] ${className}`}
     >
       <span>
-        Menampilkan <strong className="text-[#0F172A]">{shown.toLocaleString('id-ID')}</strong> dari{' '}
-        <strong className="text-[#0F172A]">{total.toLocaleString('id-ID')}</strong> {itemLabel}
+        Menampilkan <strong className="text-[#1A1A1A]">{shown.toLocaleString('id-ID')}</strong> dari{' '}
+        <strong className="text-[#1A1A1A]">{total.toLocaleString('id-ID')}</strong> {itemLabel}
       </span>
       {remaining > 0 && (
         <button
@@ -204,14 +204,14 @@ export const PagePaginationBar: React.FC<{
 
   return (
     <div
-      className={`px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#64748B] ${className}`}
+      className={`px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#757575] ${className}`}
     >
       <span className="tabular-nums">
         Menampilkan{' '}
-        <strong className="text-[#0F172A]">
+        <strong className="text-[#1A1A1A]">
           {(startIndex + 1).toLocaleString('id-ID')}-{endIndex.toLocaleString('id-ID')}
         </strong>{' '}
-        dari <strong className="text-[#0F172A]">{total.toLocaleString('id-ID')}</strong>{' '}
+        dari <strong className="text-[#1A1A1A]">{total.toLocaleString('id-ID')}</strong>{' '}
         {itemLabel}
       </span>
       <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
@@ -225,7 +225,7 @@ export const PagePaginationBar: React.FC<{
         </button>
         <span
           aria-live="polite"
-          className="px-2.5 font-bold text-[#0F172A] tabular-nums whitespace-nowrap"
+          className="px-2.5 font-bold text-[#1A1A1A] tabular-nums whitespace-nowrap"
         >
           Hal. {page} / {totalPages}
         </span>

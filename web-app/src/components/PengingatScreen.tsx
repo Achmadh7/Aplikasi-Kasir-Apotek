@@ -117,14 +117,14 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
     onAction?: () => void
   ) => (
     <div className="py-12 px-4 text-center space-y-2.5">
-      <p className="font-display text-sm font-bold text-[#0F172A]">{title}</p>
-      <p className="text-xs text-[#64748B] max-w-md mx-auto">{reason}</p>
+      <p className="font-display text-sm font-bold text-[#1A1A1A]">{title}</p>
+      <p className="text-xs text-[#757575] max-w-md mx-auto">{reason}</p>
       {actionLabel && onAction && (
         <div className="pt-1 flex justify-center">
           <button
             type="button"
             onClick={onAction}
-            className="btn-press coui-btn-soft min-h-[42px] px-5 py-2 rounded-full text-xs font-bold text-[#047857]"
+            className="btn-press coui-btn-soft min-h-[42px] px-5 py-2 rounded-full text-xs font-bold text-[#15803D]"
           >
             {actionLabel}
           </button>
@@ -158,13 +158,13 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
               onClick={() => setActiveCategoryTab(t.id)}
               className={`btn-press coui-card min-h-[64px] p-4 flex items-center justify-between gap-2 text-left transition-all ${
                 isActive
-                  ? 'bg-white ring-2 ring-[#10B981]/50 shadow-[0_10px_24px_-8px_rgba(16,185,129,0.28)]'
+                  ? 'bg-white ring-2 ring-[#16A34A]/50 shadow-[0_4px_14px_-4px_rgba(22,163,74,0.24)]'
                   : 'hover:bg-white/95'
               }`}
             >
               <div className="min-w-0">
-                <p className="font-display text-sm font-bold text-[#0F172A] truncate">{t.title}</p>
-                <p className="text-xs text-[#64748B] mt-0.5">
+                <p className="font-display text-sm font-bold text-[#1A1A1A] truncate">{t.title}</p>
+                <p className="text-xs text-[#757575] mt-0.5">
                   {isActive ? 'Sedang ditampilkan' : 'Klik untuk lihat'}
                 </p>
               </div>
@@ -182,13 +182,13 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
         aria-labelledby={`pengingat-tab-${activeCategoryTab}`}
         className="coui-card overflow-hidden"
       >
-        <div className="p-4 sm:p-5 border-b border-[#0F172A]/[0.07] flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-display font-bold text-base text-[#0F172A]">{activeMeta.heading}</h2>
+        <div className="p-4 sm:p-5 border-b border-[#1A1A1A]/[0.07] flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display font-bold text-base text-[#1A1A1A]">{activeMeta.heading}</h2>
 
           {activeCategoryTab === 'low' && (
             <div className="flex flex-wrap items-center gap-2.5 w-full lg:w-auto">
-              <div className="flex items-center gap-2 flex-1 sm:w-56 rounded-full bg-white border border-[#0F172A]/[0.12] px-3.5 min-h-[42px] focus-within:border-[#059669]">
-                <Search className="w-4 h-4 text-[#64748B] shrink-0" aria-hidden="true" />
+              <div className="flex items-center gap-2 flex-1 sm:w-56 rounded-full bg-white border border-[#1A1A1A]/[0.12] px-3.5 min-h-[42px] focus-within:border-[#16A34A]">
+                <Search className="w-4 h-4 text-[#757575] shrink-0" aria-hidden="true" />
                 <label htmlFor="pengingat-low-search" className="sr-only">
                   Cari nama atau kategori obat
                 </label>
@@ -198,7 +198,7 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Cari nama / kategori..."
-                  className="flex-1 min-w-0 bg-transparent text-xs text-[#0F172A] placeholder:text-[#64748B] focus:outline-none"
+                  className="flex-1 min-w-0 bg-transparent text-xs text-[#1A1A1A] placeholder:text-[#757575] focus:outline-none"
                 />
               </div>
 
@@ -218,7 +218,7 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
         </div>
 
         {activeCategoryTab === 'low' && (
-          <div className="divide-y divide-[#0F172A]/[0.06]">
+          <div className="divide-y divide-[#1A1A1A]/[0.06]">
             {lowStock.length === 0 ? (
               renderEmptyNotice(
                 'Semua stok obat aman (>= 10)',
@@ -244,10 +244,10 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                     className="cv-card surface-row-hover p-4 sm:px-5 flex items-center justify-between gap-3 transition-colors"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="font-bold text-sm text-[#0F172A] leading-snug break-words">
+                      <p className="font-bold text-sm text-[#1A1A1A] leading-snug break-words">
                         {m.name}
                       </p>
-                      <p className="text-xs text-[#64748B] mt-0.5">{m.category}</p>
+                      <p className="text-xs text-[#757575] mt-0.5">{m.category}</p>
                     </div>
                     <StockPill stock={m.stock} />
                   </div>
@@ -268,7 +268,7 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
         )}
 
         {activeCategoryTab === 'exp' && (
-          <div className="divide-y divide-[#0F172A]/[0.06]">
+          <div className="divide-y divide-[#1A1A1A]/[0.06]">
             {expiring.length === 0 ? (
               renderEmptyNotice(
                 'Belum ada obat mendekati kadaluarsa (<= 30 hari)',
@@ -286,10 +286,10 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                       className="cv-card surface-row-hover p-4 sm:px-5 flex items-center justify-between gap-3 transition-colors"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="font-bold text-sm text-[#0F172A] leading-snug break-words">
+                        <p className="font-bold text-sm text-[#1A1A1A] leading-snug break-words">
                           {m.name}
                         </p>
-                        <p className="text-xs text-[#64748B] mt-0.5">
+                        <p className="text-xs text-[#757575] mt-0.5">
                           Exp: {formatDateID(m.expiryDate)}
                         </p>
                       </div>
@@ -315,7 +315,7 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
         )}
 
         {activeCategoryTab === 'pbf' && (
-          <div className="divide-y divide-[#0F172A]/[0.06]">
+          <div className="divide-y divide-[#1A1A1A]/[0.06]">
             {creditPbf.length === 0 ? (
               renderEmptyNotice(
                 'Tidak ada hutang faktur PBF belum lunas',
@@ -333,15 +333,15 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                       className="cv-card surface-row-hover p-4 sm:px-5 flex flex-wrap items-center justify-between gap-3 transition-colors"
                     >
                       <div className="min-w-0 flex-1">
-                        <p className="font-bold text-sm text-[#0F172A] leading-snug break-words">
+                        <p className="font-bold text-sm text-[#1A1A1A] leading-snug break-words">
                           {p.pbfName}
                         </p>
-                        <p className="text-xs text-[#64748B] mt-0.5">
+                        <p className="text-xs text-[#757575] mt-0.5">
                           Tempo: {p.dueDate ? formatDateID(p.dueDate) : 'Belum diatur'}
                           {left !== null && (
                             <strong
                               className={`ml-1.5 ${
-                                left < 0 ? 'text-[#DC2626]' : 'text-[#0F172A]'
+                                left < 0 ? 'text-[#DB382C]' : 'text-[#1A1A1A]'
                               }`}
                             >
                               &middot; {left < 0 ? `Lewat ${Math.abs(left)} hari` : `${left} hari lagi`}
@@ -350,7 +350,7 @@ export const PengingatScreen: React.FC<{ onNavigate?: (tab: string) => void }> =
                         </p>
                       </div>
                       <div className="flex items-center gap-2.5 shrink-0">
-                        <span className="font-display font-bold text-sm text-[#D97706] tabular-nums">
+                        <span className="font-display font-bold text-sm text-[#B85200] tabular-nums">
                           {formatIDR(p.total)}
                         </span>
                         <button

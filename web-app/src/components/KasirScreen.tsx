@@ -88,15 +88,15 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="shrink-0 px-5 py-4 border-b border-[#0F172A]/[0.07] flex items-center justify-between gap-2">
+      <div className="shrink-0 px-5 py-4 border-b border-[#1A1A1A]/[0.07] flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h2
             id={isModal ? 'kasir-cart-title' : undefined}
-            className="font-display font-extrabold text-base text-[#0F172A] leading-tight"
+            className="font-display font-extrabold text-base text-[#1A1A1A] leading-tight"
           >
             {isModal ? `Keranjang (${cartItemCount} item)` : 'Keranjang Aktif'}
           </h2>
-          <p className="text-xs text-[#64748B] tabular-nums mt-0.5">
+          <p className="text-xs text-[#757575] tabular-nums mt-0.5">
             {cart.length > 0
               ? `${cart.length} jenis obat (${cartItemCount} satuan)`
               : 'Belum ada item dipilih'}
@@ -107,7 +107,7 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
             <button
               type="button"
               onClick={onClearCart}
-              className="btn-press min-h-[38px] px-3.5 rounded-full text-xs text-[#DC2626] font-bold bg-[#EF4444]/[0.10] hover:bg-[#EF4444]/[0.16]"
+              className="btn-press min-h-[38px] px-3.5 rounded-full text-xs text-[#DB382C] font-bold bg-[#EB3B2F]/[0.10] hover:bg-[#EB3B2F]/[0.16]"
             >
               Kosongkan
             </button>
@@ -117,7 +117,7 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
               type="button"
               onClick={onCloseModal}
               aria-label="Tutup keranjang"
-              className="btn-press min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full bg-[#0F172A]/[0.06] text-[#0F172A]"
+              className="btn-press min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full bg-[#1A1A1A]/[0.06] text-[#1A1A1A]"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -127,15 +127,11 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
 
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-2.5">
         {cart.length === 0 ? (
-          <div className="py-12 px-4 text-center rounded-[22px] border border-dashed border-[#0F172A]/12 bg-[#F4F6FA]/85 space-y-2.5">
-            <ShoppingBag className="w-7 h-7 text-[#64748B] mx-auto" aria-hidden="true" />
-            <p className="font-display text-sm font-bold text-[#0F172A]">Keranjang masih kosong</p>
-            <p className="text-xs text-[#64748B] leading-relaxed">
-              Klik <strong>+ Tambah</strong> pada daftar obat di kiri atau scan barcode dengan tombol{' '}
-              <kbd className="font-mono px-1.5 py-0.5 rounded-md bg-white border border-[#0F172A]/10 text-[11px] font-bold text-[#0F172A]">
-                F2
-              </kbd>
-              .
+          <div className="py-12 px-4 text-center rounded-[22px] border border-dashed border-[#1A1A1A]/12 bg-[#F5F5F5]/85 space-y-2.5">
+            <ShoppingBag className="w-7 h-7 text-[#757575] mx-auto" aria-hidden="true" />
+            <p className="font-display text-sm font-bold text-[#1A1A1A]">Keranjang masih kosong</p>
+            <p className="text-xs text-[#757575] leading-relaxed">
+              Klik <strong>+ Tambah</strong> pada daftar obat di kiri untuk mulai transaksi.
             </p>
           </div>
         ) : (
@@ -152,13 +148,13 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
-                      <p className="font-bold text-sm text-[#0F172A] leading-snug">{m.name}</p>
-                      <p className="text-xs text-[#64748B] tabular-nums mt-0.5">
+                      <p className="font-bold text-sm text-[#1A1A1A] leading-snug">{m.name}</p>
+                      <p className="text-xs text-[#757575] tabular-nums mt-0.5">
                         {formatIDR(unitPrice)} / {m.unit}
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <p className="font-display font-extrabold text-sm text-[#0F172A] tabular-nums">
+                      <p className="font-display font-extrabold text-sm text-[#1A1A1A] tabular-nums">
                         {formatIDR(unitPrice * c.qty)}
                       </p>
                       <button
@@ -166,7 +162,7 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
                         onClick={() => onRemoveItem(m.id)}
                         aria-label={`Hapus ${m.name} dari keranjang`}
                         title={`Hapus ${m.name}`}
-                        className="btn-press min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full text-[#DC2626] hover:bg-[#EF4444]/[0.12]"
+                        className="btn-press min-w-[38px] min-h-[38px] flex items-center justify-center rounded-full text-[#DB382C] hover:bg-[#EB3B2F]/[0.12]"
                       >
                         <Trash2 className="w-4 h-4" aria-hidden="true" />
                       </button>
@@ -191,16 +187,16 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
                       <CapsuleBadge tone="neutral">Harga Ecer</CapsuleBadge>
                     )}
 
-                    <div className="inline-flex items-center gap-1 rounded-full bg-[#F1F5F9] p-1 border border-[#0F172A]/[0.07]">
+                    <div className="inline-flex items-center gap-1 rounded-full bg-[#EBEBEB] p-1 border border-[#1A1A1A]/[0.07]">
                       <button
                         type="button"
                         onClick={() => onUpdateQty(m.id, c.qty - 1)}
                         aria-label={`Kurangi jumlah ${m.name}`}
-                        className="btn-press w-9 h-9 rounded-full bg-white hover:bg-[#F8FAFC] shadow-sm flex items-center justify-center text-[#0F172A]"
+                        className="btn-press w-9 h-9 rounded-full bg-white hover:bg-[#FAFAFA] shadow-sm flex items-center justify-center text-[#1A1A1A]"
                       >
                         <Minus className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
-                      <span className="font-bold text-sm min-w-[2.1rem] text-center text-[#0F172A] tabular-nums">
+                      <span className="font-bold text-sm min-w-[2.1rem] text-center text-[#1A1A1A] tabular-nums">
                         {c.qty}
                       </span>
                       <button
@@ -208,7 +204,7 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
                         disabled={c.qty >= m.stock}
                         onClick={() => onUpdateQty(m.id, c.qty + 1)}
                         aria-label={`Tambah jumlah ${m.name}`}
-                        className="btn-press w-9 h-9 rounded-full bg-white hover:bg-[#F8FAFC] shadow-sm flex items-center justify-center text-[#0F172A] disabled:opacity-40"
+                        className="btn-press w-9 h-9 rounded-full bg-white hover:bg-[#FAFAFA] shadow-sm flex items-center justify-center text-[#1A1A1A] disabled:opacity-40"
                       >
                         <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -221,9 +217,9 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
         )}
       </div>
 
-      <div className="shrink-0 border-t border-[#0F172A]/[0.07] p-4 sm:p-5 space-y-3.5 bg-white/60">
+      <div className="shrink-0 border-t border-[#1A1A1A]/[0.07] p-4 sm:p-5 space-y-3.5 bg-white/60">
         <div>
-          <p className="block text-[11px] font-bold uppercase tracking-wider text-[#64748B] mb-1.5">
+          <p className="block text-[11px] font-bold uppercase tracking-wider text-[#757575] mb-1.5">
             Metode Pembayaran
           </p>
           <LiquidSegmentedControl
@@ -241,7 +237,7 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
 
         {paymentMethod === 'Tunai' && (
           <div>
-            <label htmlFor={paidInputId} className="block text-xs font-bold text-[#334155] mb-1">
+            <label htmlFor={paidInputId} className="block text-xs font-bold text-[#474747] mb-1">
               Uang Diterima (Rp)
             </label>
             <input
@@ -264,7 +260,7 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
                       onClick={() => onChangeAmountPaid(String(nom))}
                       className={`btn-press min-h-[36px] px-3 py-1 rounded-full border text-xs font-bold ${
                         paidNum === nom
-                          ? 'bg-[#10B981]/[0.14] border-[#10B981]/40 text-[#047857]'
+                          ? 'bg-[#16A34A]/[0.14] border-[#16A34A]/40 text-[#15803D]'
                           : 'coui-btn-soft'
                       }`}
                     >
@@ -277,11 +273,11 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
         )}
 
         <div className="coui-card p-3.5 space-y-1.5">
-          <div className="flex justify-between items-center text-xs text-[#64748B]">
+          <div className="flex justify-between items-center text-xs text-[#757575]">
             <span>Total Tagihan ({cartItemCount} satuan)</span>
             <span
               className={`font-bold tabular-nums ${
-                shortAmount > 0 ? 'text-[#92400E]' : 'text-[#047857]'
+                shortAmount > 0 ? 'text-[#8F4100]' : 'text-[#15803D]'
               }`}
             >
               {shortAmount > 0
@@ -289,7 +285,7 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
                 : `Kembali ${formatIDR(changeAmount)}`}
             </span>
           </div>
-          <p className="font-display text-2xl font-extrabold text-[#0F172A] tabular-nums">
+          <p className="font-display text-2xl font-extrabold text-[#1A1A1A] tabular-nums">
             {formatIDR(cartTotal)}
           </p>
         </div>
@@ -318,9 +314,6 @@ const CartPanelContent: React.FC<CartPanelContentProps> = ({
                 ? `Bayar ${formatIDR(cartTotal)}`
                 : 'Bayar & Cetak Struk'}
             </span>
-            <kbd className="font-mono hidden sm:inline-block px-1.5 py-0.5 rounded-md bg-white/20 text-[11px] font-bold shrink-0">
-              F9
-            </kbd>
           </button>
         </div>
       </div>
@@ -561,54 +554,11 @@ export const KasirScreen: React.FC = () => {
     }
   };
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'F2') {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-        searchInputRef.current?.select();
-        return;
-      }
-      if (e.key === 'F9') {
-        e.preventDefault();
-        if (
-          checkingOutRef.current ||
-          lastReceipt ||
-          heldModalOpen ||
-          !hasAllValidItems ||
-          cartTotal <= 0
-        ) {
-          return;
-        }
-        const isDesktop = typeof window !== 'undefined' && window.innerWidth >= 1024;
-        if (!isDesktop && !cartModalOpen) {
-          setCartModalOpen(true);
-        } else if (paidNum < cartTotal) {
-          notify('Masukkan uang diterima minimal sebesar total tagihan', 'error');
-        } else {
-          void handleCheckout();
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
-    cart,
-    hasAllValidItems,
-    cartModalOpen,
-    heldModalOpen,
-    paidNum,
-    cartTotal,
-    paymentMethod,
-    lastReceipt,
-    notify,
-  ]);
-
   return (
     <div className={cart.length > 0 ? 'pb-24 lg:pb-0' : ''}>
       <PageHeader
         title="Kasir"
-        subtitle="Pilih obat atau scan barcode, atur jumlah, lalu selesaikan pembayaran di panel transaksi."
+        subtitle="Pilih obat, atur jumlah, lalu selesaikan pembayaran di panel transaksi."
         action={
           <button
             type="button"
@@ -624,10 +574,10 @@ export const KasirScreen: React.FC = () => {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <section aria-label="Katalog Obat" className="lg:col-span-7 min-w-0 space-y-3.5">
           <div className="coui-card p-4 space-y-3">
-            <div className="flex items-center gap-2.5 rounded-full bg-white border border-[#0F172A]/[0.12] px-3.5 min-h-[46px] focus-within:border-[#059669] focus-within:ring-2 focus-within:ring-[#10B981]/20 shadow-[inset_0_1px_2px_rgba(15,23,42,0.03)]">
-              <Search className="w-4 h-4 text-[#64748B] shrink-0" aria-hidden="true" />
+            <div className="flex items-center gap-2.5 rounded-full bg-white border border-[#1A1A1A]/[0.12] px-3.5 min-h-[46px] focus-within:border-[#16A34A] focus-within:ring-2 focus-within:ring-[#16A34A]/20 shadow-none">
+              <Search className="w-4 h-4 text-[#757575] shrink-0" aria-hidden="true" />
               <label htmlFor="kasir-search" className="sr-only">
-                Cari nama obat atau scan barcode
+                Cari nama obat
               </label>
               <input
                 id="kasir-search"
@@ -665,10 +615,10 @@ export const KasirScreen: React.FC = () => {
                     }
                   }
                 }}
-                placeholder="Cari obat (mis. para 500) atau scan barcode lalu Enter..."
-                className="flex-1 min-w-0 bg-transparent text-sm text-[#0F172A] placeholder:text-[#64748B] focus:outline-none"
+                placeholder="Cari nama obat (mis. para 500)..."
+                className="flex-1 min-w-0 bg-transparent text-sm text-[#1A1A1A] placeholder:text-[#757575] focus:outline-none"
               />
-              {search ? (
+              {search && (
                 <button
                   type="button"
                   onClick={() => {
@@ -676,19 +626,9 @@ export const KasirScreen: React.FC = () => {
                     searchInputRef.current?.focus();
                   }}
                   aria-label="Hapus pencarian"
-                  className="btn-press w-8 h-8 flex items-center justify-center rounded-full text-[#64748B] hover:text-[#0F172A] hover:bg-[#0F172A]/[0.06] shrink-0"
+                  className="btn-press w-8 h-8 flex items-center justify-center rounded-full text-[#757575] hover:text-[#1A1A1A] hover:bg-[#1A1A1A]/[0.06] shrink-0"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => searchInputRef.current?.focus()}
-                  title="Fokuskan pencarian atau scanner barcode (F2)"
-                  className="btn-press px-2.5 py-1 rounded-full text-xs font-bold text-[#047857] bg-[#10B981]/[0.12] flex items-center gap-1 whitespace-nowrap shrink-0"
-                >
-                  <span>Scan</span>
-                  <kbd className="font-mono text-[11px]">F2</kbd>
                 </button>
               )}
             </div>
@@ -713,7 +653,7 @@ export const KasirScreen: React.FC = () => {
               </div>
             )}
 
-            <div className="flex items-center justify-between gap-2 text-xs text-[#64748B]">
+            <div className="flex items-center justify-between gap-2 text-xs text-[#757575]">
               <CapsuleBadge tone="emerald">{filteredMeds.length} Obat</CapsuleBadge>
               <span>Harga per satuan jual</span>
             </div>
@@ -722,7 +662,7 @@ export const KasirScreen: React.FC = () => {
           <div className="space-y-2.5">
             {filteredMeds.length === 0 ? (
               <div className="coui-card py-12 px-4 text-center space-y-3">
-                <p className="text-sm font-semibold text-[#0F172A]">
+                <p className="text-sm font-semibold text-[#1A1A1A]">
                   {medicines.length === 0
                     ? 'Belum ada data obat tersimpan.'
                     : 'Tidak ada obat yang cocok dengan pencarian atau kategori ini.'}
@@ -750,13 +690,13 @@ export const KasirScreen: React.FC = () => {
                     key={m.id}
                     className={`cv-card coui-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-shadow ${
                       inCart > 0
-                        ? 'ring-2 ring-[#10B981]/50 bg-[#ECFDF5]/85'
+                        ? 'ring-2 ring-[#16A34A]/50 bg-[#EAF6EE]/85'
                         : ''
                     } ${unavailable ? 'opacity-65' : ''}`}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-bold text-sm text-[#0F172A] leading-snug">
+                        <p className="font-bold text-sm text-[#1A1A1A] leading-snug">
                           {m.name}
                         </p>
                         {inCart > 0 && (
@@ -765,23 +705,23 @@ export const KasirScreen: React.FC = () => {
                           </CapsuleBadge>
                         )}
                       </div>
-                      <p className="text-xs text-[#64748B] mt-0.5">
+                      <p className="text-xs text-[#757575] mt-0.5">
                         {m.category}
                         {m.medicineType ? ` • ${m.medicineType}` : ''} • {m.unit}
                       </p>
                       {m.wholesalePrice > 0 && (
-                        <p className="text-xs text-[#64748B] tabular-nums mt-0.5">
+                        <p className="text-xs text-[#757575] tabular-nums mt-0.5">
                           Grosir: {formatIDR(m.wholesalePrice)} / {m.unit}
                         </p>
                       )}
                     </div>
 
-                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-[#0F172A]/[0.06]">
+                    <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2.5 sm:pt-0 border-t sm:border-t-0 border-[#1A1A1A]/[0.06]">
                       <div className="flex items-center gap-2.5 flex-wrap">
                         <StockPill stock={m.stock} />
                         <p
                           className={`font-display font-extrabold text-sm tabular-nums ${
-                            m.sellPrice > 0 ? 'text-[#047857]' : 'text-[#DC2626]'
+                            m.sellPrice > 0 ? 'text-[#15803D]' : 'text-[#DB382C]'
                           }`}
                         >
                           {m.sellPrice > 0 ? formatIDR(m.sellPrice) : 'Belum ada harga'}
@@ -794,7 +734,7 @@ export const KasirScreen: React.FC = () => {
                         aria-label={`Tambah ${m.name} ke keranjang`}
                         className={`btn-press min-h-[40px] min-w-[100px] px-4 rounded-full text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 ${
                           unavailable
-                            ? 'bg-[#E2E8F0] text-[#64748B]'
+                            ? 'bg-[#E0E0E0] text-[#757575]'
                             : inCart > 0
                             ? 'coui-btn-primary'
                             : 'coui-btn-soft'
@@ -865,17 +805,17 @@ export const KasirScreen: React.FC = () => {
             aria-label={`Buka keranjang, ${cartBarSnapshot.count} item, total ${formatIDR(cartBarSnapshot.total)}`}
             className={`btn-press toast-motion ${
               cartBarPresence.closing ? 'pointer-events-none' : 'pointer-events-auto'
-            } w-full max-w-md rounded-full p-1.5 pl-3 liquid-glass-strong ring-1 ring-[#10B981]/30 shadow-[0_18px_36px_-8px_rgba(15,23,42,0.28)] flex items-center justify-between gap-3`}
+            } w-full max-w-md rounded-full p-1.5 pl-3 liquid-glass-strong ring-1 ring-[#16A34A]/30 shadow-[0_12px_32px_-8px_rgba(0,0,0,0.20)] flex items-center justify-between gap-3`}
           >
             <span className="flex items-center gap-3 min-w-0 text-left py-0.5">
-              <span className="w-9 h-9 rounded-full bg-gradient-to-b from-[#10B981] to-[#059669] text-white text-xs font-extrabold tabular-nums flex items-center justify-center shrink-0">
+              <span className="w-9 h-9 rounded-full bg-[#16A34A] text-white text-xs font-extrabold tabular-nums flex items-center justify-center shrink-0">
                 {cartBarSnapshot.count}
               </span>
               <span className="min-w-0">
-                <span className="block text-xs font-bold text-[#0F172A] truncate leading-tight">
+                <span className="block text-xs font-bold text-[#1A1A1A] truncate leading-tight">
                   {cartBarSnapshot.summary}
                 </span>
-                <span className="font-display block text-xs font-extrabold text-[#047857] tabular-nums leading-tight mt-0.5">
+                <span className="font-display block text-xs font-extrabold text-[#15803D] tabular-nums leading-tight mt-0.5">
                   {formatIDR(cartBarSnapshot.total)}
                 </span>
               </span>
@@ -929,12 +869,12 @@ export const KasirScreen: React.FC = () => {
         maxWidthClass="sm:max-w-lg"
         panelClassName="max-h-[85dvh] flex flex-col overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-[#0F172A]/[0.07] flex items-center justify-between gap-2">
+        <div className="px-5 py-4 border-b border-[#1A1A1A]/[0.07] flex items-center justify-between gap-2">
           <div>
-            <h2 id="kasir-held-title" className="font-display font-extrabold text-base text-[#0F172A]">
+            <h2 id="kasir-held-title" className="font-display font-extrabold text-base text-[#1A1A1A]">
               Transaksi Tertunda ({heldList.length})
             </h2>
-            <p className="text-xs text-[#64748B]">
+            <p className="text-xs text-[#757575]">
               Antrean tersimpan lokal sementara di perangkat ini
             </p>
           </div>
@@ -942,7 +882,7 @@ export const KasirScreen: React.FC = () => {
             type="button"
             onClick={() => setHeldModalOpen(false)}
             aria-label="Tutup daftar transaksi tertunda"
-            className="btn-press min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full bg-[#0F172A]/[0.06] text-[#0F172A]"
+            className="btn-press min-w-[40px] min-h-[40px] flex items-center justify-center rounded-full bg-[#1A1A1A]/[0.06] text-[#1A1A1A]"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -950,11 +890,11 @@ export const KasirScreen: React.FC = () => {
 
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-2.5">
           {heldList.length === 0 ? (
-            <div className="py-8 px-4 text-center rounded-[22px] border border-dashed border-[#0F172A]/12 bg-[#F4F6FA] space-y-1.5">
-              <p className="text-sm font-semibold text-[#0F172A]">
+            <div className="py-8 px-4 text-center rounded-[22px] border border-dashed border-[#1A1A1A]/12 bg-[#F5F5F5] space-y-1.5">
+              <p className="text-sm font-semibold text-[#1A1A1A]">
                 Belum ada transaksi tertunda
               </p>
-              <p className="text-xs text-[#64748B]">
+              <p className="text-xs text-[#757575]">
                 Gunakan tombol <strong>Tunda</strong> di panel keranjang saat pelanggan perlu menunggu.
               </p>
             </div>
@@ -978,10 +918,10 @@ export const KasirScreen: React.FC = () => {
                     className="coui-list-row p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white/75"
                   >
                     <div className="min-w-0">
-                      <p className="font-bold text-sm text-[#0F172A] truncate">
+                      <p className="font-bold text-sm text-[#1A1A1A] truncate">
                         {entry.label}
                       </p>
-                      <p className="text-xs text-[#64748B] tabular-nums mt-0.5">
+                      <p className="text-xs text-[#757575] tabular-nums mt-0.5">
                         {entry.items.length} jenis • {totalQty} satuan • {formatIDR(totalEstimate)}
                       </p>
                     </div>
@@ -990,7 +930,7 @@ export const KasirScreen: React.FC = () => {
                         type="button"
                         onClick={() => handleDeleteHeld(entry.id)}
                         aria-label={`Hapus draft ${entry.label}`}
-                        className="btn-press min-h-[38px] px-3.5 rounded-full bg-[#EF4444]/[0.12] text-[#DC2626] text-xs font-bold"
+                        className="btn-press min-h-[38px] px-3.5 rounded-full bg-[#EB3B2F]/[0.12] text-[#DB382C] text-xs font-bold"
                       >
                         Hapus
                       </button>

@@ -154,7 +154,7 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
         action={
           <div
             aria-label="Waktu operasional WIB"
-            className="inline-flex items-center px-3.5 py-2 min-h-[44px] rounded-full bg-white/90 border border-[#0F172A]/[0.08] font-mono text-xs font-bold text-[#047857] tabular-nums"
+            className="inline-flex items-center px-3.5 py-2 min-h-[44px] rounded-full bg-white/90 border border-[#1A1A1A]/[0.08] font-mono text-xs font-bold text-[#15803D] tabular-nums"
           >
             {clockWib}
           </div>
@@ -165,14 +165,14 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="coui-card p-4 sm:p-5 space-y-2.5 min-w-0">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#64748B] truncate">
+            <span className="text-xs font-semibold text-[#757575] truncate">
               Penjualan Hari Ini
             </span>
-            <span className="w-8 h-8 rounded-xl bg-[#10B981]/[0.13] text-[#047857] text-xs font-extrabold flex items-center justify-center shrink-0">
+            <span className="w-8 h-8 rounded-xl bg-[#16A34A]/[0.13] text-[#15803D] text-xs font-extrabold flex items-center justify-center shrink-0">
               Rp
             </span>
           </div>
-          <p className="font-display text-2xl font-extrabold tabular-nums text-[#0F172A] truncate">
+          <p className="font-display text-2xl font-extrabold tabular-nums text-[#1A1A1A] truncate">
             <AnimatedNumber value={dash.todayIn} format={formatIDR} />
           </p>
           <CapsuleBadge tone={diffYesterday >= 0 ? 'emerald' : 'red'}>
@@ -183,14 +183,14 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
 
         <div className="coui-card p-4 sm:p-5 space-y-2.5 min-w-0">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#64748B] truncate">
+            <span className="text-xs font-semibold text-[#757575] truncate">
               Transaksi Hari Ini
             </span>
-            <span className="w-8 h-8 rounded-xl bg-[#007AFF]/[0.12] text-[#0369A1] flex items-center justify-center shrink-0">
+            <span className="w-8 h-8 rounded-xl bg-[#0080FF]/[0.12] text-[#0062CC] flex items-center justify-center shrink-0">
               <Receipt className="w-4 h-4" aria-hidden="true" />
             </span>
           </div>
-          <p className="font-display text-2xl font-extrabold tabular-nums text-[#0F172A]">
+          <p className="font-display text-2xl font-extrabold tabular-nums text-[#1A1A1A]">
             <AnimatedNumber value={dash.totalSalesToday} /> Struk
           </p>
           <CapsuleBadge tone="neutral">
@@ -200,14 +200,14 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
 
         <div className="coui-card p-4 sm:p-5 space-y-2.5 min-w-0">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#64748B] truncate">
+            <span className="text-xs font-semibold text-[#757575] truncate">
               Omzet 7 Hari
             </span>
-            <span className="w-8 h-8 rounded-xl bg-[#10B981]/[0.13] text-[#047857] flex items-center justify-center shrink-0">
+            <span className="w-8 h-8 rounded-xl bg-[#16A34A]/[0.13] text-[#15803D] flex items-center justify-center shrink-0">
               <TrendingUp className="w-4 h-4" aria-hidden="true" />
             </span>
           </div>
-          <p className="font-display text-2xl font-extrabold tabular-nums text-[#0F172A] truncate">
+          <p className="font-display text-2xl font-extrabold tabular-nums text-[#1A1A1A] truncate">
             <AnimatedNumber value={dash.total7Days} format={formatIDR} />
           </p>
           <CapsuleBadge tone="emerald">
@@ -221,14 +221,14 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
           className="btn-press coui-card p-4 sm:p-5 space-y-2.5 min-w-0 text-left hover:bg-white transition-colors"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#64748B] truncate">
+            <span className="text-xs font-semibold text-[#757575] truncate">
               Perlu Perhatian
             </span>
             <span
               className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
                 totalAlerts > 0
-                  ? 'bg-[#F59E0B]/[0.15] text-[#B45309]'
-                  : 'bg-[#10B981]/[0.13] text-[#047857]'
+                  ? 'bg-[#FF7700]/[0.15] text-[#B85200]'
+                  : 'bg-[#16A34A]/[0.13] text-[#15803D]'
               }`}
             >
               {totalAlerts > 0 ? (
@@ -238,7 +238,7 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
               )}
             </span>
           </div>
-          <p className="font-display text-2xl font-extrabold tabular-nums text-[#0F172A]">
+          <p className="font-display text-2xl font-extrabold tabular-nums text-[#1A1A1A]">
             {totalAlerts} Item
           </p>
           <CapsuleBadge tone={totalAlerts > 0 ? 'amber' : 'emerald'}>
@@ -254,14 +254,14 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
         <div className="lg:col-span-7 coui-card p-5 min-w-0">
           <div className="flex items-center justify-between gap-2 mb-3">
             <div>
-              <h2 className="font-display font-bold text-base text-[#0F172A]">
+              <h2 className="font-display font-bold text-base text-[#1A1A1A]">
                 Penjualan 7 Hari Terakhir
               </h2>
-              <p className="text-xs text-[#64748B]">
+              <p className="text-xs text-[#757575]">
                 Total omzet harian zona waktu WIB
               </p>
             </div>
-            <span className="px-3 py-1 rounded-full bg-[#F4F6FA] border border-[#0F172A]/[0.07] font-mono text-xs font-bold text-[#475569] shrink-0">
+            <span className="px-3 py-1 rounded-full bg-[#F5F5F5] border border-[#1A1A1A]/[0.07] font-mono text-xs font-bold text-[#5E5E5E] shrink-0">
               WIB
             </span>
           </div>
@@ -272,7 +272,7 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
                 <div key={i} className="flex flex-col items-center justify-end h-full gap-2 min-w-0">
                   <span
                     className={`text-[11px] font-semibold tabular-nums whitespace-nowrap ${
-                      d.isToday ? 'text-[#047857]' : 'text-[#64748B]'
+                      d.isToday ? 'text-[#15803D]' : 'text-[#757575]'
                     }`}
                   >
                     {d.inc > 0 ? formatCompactIDR(d.inc) : '0'}
@@ -284,19 +284,19 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
                     }}
                     className={`w-full max-w-[38px] rounded-full transition-all duration-300 ${
                       d.isToday
-                        ? 'bg-gradient-to-b from-[#34D399] to-[#059669] shadow-[0_8px_18px_-4px_rgba(16,185,129,0.45)]'
-                        : 'bg-gradient-to-b from-[#10B981]/30 to-[#10B981]/12 border border-[#10B981]/20'
+                        ? 'bg-[#16A34A] shadow-[0_4px_12px_-2px_rgba(22,163,74,0.32)]'
+                        : 'bg-[#16A34A]/20'
                     }`}
                   />
                 </div>
               ))}
             </div>
-            <div className="grid grid-cols-7 gap-2 sm:gap-3 mt-1.5 text-center border-t border-[#0F172A]/[0.06] pt-2.5">
+            <div className="grid grid-cols-7 gap-2 sm:gap-3 mt-1.5 text-center border-t border-[#1A1A1A]/[0.06] pt-2.5">
               {dash.last7Days.map((d, i) => (
                 <span
                   key={i}
                   className={`text-xs ${
-                    d.isToday ? 'text-[#047857] font-bold' : 'text-[#64748B] font-medium'
+                    d.isToday ? 'text-[#15803D] font-bold' : 'text-[#757575] font-medium'
                   }`}
                 >
                   {d.label}
@@ -310,10 +310,10 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
           <div className="coui-card p-5">
             <div className="flex items-center justify-between mb-3 gap-2">
               <div>
-                <h2 className="font-display font-bold text-base text-[#0F172A]">
+                <h2 className="font-display font-bold text-base text-[#1A1A1A]">
                   Transaksi Terbaru
                 </h2>
-                <p className="text-xs text-[#64748B]">
+                <p className="text-xs text-[#757575]">
                   {dash.recentSales.length} penjualan terakhir
                 </p>
               </div>
@@ -327,7 +327,7 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
             </div>
 
             {dash.recentSales.length === 0 ? (
-              <p className="text-xs text-[#64748B] py-6 text-center rounded-2xl bg-[#F4F6FA]">
+              <p className="text-xs text-[#757575] py-6 text-center rounded-2xl bg-[#F5F5F5]">
                 Belum ada transaksi.
               </p>
             ) : (
@@ -348,10 +348,10 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
                       className="coui-list-row surface-row-hover w-full min-h-[52px] text-left px-3.5 py-2.5 flex items-center justify-between gap-2.5 transition-colors"
                     >
                       <div className="min-w-0">
-                        <p className="font-mono font-semibold text-xs text-[#0F172A] truncate">
+                        <p className="font-mono font-semibold text-xs text-[#1A1A1A] truncate">
                           {s.invoiceNo}
                         </p>
-                        <div className="flex items-center gap-1.5 mt-1 text-[11.5px] text-[#64748B] flex-wrap">
+                        <div className="flex items-center gap-1.5 mt-1 text-[11.5px] text-[#757575] flex-wrap">
                           <span>{formatDateTimeID(s.createdAt)}</span>
                           <CapsuleBadge tone={payTone} className="!py-0.5 !px-2 !text-[11px]">
                             {s.paymentMethod === 'Tunai' ? 'Cash' : s.paymentMethod}
@@ -359,7 +359,7 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
                           {itemCount > 0 && <span>&bull; {itemCount} item</span>}
                         </div>
                       </div>
-                      <span className="font-display font-extrabold text-sm text-[#047857] tabular-nums shrink-0">
+                      <span className="font-display font-extrabold text-sm text-[#15803D] tabular-nums shrink-0">
                         {formatIDR(s.total)}
                       </span>
                     </button>
@@ -372,10 +372,10 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
           <div className="coui-card p-5">
             <div className="flex items-center justify-between mb-3 gap-2">
               <div>
-                <h2 className="font-display font-bold text-base text-[#0F172A]">
+                <h2 className="font-display font-bold text-base text-[#1A1A1A]">
                   Pengingat Penting
                 </h2>
-                <p className="text-xs text-[#64748B]">
+                <p className="text-xs text-[#757575]">
                   Stok menipis, kadaluarsa &amp; tagihan
                 </p>
               </div>
@@ -385,7 +385,7 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
             </div>
 
             {totalAlerts === 0 ? (
-              <div className="rounded-2xl bg-[#10B981]/[0.10] px-4 py-3 flex items-center gap-2.5 text-xs font-semibold text-[#047857]">
+              <div className="rounded-2xl bg-[#16A34A]/[0.10] px-4 py-3 flex items-center gap-2.5 text-xs font-semibold text-[#15803D]">
                 <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Semua stok, ED, dan faktur dalam kondisi aman.</span>
               </div>
@@ -395,10 +395,10 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
                   <button
                     type="button"
                     onClick={() => onNavigate('pengingat')}
-                    className="coui-list-row surface-row-hover w-full min-h-[48px] text-left px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-[#991B1B]"
+                    className="coui-list-row surface-row-hover w-full min-h-[48px] text-left px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-[#B7271D]"
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
-                      <AlertTriangle className="w-4 h-4 shrink-0 text-[#DC2626]" aria-hidden="true" />
+                      <AlertTriangle className="w-4 h-4 shrink-0 text-[#DB382C]" aria-hidden="true" />
                       <span className="truncate">
                         {dash.expiringCount} obat kadaluarsa / ED &le; 30 hari
                       </span>
@@ -410,10 +410,10 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
                   <button
                     type="button"
                     onClick={() => onNavigate('pengingat')}
-                    className="coui-list-row surface-row-hover w-full min-h-[48px] text-left px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-[#92400E]"
+                    className="coui-list-row surface-row-hover w-full min-h-[48px] text-left px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-[#8F4100]"
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
-                      <Package className="w-4 h-4 shrink-0 text-[#D97706]" aria-hidden="true" />
+                      <Package className="w-4 h-4 shrink-0 text-[#B85200]" aria-hidden="true" />
                       <span className="truncate">
                         {dash.lowStockCount} obat stok menipis / habis (&lt; 10)
                       </span>
@@ -425,10 +425,10 @@ export const BerandaScreen: React.FC<{ onNavigate: (tab: string) => void }> = ({
                   <button
                     type="button"
                     onClick={() => onNavigate('pbf')}
-                    className="coui-list-row surface-row-hover w-full min-h-[48px] text-left px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-[#0369A1]"
+                    className="coui-list-row surface-row-hover w-full min-h-[48px] text-left px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs font-semibold text-[#0062CC]"
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
-                      <TrendingUp className="w-4 h-4 shrink-0 text-[#007AFF]" aria-hidden="true" />
+                      <TrendingUp className="w-4 h-4 shrink-0 text-[#0080FF]" aria-hidden="true" />
                       <span className="truncate">
                         {dash.creditPbfCount} faktur PBF kredit belum lunas
                       </span>

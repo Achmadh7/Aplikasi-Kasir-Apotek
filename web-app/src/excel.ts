@@ -1,5 +1,17 @@
 import type * as XLSX from 'xlsx-js-style';
-import type { Purchase, PurchaseItem, Supplier } from './types';
+import type {
+  Medicine,
+  Purchase,
+  PurchaseItem,
+  Sale,
+  SaleItem,
+  Supplier,
+} from './types.ts';
+import {
+  getTimestampMs,
+  jakartaDayStartMillis,
+  jakartaMonthStartMillis,
+} from './types.ts';
 
 export interface ExportXlsxOptions {
   title?: string;
@@ -434,6 +446,98 @@ export function buildSupplierExportRows(
         'Kontak / WhatsApp': s.contact || '',
         'Jumlah Faktur': stats.invoiceCount,
         'Total Belanja (Rp)': stats.totalSpend,
+      };
+    });
+}
+
+export type LabaPeriod = 'today' | 'month' | 'last30' | 'all';
+
+export function getLabaPeriodBounds(period: LabaPeriod): {
+  start: number;
+  end: number;
+  label: string;
+} {
+  const startToday = jakartaDayStartMillis(0);
+  const endToday = jakartaDayStartMillis(1);
+  if (period === 'today') {
+    return { start: startToday, end: endToday, label: 'Hari Ini' };
+  }
+  if (period === 'month') {
+    return { start: jakartaMonthStartMillis(), end: endToday, label: 'Bulan Ini' };
+  }
+  if (period === 'last30') {
+    return { start: jakartaDayStartMillis(-29), end: endToday, label: '30 Hari Terakhir' };
+  }
+  return { start: 0, end: Number.MAX_SAFE_INTEGER, label: 'Semua Waktu' };
+}
+
+export function buildStockExportRows(
+  medicines: Medicine[]
+): Record<string, string | number>[] {
+  return medicines
+    .filter((m) => !m.terhapus)
+    .map((m) => ({
+      'Nama Obat': m.name,
+      Golongan: m.category,
+      'Jenis Obat': m.medicineType || '',
+      Satuan: m.unit,
+      'Harga Beli': m.buyPrice,
+      'Harga Jual Ecer': m.sellPrice,
+      'Harga Grosir': m.wholesalePrice,
+      Stok: m.stock,
+      'Kadaluarsa (YYYY-MM-DD)': m.expiryDate || '',
+      Barcode: m.barcode || '',
+      'Nilai Stok (Rp)': m.buyPrice * m.stock,
+    }));
+}
+
+export function buildLabaExportRows(
+  medicines: Medicine[],
+  sales: Sale[],
+  saleItems: SaleItem[],
+  start: number,
+  end: number
+): Record<string, string | number>[] {
+  const inPeriod = (iso: string) => {
+    const t = getTimestampMs(iso);
+    return t > 0 && t >= start && t < end;
+  };
+  const saleIds = new Set(
+    sales.filter((s) => !s.terhapus && inPeriod(s.createdAt)).map((s) => s.id)
+  );
+  const medById = new Map(medicines.map((m) => [m.id, m]));
+  const byMedMap = new Map<
+    string,
+    { name: string; category: string; qty: number; revenue: number; hpp: number }
+  >();
+  for (const it of saleItems) {
+    if (it.terhapus || !saleIds.has(it.saleId)) continue;
+    const key = it.medicineId > 0 ? String(it.medicineId) : `name:${it.medicineName}`;
+    const med = medById.get(it.medicineId);
+    const cur = byMedMap.get(key) || {
+      name: med?.name || it.medicineName,
+      category: med?.category || it.category || 'Umum',
+      qty: 0,
+      revenue: 0,
+      hpp: 0,
+    };
+    cur.qty += it.qty;
+    cur.revenue += it.subtotal;
+    cur.hpp += it.qty * (it.buyPrice || 0);
+    byMedMap.set(key, cur);
+  }
+  return Array.from(byMedMap.values())
+    .sort((a, b) => b.revenue - a.revenue)
+    .map((m) => {
+      const laba = m.revenue - m.hpp;
+      return {
+        'Nama Obat': m.name,
+        Kategori: m.category,
+        'Qty Terjual': m.qty,
+        'Omzet (Rp)': m.revenue,
+        'HPP (Rp)': m.hpp,
+        'Laba Kotor (Rp)': laba,
+        'Margin (%)': m.revenue > 0 ? laba / m.revenue : 0,
       };
     });
 }

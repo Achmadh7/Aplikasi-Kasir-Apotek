@@ -8,7 +8,7 @@ export const PageSkeleton: React.FC<{ tab?: string }> = ({ tab = 'beranda' }) =>
   const isPos = tab === 'kasir';
   const isLaba = tab === 'laba';
   const isList = ['stok', 'riwayat', 'pbf', 'keuangan', 'pengingat'].includes(tab);
-  const isPanel = tab === 'backup';
+  const isPanel = tab === 'backup' || tab === 'ekspor';
   const isAuthority = tab === 'authority';
 
   return (
@@ -33,7 +33,7 @@ export const PageSkeleton: React.FC<{ tab?: string }> = ({ tab = 'beranda' }) =>
             {Array.from({ length: 6 }).map((_, i) => (
               <div
                 key={i}
-                className="rounded-[20px] border border-[#0F172A]/[0.06] bg-[#F8FAFC] p-4 space-y-2.5"
+                className="rounded-[20px] border border-[#1A1A1A]/[0.06] bg-[#FAFAFA] p-4 space-y-2.5"
               >
                 <Bone className="h-4 w-3/4" />
                 <Bone className="h-3 w-1/2" />
@@ -165,7 +165,7 @@ export const AppBootSkeleton: React.FC = () => (
     </header>
 
     <aside className="relative z-10 hidden xl:flex xl:sticky xl:top-4 xl:h-[calc(100dvh-2rem)] xl:w-64 rounded-[28px] liquid-glass p-4 flex-col shrink-0">
-      <div className="flex items-center gap-3 pb-4 mb-4 border-b border-[#0F172A]/[0.07]">
+      <div className="flex items-center gap-3 pb-4 mb-4 border-b border-[#1A1A1A]/[0.07]">
         <Bone className="w-10 h-10 rounded-2xl shrink-0" />
         <div className="space-y-1.5 flex-1">
           <Bone className="h-4 w-28" />

@@ -12,7 +12,9 @@ import {
   saveHeldTransactions,
 } from '../src/kasirDrafts.ts';
 import {
+  buildLabaExportRows,
   buildPbfExportData,
+  buildStockExportRows,
   buildSupplierExportRows,
   parseMedicineSpreadsheet,
   sanitizeExcelCellValue,
@@ -1851,5 +1853,114 @@ test('buildPbfExportData and buildSupplierExportRows build sorted recap sheets a
     { 'Nama Supplier': 'PT Baru', 'Kontak / WhatsApp': '', 'Jumlah Faktur': 0, 'Total Belanja (Rp)': 0 },
     { 'Nama Supplier': 'PT Enseval', 'Kontak / WhatsApp': '0812', 'Jumlah Faktur': 2, 'Total Belanja (Rp)': 361000 },
   ]);
+});
+
+test('buildStockExportRows skips deleted medicines and computes stock value', () => {
+  const rows = buildStockExportRows([
+    {
+      id: 1,
+      remoteId: 'obat-1',
+      updatedAt: 100,
+      terhapus: false,
+      name: 'Paracetamol 500mg',
+      category: 'Obat Bebas',
+      medicineType: 'Analgesik & Antipiretik',
+      unit: 'Strip',
+      buyPrice: 2500,
+      sellPrice: 4000,
+      wholesalePrice: 3500,
+      stock: 10,
+      expiryDate: '2027-12-31',
+      barcode: '899001',
+      createdAt: '2026-12-01T00:00:00.000Z',
+    },
+    {
+      id: 2,
+      remoteId: 'obat-del',
+      updatedAt: 200,
+      terhapus: true,
+      name: 'Obat Terhapus',
+      category: 'Obat Keras',
+      unit: 'Box',
+      buyPrice: 9000,
+      sellPrice: 12000,
+      wholesalePrice: 11000,
+      stock: 5,
+      expiryDate: null,
+      barcode: null,
+      createdAt: '2026-12-01T00:00:00.000Z',
+    },
+  ]);
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows[0], {
+    'Nama Obat': 'Paracetamol 500mg',
+    Golongan: 'Obat Bebas',
+    'Jenis Obat': 'Analgesik & Antipiretik',
+    Satuan: 'Strip',
+    'Harga Beli': 2500,
+    'Harga Jual Ecer': 4000,
+    'Harga Grosir': 3500,
+    Stok: 10,
+    'Kadaluarsa (YYYY-MM-DD)': '2027-12-31',
+    Barcode: '899001',
+    'Nilai Stok (Rp)': 25000,
+  });
+});
+
+test('buildLabaExportRows filters by range, skips deleted records, and sorts by revenue desc', () => {
+  const medicines = [
+    {
+      id: 1,
+      remoteId: 'm-1',
+      updatedAt: 1,
+      terhapus: false,
+      name: 'Amoxicillin 500mg',
+      category: 'Obat Keras',
+      unit: 'Strip',
+      buyPrice: 3000,
+      sellPrice: 6000,
+      wholesalePrice: 5500,
+      stock: 20,
+      expiryDate: null,
+      barcode: null,
+      createdAt: '',
+    },
+  ];
+  const sales = [
+    { id: 10, remoteId: 's-10', updatedAt: 1, terhapus: false, invoiceNo: 'INV-1', total: 60000, paymentMethod: 'Tunai', amountPaid: 60000, changeAmount: 0, createdAt: '2026-12-15T10:00:00+07:00' },
+    { id: 11, remoteId: 's-11', updatedAt: 1, terhapus: false, invoiceNo: 'INV-2', total: 100000, paymentMethod: 'QRIS', amountPaid: 100000, changeAmount: 0, createdAt: '2026-11-01T10:00:00+07:00' },
+    { id: 12, remoteId: 's-12', updatedAt: 1, terhapus: true, invoiceNo: 'INV-DEL', total: 50000, paymentMethod: 'Tunai', amountPaid: 50000, changeAmount: 0, createdAt: '2026-12-16T10:00:00+07:00' },
+  ];
+  const saleItems = [
+    { id: 1, saleId: 10, saleRemoteId: 's-10', medicineId: 1, medicineRemoteId: 'm-1', medicineName: 'Amox', category: 'Umum', unit: 'Strip', qty: 5, price: 6000, priceType: 'ECER', buyPrice: 3000, subtotal: 30000, remoteId: 'si-1', updatedAt: 1, terhapus: false },
+    { id: 2, saleId: 10, saleRemoteId: 's-10', medicineId: 0, medicineRemoteId: '', medicineName: 'Racikan Khusus', category: 'Racikan', unit: 'Bungkus', qty: 2, price: 20000, priceType: 'ECER', buyPrice: 12000, subtotal: 40000, remoteId: 'si-2', updatedAt: 1, terhapus: false },
+    { id: 3, saleId: 10, saleRemoteId: 's-10', medicineId: 1, medicineRemoteId: 'm-1', medicineName: 'Amox', category: 'Umum', unit: 'Strip', qty: 9, price: 6000, priceType: 'ECER', buyPrice: 3000, subtotal: 54000, remoteId: 'si-3', updatedAt: 2, terhapus: true },
+    { id: 4, saleId: 11, saleRemoteId: 's-11', medicineId: 1, medicineRemoteId: 'm-1', medicineName: 'Amox', category: 'Umum', unit: 'Strip', qty: 10, price: 10000, priceType: 'ECER', buyPrice: 3000, subtotal: 100000, remoteId: 'si-4', updatedAt: 1, terhapus: false },
+    { id: 5, saleId: 12, saleRemoteId: 's-12', medicineId: 1, medicineRemoteId: 'm-1', medicineName: 'Amox', category: 'Umum', unit: 'Strip', qty: 1, price: 50000, priceType: 'ECER', buyPrice: 3000, subtotal: 50000, remoteId: 'si-5', updatedAt: 1, terhapus: false },
+  ];
+
+  const startDec = new Date('2026-12-01T00:00:00+07:00').getTime();
+  const endDec = new Date('2027-01-01T00:00:00+07:00').getTime();
+  const rows = buildLabaExportRows(medicines, sales, saleItems, startDec, endDec);
+
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows[0], {
+    'Nama Obat': 'Racikan Khusus',
+    Kategori: 'Racikan',
+    'Qty Terjual': 2,
+    'Omzet (Rp)': 40000,
+    'HPP (Rp)': 24000,
+    'Laba Kotor (Rp)': 16000,
+    'Margin (%)': 0.4,
+  });
+  assert.deepEqual(rows[1], {
+    'Nama Obat': 'Amoxicillin 500mg',
+    Kategori: 'Obat Keras',
+    'Qty Terjual': 5,
+    'Omzet (Rp)': 30000,
+    'HPP (Rp)': 15000,
+    'Laba Kotor (Rp)': 15000,
+    'Margin (%)': 0.5,
+  });
 });
 

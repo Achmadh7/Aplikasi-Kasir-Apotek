@@ -41,11 +41,11 @@ interface FeedbackContextValue {
 const FeedbackContext = createContext<FeedbackContextValue | null>(null);
 
 const TOAST_TONES: Record<ToastType, string> = {
-  success: 'bg-[#10B981]/[0.14] text-[#047857]',
-  loading: 'bg-[#007AFF]/[0.12] text-[#0369A1]',
-  warning: 'bg-[#F59E0B]/[0.16] text-[#92400E]',
-  error: 'bg-[#EF4444]/[0.14] text-[#991B1B]',
-  info: 'bg-[#0F172A]/[0.07] text-[#334155]',
+  success: 'bg-[#16A34A]/[0.14] text-[#15803D]',
+  loading: 'bg-[#0080FF]/[0.12] text-[#0062CC]',
+  warning: 'bg-[#FF7700]/[0.16] text-[#8F4100]',
+  error: 'bg-[#EB3B2F]/[0.14] text-[#B7271D]',
+  info: 'bg-[#1A1A1A]/[0.07] text-[#474747]',
 };
 
 export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -176,11 +176,11 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 <Icon className={`w-4 h-4 ${t.type === 'loading' ? 'animate-spin' : ''}`} />
               </span>
               <div className="flex-1 min-w-0">
-                <p className="text-[13px] font-bold leading-snug text-[#0F172A] break-words">
+                <p className="text-[13px] font-bold leading-snug text-[#1A1A1A] break-words">
                   {t.message}
                 </p>
                 {t.detail && (
-                  <p className="text-xs text-[#64748B] leading-snug mt-0.5 break-words">
+                  <p className="text-xs text-[#757575] leading-snug mt-0.5 break-words">
                     {t.detail}
                   </p>
                 )}
@@ -188,7 +188,7 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               <button
                 type="button"
                 onClick={() => dismissToast(t.id)}
-                className="btn-press min-w-[40px] min-h-[40px] -mr-1 flex items-center justify-center rounded-full text-[#64748B] hover:text-[#0F172A] hover:bg-[#0F172A]/[0.06] shrink-0"
+                className="btn-press min-w-[40px] min-h-[40px] -mr-1 flex items-center justify-center rounded-full text-[#757575] hover:text-[#1A1A1A] hover:bg-[#1A1A1A]/[0.06] shrink-0"
                 aria-label="Tutup notifikasi"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
@@ -212,17 +212,17 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               <div
                 className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${
                   confirmState.danger
-                    ? 'bg-[#EF4444]/[0.13] text-[#DC2626]'
-                    : 'bg-[#10B981]/[0.13] text-[#059669]'
+                    ? 'bg-[#EB3B2F]/[0.13] text-[#DB382C]'
+                    : 'bg-[#16A34A]/[0.13] text-[#16A34A]'
                 }`}
               >
                 <AlertTriangle className="w-5 h-5" aria-hidden="true" />
               </div>
               <div>
-                <h2 id="confirm-modal-title" className="font-display font-bold text-[#0F172A] text-lg">
+                <h2 id="confirm-modal-title" className="font-display font-bold text-[#1A1A1A] text-lg">
                   {confirmState.title}
                 </h2>
-                <p className="text-sm text-[#475569] mt-1 leading-relaxed">{confirmState.message}</p>
+                <p className="text-sm text-[#5E5E5E] mt-1 leading-relaxed">{confirmState.message}</p>
               </div>
             </div>
             <div className="flex justify-end gap-2.5 pt-1">
@@ -242,7 +242,7 @@ export const FeedbackProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 }}
                 className={`btn-press min-h-[44px] px-5 py-2 rounded-full text-sm font-bold text-white shadow-md ${
                   confirmState.danger
-                    ? 'bg-gradient-to-b from-[#EF4444] to-[#DC2626] hover:from-[#DC2626] hover:to-[#B91C1C]'
+                    ? 'bg-[#DB382C] hover:bg-[#B7271D]'
                     : 'coui-btn-primary'
                 }`}
               >

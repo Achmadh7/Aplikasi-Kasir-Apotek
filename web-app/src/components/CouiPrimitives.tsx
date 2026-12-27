@@ -11,12 +11,12 @@ export const CouiSwitch: React.FC<{
     aria-checked={checked}
     aria-label={ariaLabel}
     onClick={onToggle}
-    className={`relative inline-flex h-[26px] w-[46px] shrink-0 items-center rounded-full p-[3px] transition-colors duration-200 ease-[cubic-bezier(0.22,1.25,0.36,1)] ${
-      checked ? 'bg-[#059669]' : 'bg-[#CBD5E1]'
+    className={`relative inline-flex h-[26px] w-[46px] shrink-0 items-center rounded-full p-[3px] transition-colors duration-200 ease-[cubic-bezier(0.3,0,0.1,1)] ${
+      checked ? 'bg-[#16A34A]' : 'bg-[rgba(0,0,0,0.16)]'
     }`}
   >
     <span
-      className={`inline-block h-5 w-5 rounded-full bg-white shadow-[0_2px_6px_rgba(15,23,42,0.22)] transition-transform duration-200 ease-[cubic-bezier(0.22,1.25,0.36,1)] ${
+      className={`inline-block h-5 w-5 rounded-full bg-white shadow-[0_2px_4px_rgba(0,0,0,0.18)] transition-transform duration-200 ease-[cubic-bezier(0.3,0,0.1,1)] ${
         checked ? 'translate-x-5' : 'translate-x-0'
       }`}
     />
@@ -48,7 +48,7 @@ export function LiquidSegmentedControl<T extends string>({
     <div
       role="group"
       aria-label={ariaLabel}
-      className={`inline-flex flex-wrap items-center gap-1 rounded-full bg-[#F1F5F9]/90 border border-[#0F172A]/[0.08] p-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.04)] ${className}`}
+      className={`inline-flex flex-wrap items-center gap-1 rounded-full bg-[rgba(0,0,0,0.06)] p-1 ${className}`}
     >
       {options.map((opt) => {
         const active = value === opt.id;
@@ -62,15 +62,15 @@ export function LiquidSegmentedControl<T extends string>({
               compact ? 'min-h-[38px] px-3 py-1.5' : 'min-h-[42px] px-3.5 py-2'
             } rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap ${
               active
-                ? 'bg-white text-[#047857] font-bold shadow-[0_4px_12px_-3px_rgba(15,23,42,0.14),0_1px_2px_rgba(15,23,42,0.06)] ring-1 ring-[#0F172A]/[0.06]'
-                : 'text-[#475569] hover:text-[#0F172A]'
+                ? 'bg-white text-[#15803D] font-bold shadow-[0_1px_3px_rgba(0,0,0,0.10)]'
+                : 'text-[#5E5E5E] hover:text-[#1A1A1A]'
             }`}
           >
             <span>{opt.label}</span>
             {opt.badge !== undefined && (
               <span
                 className={`px-1.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums leading-none ${
-                  active ? 'bg-[#10B981]/15 text-[#047857]' : 'bg-[#E2E8F0]/80 text-[#475569]'
+                  active ? 'bg-[#16A34A]/15 text-[#15803D]' : 'bg-[rgba(0,0,0,0.08)] text-[#5E5E5E]'
                 }`}
               >
                 {opt.badge}
@@ -86,11 +86,11 @@ export function LiquidSegmentedControl<T extends string>({
 export type BadgeTone = 'emerald' | 'blue' | 'amber' | 'red' | 'neutral';
 
 const BADGE_CLASSES: Record<BadgeTone, string> = {
-  emerald: 'bg-[#10B981]/[0.13] text-[#047857]',
-  blue: 'bg-[#007AFF]/[0.12] text-[#0369A1]',
-  amber: 'bg-[#F59E0B]/[0.15] text-[#92400E]',
-  red: 'bg-[#EF4444]/[0.13] text-[#991B1B]',
-  neutral: 'bg-[#0F172A]/[0.06] text-[#475569]',
+  emerald: 'bg-[#16A34A]/[0.15] text-[#15803D]',
+  blue: 'bg-[#0080FF]/[0.12] text-[#0062CC]',
+  amber: 'bg-[#FAE7D6] text-[#8F4100]',
+  red: 'bg-[#EB3B2F]/[0.12] text-[#B7271D]',
+  neutral: 'bg-[rgba(0,0,0,0.06)] text-[#5E5E5E]',
 };
 
 export const CapsuleBadge: React.FC<{

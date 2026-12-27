@@ -1,40 +1,20 @@
 import React, { useState, useMemo } from 'react';
 import { useStore } from '../store';
-import { exportRowsToXlsx } from '../excel';
-import {
-  formatIDR,
-  jakartaDayStartMillis,
-  jakartaMonthStartMillis,
-  getTimestampMs,
-  dayKeyID,
-  formatLocaleDateTimeWIB,
-} from '../types';
+import { LabaPeriod, getLabaPeriodBounds } from '../excel';
+import { formatIDR, getTimestampMs } from '../types';
 import { PageHeader, useJakartaDayKey } from './ScreenShared';
 import { LiquidSegmentedControl } from './CouiPrimitives';
 import { AnimatedNumber } from './AnimatedNumber';
 import { useIsMdUp, useProgressiveList, ListPaginationFooter } from './ProgressiveList';
-import { Download } from 'lucide-react';
 
 export const LabaScreen: React.FC = () => {
   const { medicines, sales, saleItems, cashEntries } = useStore();
   const todayKey = useJakartaDayKey();
   const isMdUp = useIsMdUp();
-  const [period, setPeriod] = useState<'today' | 'month' | 'last30' | 'all'>('today');
+  const [period, setPeriod] = useState<LabaPeriod>('today');
 
   const report = useMemo(() => {
-    const startToday = jakartaDayStartMillis(0);
-    const endToday = jakartaDayStartMillis(1);
-    const startMonth = jakartaMonthStartMillis();
-    const startLast30 = jakartaDayStartMillis(-29);
-    const start =
-      period === 'today'
-        ? startToday
-        : period === 'month'
-        ? startMonth
-        : period === 'last30'
-        ? startLast30
-        : 0;
-    const end = period === 'all' ? Number.MAX_SAFE_INTEGER : endToday;
+    const { start, end } = getLabaPeriodBounds(period);
 
     const inPeriod = (iso: string) => {
       const t = getTimestampMs(iso);
@@ -108,56 +88,11 @@ export const LabaScreen: React.FC = () => {
     resetKey: period,
   });
 
-  const exportRekapExcel = () => {
-    const periodLabel =
-      period === 'today'
-        ? 'Hari Ini'
-        : period === 'month'
-          ? 'Bulan Ini'
-          : period === 'last30'
-            ? '30 Hari Terakhir'
-            : 'Semua Waktu';
-    const rows = report.byMedicine.map((m) => {
-      const laba = m.revenue - m.hpp;
-      return {
-        'Nama Obat': m.name,
-        Kategori: m.category,
-        'Qty Terjual': m.qty,
-        'Omzet (Rp)': m.revenue,
-        'HPP (Rp)': m.hpp,
-        'Laba Kotor (Rp)': laba,
-        'Margin (%)': m.revenue > 0 ? laba / m.revenue : 0,
-      };
-    });
-    exportRowsToXlsx(
-      `rekap-laba-apotek-${period}-${dayKeyID()}.xlsx`,
-      'Rekap Laba',
-      rows,
-      {
-        title: `APOTEK LESTARI - REKAP LABA & HPP (${periodLabel.toUpperCase()})`,
-        subtitle: `Dicetak: ${formatLocaleDateTimeWIB()} | Produk Terjual: ${rows.length}`,
-        currencyColumns: ['Omzet (Rp)', 'HPP (Rp)', 'Laba Kotor (Rp)'],
-        percentColumns: ['Margin (%)'],
-        sumColumns: ['Qty Terjual', 'Omzet (Rp)', 'HPP (Rp)', 'Laba Kotor (Rp)'],
-        totalRatioColumns: { 'Margin (%)': ['Laba Kotor (Rp)', 'Omzet (Rp)'] },
-      }
-    );
-  };
-
   return (
     <div className="space-y-4">
       <PageHeader
         title="Laporan Laba & HPP"
         subtitle="Perhitungan Laba Kotor (Omzet - HPP snapshot) & Laba Bersih"
-        action={
-          <button
-            type="button"
-            onClick={exportRekapExcel}
-            className="btn-press coui-btn-primary min-h-[42px] px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5"
-          >
-            <Download className="w-4 h-4" aria-hidden="true" /> Ekspor Rekap Excel
-          </button>
-        }
       />
 
       <div>
@@ -176,67 +111,67 @@ export const LabaScreen: React.FC = () => {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="coui-card p-5 space-y-1">
-          <span className="text-xs font-semibold text-[#64748B]">Total Penjualan (Omzet)</span>
-          <p className="font-display text-2xl font-extrabold text-[#0F172A] tabular-nums">
+          <span className="text-xs font-semibold text-[#757575]">Total Penjualan (Omzet)</span>
+          <p className="font-display text-2xl font-extrabold text-[#1A1A1A] tabular-nums">
             <AnimatedNumber value={report.revenue} format={formatIDR} />
           </p>
-          <span className="text-xs text-[#64748B]">
+          <span className="text-xs text-[#757575]">
             {report.transactionCount} transaksi &bull; {report.itemsSold} unit
           </span>
         </div>
         <div className="coui-card p-5 space-y-1">
-          <span className="text-xs font-semibold text-[#64748B]">HPP (Modal Obat Terjual)</span>
-          <p className="font-display text-2xl font-extrabold text-[#D97706] tabular-nums">
+          <span className="text-xs font-semibold text-[#757575]">HPP (Modal Obat Terjual)</span>
+          <p className="font-display text-2xl font-extrabold text-[#B85200] tabular-nums">
             <AnimatedNumber value={report.hpp} format={formatIDR} />
           </p>
-          <span className="text-xs text-[#64748B]">
+          <span className="text-xs text-[#757575]">
             Laba Kotor: {formatIDR(report.grossProfit)} ({report.grossMarginPct.toFixed(1)}%)
           </span>
         </div>
         <div className="coui-card p-5 space-y-1">
-          <span className="text-xs font-semibold text-[#64748B]">Biaya Operasional</span>
-          <p className="font-display text-2xl font-extrabold text-[#DC2626] tabular-nums">
+          <span className="text-xs font-semibold text-[#757575]">Biaya Operasional</span>
+          <p className="font-display text-2xl font-extrabold text-[#DB382C] tabular-nums">
             <AnimatedNumber value={report.operationalExpense} format={formatIDR} />
           </p>
-          <span className="text-xs text-[#64748B]">
+          <span className="text-xs text-[#757575]">
             Kas keluar selain Beli Stok ({formatIDR(report.stockPurchaseExpense)})
           </span>
         </div>
         <div className="coui-card p-5 space-y-1">
-          <span className="text-xs font-semibold text-[#64748B]">Laba Bersih</span>
-          <p className="font-display text-2xl font-extrabold text-[#047857] tabular-nums">
+          <span className="text-xs font-semibold text-[#757575]">Laba Bersih</span>
+          <p className="font-display text-2xl font-extrabold text-[#15803D] tabular-nums">
             <AnimatedNumber value={report.netProfit} format={formatIDR} />
           </p>
-          <span className="text-xs text-[#64748B]">
+          <span className="text-xs text-[#757575]">
             Margin Bersih: {report.marginPct.toFixed(1)}%
           </span>
         </div>
       </div>
 
       <div className="coui-card overflow-hidden">
-        <div className="px-5 py-4 font-display font-bold text-base text-[#0F172A] border-b border-[#0F172A]/[0.07]">
+        <div className="px-5 py-4 font-display font-bold text-base text-[#1A1A1A] border-b border-[#1A1A1A]/[0.07]">
           Rincian Penjualan &amp; Laba per Obat ({report.byMedicine.length} jenis)
         </div>
         {report.byMedicine.length === 0 ? (
           <div className="py-12 px-4 text-center space-y-2">
-            <p className="font-display text-sm font-bold text-[#0F172A]">Belum ada data penjualan di periode ini</p>
-            <p className="text-xs text-[#64748B]">Pilih periode lain atau selesaikan transaksi di Kasir.</p>
+            <p className="font-display text-sm font-bold text-[#1A1A1A]">Belum ada data penjualan di periode ini</p>
+            <p className="text-xs text-[#757575]">Pilih periode lain atau selesaikan transaksi di Kasir.</p>
           </div>
         ) : !isMdUp ? (
-          <div className="divide-y divide-[#0F172A]/[0.06]">
+          <div className="divide-y divide-[#1A1A1A]/[0.06]">
             {labaPager.visibleItems.map((m, i) => (
               <div key={i} className="cv-card p-4 space-y-1.5">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="font-bold text-sm text-[#0F172A] break-words">{m.name}</p>
-                    <p className="text-xs text-[#64748B]">{m.category} &bull; Terjual {m.qty}</p>
+                    <p className="font-bold text-sm text-[#1A1A1A] break-words">{m.name}</p>
+                    <p className="text-xs text-[#757575]">{m.category} &bull; Terjual {m.qty}</p>
                   </div>
-                  <p className="font-display font-extrabold text-sm text-[#047857] tabular-nums shrink-0">
+                  <p className="font-display font-extrabold text-sm text-[#15803D] tabular-nums shrink-0">
                     {formatIDR(m.revenue - m.hpp)}
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B] tabular-nums">
-                  <span>Omzet: <strong className="text-[#0F172A]">{formatIDR(m.revenue)}</strong></span>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#757575] tabular-nums">
+                  <span>Omzet: <strong className="text-[#1A1A1A]">{formatIDR(m.revenue)}</strong></span>
                   <span>HPP: {formatIDR(m.hpp)}</span>
                 </div>
               </div>
@@ -249,13 +184,13 @@ export const LabaScreen: React.FC = () => {
               itemLabel="obat"
               onLoadMore={labaPager.loadMore}
               sentinelRef={labaPager.sentinelRef}
-              className="border-t border-[#0F172A]/[0.06] bg-white/50"
+              className="border-t border-[#1A1A1A]/[0.06] bg-white/50"
             />
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-[#F4F6FA] border-b border-[#0F172A]/[0.07] text-[11px] uppercase tracking-wider font-bold text-[#64748B]">
+              <thead className="bg-[#F5F5F5] border-b border-[#1A1A1A]/[0.07] text-[11px] uppercase tracking-wider font-bold text-[#757575]">
                 <tr>
                   <th className="py-3.5 px-5 whitespace-nowrap">Nama Obat</th>
                   <th className="py-3.5 px-3 whitespace-nowrap">Kategori</th>
@@ -265,17 +200,17 @@ export const LabaScreen: React.FC = () => {
                   <th className="py-3.5 px-5 text-right whitespace-nowrap">Laba Kotor</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#0F172A]/[0.06]">
+              <tbody className="divide-y divide-[#1A1A1A]/[0.06]">
                 {labaPager.visibleItems.map((m, i) => (
                   <tr key={i} className="surface-row-hover transition-colors">
-                    <td className="py-3.5 px-5 font-semibold text-[#0F172A]">{m.name}</td>
-                    <td className="py-3.5 px-3 text-xs text-[#64748B]">{m.category}</td>
-                    <td className="py-3.5 px-3 text-right font-bold text-[#0F172A] tabular-nums">{m.qty}</td>
-                    <td className="py-3.5 px-3 text-right text-[#0F172A] tabular-nums">{formatIDR(m.revenue)}</td>
-                    <td className="py-3.5 px-3 text-right text-[#64748B] tabular-nums">
+                    <td className="py-3.5 px-5 font-semibold text-[#1A1A1A]">{m.name}</td>
+                    <td className="py-3.5 px-3 text-xs text-[#757575]">{m.category}</td>
+                    <td className="py-3.5 px-3 text-right font-bold text-[#1A1A1A] tabular-nums">{m.qty}</td>
+                    <td className="py-3.5 px-3 text-right text-[#1A1A1A] tabular-nums">{formatIDR(m.revenue)}</td>
+                    <td className="py-3.5 px-3 text-right text-[#757575] tabular-nums">
                       {formatIDR(m.hpp)}
                     </td>
-                    <td className="py-3.5 px-5 text-right font-display font-bold text-[#047857] tabular-nums">
+                    <td className="py-3.5 px-5 text-right font-display font-bold text-[#15803D] tabular-nums">
                       {formatIDR(m.revenue - m.hpp)}
                     </td>
                   </tr>
@@ -290,7 +225,7 @@ export const LabaScreen: React.FC = () => {
               itemLabel="obat"
               onLoadMore={labaPager.loadMore}
               sentinelRef={labaPager.sentinelRef}
-              className="border-t border-[#0F172A]/[0.06] bg-white/50"
+              className="border-t border-[#1A1A1A]/[0.06] bg-white/50"
             />
           </div>
         )}

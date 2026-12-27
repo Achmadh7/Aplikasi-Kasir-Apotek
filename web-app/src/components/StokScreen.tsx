@@ -3,7 +3,6 @@ import { useStore } from '../store';
 import { useFeedback } from './Feedback';
 import { useIsMdUp, usePagedList, PagePaginationBar } from './ProgressiveList';
 import {
-  exportRowsToXlsx,
   exportMedicineTemplateXlsx,
   readSpreadsheetMatrix,
   parseMedicineSpreadsheet,
@@ -17,9 +16,7 @@ import {
   formatThousandID,
   cleanNumericDigits,
   filterAndRankMedicines,
-  dayKeyID,
   formatDateID,
-  formatLocaleDateTimeWIB,
   daysUntilExpiry,
 } from '../types';
 import { ModalShell, PageHeader, StockPill } from './ScreenShared';
@@ -103,42 +100,6 @@ export const StokScreen: React.FC = () => {
     }
   };
 
-  const exportMedicineSheet = (
-    filename: string,
-    title: string,
-    subtitle: string,
-    rows: Record<string, string | number>[]
-  ) => {
-    exportRowsToXlsx(filename, 'Stok Obat', rows, {
-      title,
-      subtitle,
-      currencyColumns: ['Harga Beli', 'Harga Jual Ecer', 'Harga Grosir', 'Nilai Stok (Rp)'],
-      sumColumns: ['Stok', 'Nilai Stok (Rp)'],
-    });
-  };
-
-  const handleExportExcel = () => {
-    const rows = medicines.map((m) => ({
-      'Nama Obat': m.name,
-      Golongan: m.category,
-      'Jenis Obat': m.medicineType || '',
-      Satuan: m.unit,
-      'Harga Beli': m.buyPrice,
-      'Harga Jual Ecer': m.sellPrice,
-      'Harga Grosir': m.wholesalePrice,
-      Stok: m.stock,
-      'Kadaluarsa (YYYY-MM-DD)': m.expiryDate || '',
-      Barcode: m.barcode || '',
-      'Nilai Stok (Rp)': m.buyPrice * m.stock,
-    }));
-    exportMedicineSheet(
-      `stok-apotek-lestari-${dayKeyID()}.xlsx`,
-      'APOTEK LESTARI - LAPORAN STOK OBAT',
-      `Dicetak: ${formatLocaleDateTimeWIB()} | Total SKU: ${rows.length}`,
-      rows
-    );
-  };
-
   const handleDownloadTemplate = () => {
     exportMedicineTemplateXlsx(
       'template-stok-obat-apotek-lestari.xlsx',
@@ -219,13 +180,6 @@ export const StokScreen: React.FC = () => {
             </label>
             <button
               type="button"
-              onClick={handleExportExcel}
-              className="btn-press coui-btn-soft min-h-[42px] px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5"
-            >
-              <Download className="w-3.5 h-3.5" aria-hidden="true" /> Ekspor Excel
-            </button>
-            <button
-              type="button"
               onClick={openAdd}
               className="btn-press coui-btn-primary min-h-[42px] px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5"
             >
@@ -236,12 +190,12 @@ export const StokScreen: React.FC = () => {
       />
 
       {msg && (
-        <div className="coui-card px-4 py-3 bg-[#ECFDF5]/95 border-[#10B981]/25 text-xs sm:text-sm text-[#047857] font-semibold flex items-center justify-between gap-2">
+        <div className="coui-card px-4 py-3 bg-[#EAF6EE]/95 border-[#16A34A]/25 text-xs sm:text-sm text-[#15803D] font-semibold flex items-center justify-between gap-2">
           <span>{msg}</span>
           <button
             type="button"
             onClick={() => setMsg(null)}
-            className="btn-press px-3 py-1.5 rounded-full bg-white text-xs font-bold text-[#047857] shrink-0"
+            className="btn-press px-3 py-1.5 rounded-full bg-white text-xs font-bold text-[#15803D] shrink-0"
           >
             Tutup
           </button>
@@ -249,8 +203,8 @@ export const StokScreen: React.FC = () => {
       )}
 
       <div className="coui-card p-3.5 sm:p-4 flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-2.5 flex-1 min-w-[220px] rounded-full bg-white border border-[#0F172A]/[0.12] px-3.5 min-h-[44px] focus-within:border-[#059669] focus-within:ring-2 focus-within:ring-[#10B981]/20">
-          <Search className="w-4 h-4 text-[#64748B] shrink-0" aria-hidden="true" />
+        <div className="flex items-center gap-2.5 flex-1 min-w-[220px] rounded-full bg-white border border-[#1A1A1A]/[0.12] px-3.5 min-h-[44px] focus-within:border-[#16A34A] focus-within:ring-2 focus-within:ring-[#16A34A]/20">
+          <Search className="w-4 h-4 text-[#757575] shrink-0" aria-hidden="true" />
           <input
             ref={searchInputRef}
             type="text"
@@ -265,7 +219,7 @@ export const StokScreen: React.FC = () => {
               }
             }}
             placeholder="Cari nama obat, golongan, atau jenis..."
-            className="flex-1 min-w-0 bg-transparent text-sm text-[#0F172A] placeholder:text-[#64748B] focus:outline-none"
+            className="flex-1 min-w-0 bg-transparent text-sm text-[#1A1A1A] placeholder:text-[#757575] focus:outline-none"
           />
           {search && (
             <button
@@ -275,7 +229,7 @@ export const StokScreen: React.FC = () => {
                 searchInputRef.current?.focus();
               }}
               aria-label="Hapus pencarian"
-              className="btn-press w-8 h-8 flex items-center justify-center rounded-full text-[#64748B] hover:text-[#0F172A] hover:bg-[#0F172A]/[0.06]"
+              className="btn-press w-8 h-8 flex items-center justify-center rounded-full text-[#757575] hover:text-[#1A1A1A] hover:bg-[#1A1A1A]/[0.06]"
             >
               <X className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -286,7 +240,7 @@ export const StokScreen: React.FC = () => {
           aria-label="Filter golongan obat"
           value={catFilter}
           onChange={(e) => setCatFilter(e.target.value)}
-          className="min-h-[42px] px-4 py-2 rounded-full bg-white border border-[#0F172A]/[0.12] text-xs font-semibold text-[#0F172A] focus:outline-none focus:border-[#059669]"
+          className="min-h-[42px] px-4 py-2 rounded-full bg-white border border-[#1A1A1A]/[0.12] text-xs font-semibold text-[#1A1A1A] focus:outline-none focus:border-[#16A34A]"
         >
           <option value="Semua">Semua Golongan</option>
           {categoryOptions.map((c) => (
@@ -320,7 +274,7 @@ export const StokScreen: React.FC = () => {
       {!isMdUp ? (
         <div className="space-y-2.5">
           {filtered.length === 0 ? (
-            <div className="coui-card py-10 text-center text-[#64748B] text-sm">
+            <div className="coui-card py-10 text-center text-[#757575] text-sm">
               Tidak ada data obat yang cocok.
             </div>
           ) : (
@@ -334,20 +288,20 @@ export const StokScreen: React.FC = () => {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <p className="font-bold text-sm text-[#0F172A] leading-snug break-words">{m.name}</p>
-                        <p className="text-xs text-[#64748B] mt-0.5">
+                        <p className="font-bold text-sm text-[#1A1A1A] leading-snug break-words">{m.name}</p>
+                        <p className="text-xs text-[#757575] mt-0.5">
                           {m.category} &bull; {m.unit}
                           {m.medicineType ? ` • ${m.medicineType}` : ''}
                         </p>
                       </div>
                       <StockPill stock={m.stock} />
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#0F172A]/[0.06] text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-[#1A1A1A]/[0.06] text-xs">
                       <div className="space-y-0.5">
-                        <p className="font-display font-extrabold text-sm text-[#047857] tabular-nums">
+                        <p className="font-display font-extrabold text-sm text-[#15803D] tabular-nums">
                           Ecer: {m.sellPrice > 0 ? formatIDR(m.sellPrice) : 'Belum diisi'}
                         </p>
-                        <p className="text-[#64748B] tabular-nums">
+                        <p className="text-[#757575] tabular-nums">
                           Beli: {m.buyPrice > 0 ? formatIDR(m.buyPrice) : '-'}
                           {m.wholesalePrice > 0 ? ` • Grosir: ${formatIDR(m.wholesalePrice)}` : ''}
                         </p>
@@ -355,10 +309,10 @@ export const StokScreen: React.FC = () => {
                           <p
                             className={
                               expDays !== null && expDays <= 0
-                                ? 'text-[#DC2626] font-bold'
+                                ? 'text-[#DB382C] font-bold'
                                 : expDays !== null && expDays <= 30
-                                ? 'text-[#D97706] font-bold'
-                                : 'text-[#64748B]'
+                                ? 'text-[#B85200] font-bold'
+                                : 'text-[#757575]'
                             }
                           >
                             ED: {formatDateID(m.expiryDate)}
@@ -388,7 +342,7 @@ export const StokScreen: React.FC = () => {
                               { title: 'Hapus Obat', danger: true, confirmLabel: 'Hapus' }
                             )
                           }
-                          className="btn-press w-10 h-10 flex items-center justify-center rounded-full bg-[#EF4444]/[0.12] text-[#DC2626]"
+                          className="btn-press w-10 h-10 flex items-center justify-center rounded-full bg-[#EB3B2F]/[0.12] text-[#DB382C]"
                           title="Hapus Obat"
                           aria-label={`Hapus ${m.name}`}
                         >
@@ -417,7 +371,7 @@ export const StokScreen: React.FC = () => {
         <div className="coui-card overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-[#F4F6FA] border-b border-[#0F172A]/[0.07] text-[11px] uppercase tracking-wider font-bold text-[#64748B]">
+              <thead className="bg-[#F5F5F5] border-b border-[#1A1A1A]/[0.07] text-[11px] uppercase tracking-wider font-bold text-[#757575]">
                 <tr>
                   <th className="py-3.5 px-5 whitespace-nowrap">Nama Obat</th>
                   <th className="py-3.5 px-3 whitespace-nowrap">Golongan / Satuan</th>
@@ -432,10 +386,10 @@ export const StokScreen: React.FC = () => {
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#0F172A]/[0.06]">
+              <tbody className="divide-y divide-[#1A1A1A]/[0.06]">
                 {filtered.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-12 text-center text-[#64748B]">
+                    <td colSpan={9} className="py-12 text-center text-[#757575]">
                       Tidak ada data obat yang cocok.
                     </td>
                   </tr>
@@ -447,27 +401,27 @@ export const StokScreen: React.FC = () => {
                         key={m.id}
                         className="group surface-row-hover transition-colors"
                       >
-                        <td className="py-3.5 px-5 font-semibold text-[#0F172A]">
+                        <td className="py-3.5 px-5 font-semibold text-[#1A1A1A]">
                           <div>{m.name}</div>
                           {m.barcode && (
-                            <div className="text-xs font-mono font-normal text-[#64748B]">
+                            <div className="text-xs font-mono font-normal text-[#757575]">
                               Barcode: {m.barcode}
                             </div>
                           )}
                         </td>
-                        <td className="py-3.5 px-3 text-xs text-[#334155]">
-                          <span className="font-semibold text-[#0F172A]">{m.category}</span> &bull; {m.unit}
+                        <td className="py-3.5 px-3 text-xs text-[#474747]">
+                          <span className="font-semibold text-[#1A1A1A]">{m.category}</span> &bull; {m.unit}
                         </td>
-                        <td className="py-3.5 px-3 text-xs text-[#64748B]">
+                        <td className="py-3.5 px-3 text-xs text-[#757575]">
                           {m.medicineType || '-'}
                         </td>
-                        <td className="py-3.5 px-3 text-right text-[#64748B] whitespace-nowrap tabular-nums">
+                        <td className="py-3.5 px-3 text-right text-[#757575] whitespace-nowrap tabular-nums">
                           {m.buyPrice > 0 ? formatIDR(m.buyPrice) : '-'}
                         </td>
-                        <td className="py-3.5 px-3 text-right font-display font-bold text-[#047857] whitespace-nowrap tabular-nums">
+                        <td className="py-3.5 px-3 text-right font-display font-bold text-[#15803D] whitespace-nowrap tabular-nums">
                           {m.sellPrice > 0 ? formatIDR(m.sellPrice) : '-'}
                         </td>
-                        <td className="py-3.5 px-3 text-right text-[#64748B] whitespace-nowrap tabular-nums">
+                        <td className="py-3.5 px-3 text-right text-[#757575] whitespace-nowrap tabular-nums">
                           {m.wholesalePrice > 0 ? formatIDR(m.wholesalePrice) : '-'}
                         </td>
                         <td className="py-3.5 px-3 whitespace-nowrap">
@@ -478,10 +432,10 @@ export const StokScreen: React.FC = () => {
                             <span
                               className={
                                 expDays !== null && expDays <= 0
-                                  ? 'text-[#DC2626] font-bold'
+                                  ? 'text-[#DB382C] font-bold'
                                   : expDays !== null && expDays <= 30
-                                  ? 'text-[#D97706] font-bold'
-                                  : 'text-[#334155]'
+                                  ? 'text-[#B85200] font-bold'
+                                  : 'text-[#474747]'
                               }
                             >
                               {formatDateID(m.expiryDate)}
@@ -496,7 +450,7 @@ export const StokScreen: React.FC = () => {
                             <button
                               type="button"
                               onClick={() => openEdit(m)}
-                              className="btn-press w-9 h-9 inline-flex items-center justify-center rounded-full hover:bg-[#0F172A]/[0.06] text-[#334155]"
+                              className="btn-press w-9 h-9 inline-flex items-center justify-center rounded-full hover:bg-[#1A1A1A]/[0.06] text-[#474747]"
                               title="Edit Obat"
                               aria-label={`Edit ${m.name}`}
                             >
@@ -514,7 +468,7 @@ export const StokScreen: React.FC = () => {
                                   { title: 'Hapus Obat', danger: true, confirmLabel: 'Hapus' }
                                 )
                               }
-                              className="btn-press w-9 h-9 inline-flex items-center justify-center rounded-full text-[#DC2626] hover:bg-[#EF4444]/[0.12]"
+                              className="btn-press w-9 h-9 inline-flex items-center justify-center rounded-full text-[#DB382C] hover:bg-[#EB3B2F]/[0.12]"
                               title="Hapus Obat"
                               aria-label={`Hapus ${m.name}`}
                             >
@@ -538,7 +492,7 @@ export const StokScreen: React.FC = () => {
             itemLabel="obat"
             onPrev={stokPager.prevPage}
             onNext={stokPager.nextPage}
-            className="border-t border-[#0F172A]/[0.06] bg-white/50"
+            className="border-t border-[#1A1A1A]/[0.06] bg-white/50"
           />
         </div>
       )}
@@ -551,21 +505,21 @@ export const StokScreen: React.FC = () => {
         panelClassName="p-6 max-h-[90dvh] overflow-y-auto overscroll-contain"
       >
         <div className="flex items-center justify-between mb-4">
-          <h2 id="med-modal-title" className="font-display text-lg font-extrabold text-[#0F172A]">
+          <h2 id="med-modal-title" className="font-display text-lg font-extrabold text-[#1A1A1A]">
             {editing ? 'Ubah Data Obat' : 'Tambah Obat Baru'}
           </h2>
           <button
             type="button"
             onClick={() => setShowModal(false)}
             aria-label="Tutup modal obat"
-            className="btn-press w-9 h-9 flex items-center justify-center rounded-full bg-[#0F172A]/[0.06] text-[#0F172A]"
+            className="btn-press w-9 h-9 flex items-center justify-center rounded-full bg-[#1A1A1A]/[0.06] text-[#1A1A1A]"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
         <form onSubmit={handleSave} className="space-y-3.5 text-sm">
           <div>
-            <label htmlFor="med-name" className="block text-xs font-bold text-[#334155] mb-1">
+            <label htmlFor="med-name" className="block text-xs font-bold text-[#474747] mb-1">
               Nama Obat *
             </label>
             <input
@@ -579,7 +533,7 @@ export const StokScreen: React.FC = () => {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="min-w-0">
-              <label htmlFor="med-cat" className="block text-xs font-bold text-[#334155] mb-1">
+              <label htmlFor="med-cat" className="block text-xs font-bold text-[#474747] mb-1">
                 Golongan
               </label>
               <select
@@ -599,7 +553,7 @@ export const StokScreen: React.FC = () => {
               </select>
             </div>
             <div className="min-w-0">
-              <label htmlFor="med-type" className="block text-xs font-bold text-[#334155] mb-1">
+              <label htmlFor="med-type" className="block text-xs font-bold text-[#474747] mb-1">
                 Jenis Obat
               </label>
               <select
@@ -620,7 +574,7 @@ export const StokScreen: React.FC = () => {
               </select>
             </div>
             <div className="min-w-0">
-              <label htmlFor="med-unit" className="block text-xs font-bold text-[#334155] mb-1">
+              <label htmlFor="med-unit" className="block text-xs font-bold text-[#474747] mb-1">
                 Satuan
               </label>
               <select
@@ -639,7 +593,7 @@ export const StokScreen: React.FC = () => {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="min-w-0">
-              <label htmlFor="med-buy" className="block text-xs font-bold text-[#334155] mb-1">
+              <label htmlFor="med-buy" className="block text-xs font-bold text-[#474747] mb-1">
                 Harga Beli (HPP)
               </label>
               <input
@@ -653,7 +607,7 @@ export const StokScreen: React.FC = () => {
               />
             </div>
             <div className="min-w-0">
-              <label htmlFor="med-sell" className="block text-xs font-bold text-[#334155] mb-1">
+              <label htmlFor="med-sell" className="block text-xs font-bold text-[#474747] mb-1">
                 Harga Jual Ecer
               </label>
               <input
@@ -667,7 +621,7 @@ export const StokScreen: React.FC = () => {
               />
             </div>
             <div className="min-w-0">
-              <label htmlFor="med-wholesale" className="block text-xs font-bold text-[#334155] mb-1">
+              <label htmlFor="med-wholesale" className="block text-xs font-bold text-[#474747] mb-1">
                 Harga Grosir
               </label>
               <input
@@ -683,7 +637,7 @@ export const StokScreen: React.FC = () => {
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="min-w-0">
-              <label htmlFor="med-stock" className="block text-xs font-bold text-[#334155] mb-1">
+              <label htmlFor="med-stock" className="block text-xs font-bold text-[#474747] mb-1">
                 Stok *
               </label>
               <input
@@ -698,7 +652,7 @@ export const StokScreen: React.FC = () => {
               />
             </div>
             <div className="min-w-0">
-              <label htmlFor="med-exp" className="block text-xs font-bold text-[#334155] mb-1">
+              <label htmlFor="med-exp" className="block text-xs font-bold text-[#474747] mb-1">
                 Tgl Kadaluarsa
               </label>
               <input

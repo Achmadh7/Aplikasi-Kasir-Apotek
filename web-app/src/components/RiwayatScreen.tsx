@@ -105,10 +105,10 @@ export const RiwayatScreen: React.FC = () => {
             key={m}
             className="coui-card p-5 space-y-1 min-w-0"
           >
-            <span className="text-xs font-semibold text-[#64748B]">
+            <span className="text-xs font-semibold text-[#757575]">
               Bulan Ini &bull; {m === 'Tunai' ? 'Cash' : m}
             </span>
-            <p className="font-display text-xl font-extrabold text-[#0F172A] tabular-nums">
+            <p className="font-display text-xl font-extrabold text-[#1A1A1A] tabular-nums">
               <AnimatedNumber value={monthByMethod[m]} format={formatIDR} />
             </p>
           </div>
@@ -117,8 +117,8 @@ export const RiwayatScreen: React.FC = () => {
 
       <div className="coui-card p-4 space-y-3 min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5 w-full sm:flex-1 sm:min-w-[220px] sm:max-w-xs rounded-full bg-white border border-[#0F172A]/[0.12] px-3.5 min-h-[42px] focus-within:border-[#059669]">
-            <Search className="w-4 h-4 text-[#64748B] shrink-0" aria-hidden="true" />
+          <div className="flex items-center gap-2.5 w-full sm:flex-1 sm:min-w-[220px] sm:max-w-xs rounded-full bg-white border border-[#1A1A1A]/[0.12] px-3.5 min-h-[42px] focus-within:border-[#16A34A]">
+            <Search className="w-4 h-4 text-[#757575] shrink-0" aria-hidden="true" />
             <input
               id="riwayat-search"
               type="text"
@@ -126,14 +126,14 @@ export const RiwayatScreen: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari no. struk atau nama obat..."
-              className="flex-1 min-w-0 bg-transparent text-xs text-[#0F172A] placeholder:text-[#64748B] focus:outline-none"
+              className="flex-1 min-w-0 bg-transparent text-xs text-[#1A1A1A] placeholder:text-[#757575] focus:outline-none"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Hapus pencarian struk"
-                className="btn-press w-7 h-7 flex items-center justify-center rounded-full text-[#64748B] hover:text-[#0F172A] hover:bg-[#0F172A]/[0.06]"
+                className="btn-press w-7 h-7 flex items-center justify-center rounded-full text-[#757575] hover:text-[#1A1A1A] hover:bg-[#1A1A1A]/[0.06]"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -154,11 +154,11 @@ export const RiwayatScreen: React.FC = () => {
           />
         </div>
 
-        <div className="pt-2.5 border-t border-[#0F172A]/[0.06] flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
+        <div className="pt-2.5 border-t border-[#1A1A1A]/[0.06] flex flex-wrap items-center justify-between gap-2 text-xs text-[#757575]">
           <span>
-            Menampilkan <strong className="text-[#0F172A]">{filtered.length}</strong> transaksi ({activePillLabel})
+            Menampilkan <strong className="text-[#1A1A1A]">{filtered.length}</strong> transaksi ({activePillLabel})
           </span>
-          <span className="font-display font-extrabold text-sm text-[#047857] tabular-nums">
+          <span className="font-display font-extrabold text-sm text-[#15803D] tabular-nums">
             {formatIDR(filteredTotal)}
           </span>
         </div>
@@ -167,7 +167,7 @@ export const RiwayatScreen: React.FC = () => {
       <div className="space-y-3 min-w-0">
         {filtered.length === 0 ? (
           <div className="coui-card p-12 text-center space-y-3">
-            <p className="text-sm font-semibold text-[#0F172A]">
+            <p className="text-sm font-semibold text-[#1A1A1A]">
               {sales.length === 0
                 ? 'Belum ada riwayat transaksi penjualan.'
                 : 'Tidak ada struk yang cocok dengan filter atau pencarian.'}
@@ -202,24 +202,24 @@ export const RiwayatScreen: React.FC = () => {
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
-                      <span className="font-mono font-semibold text-sm text-[#0F172A]">{s.invoiceNo}</span>
+                      <span className="font-mono font-semibold text-sm text-[#1A1A1A]">{s.invoiceNo}</span>
                       <CapsuleBadge tone={methodTone}>
                         {s.paymentMethod === 'Tunai' ? 'Cash' : s.paymentMethod}
                       </CapsuleBadge>
-                      <span className="text-xs text-[#64748B]">
+                      <span className="text-xs text-[#757575]">
                         {formatDateTimeID(s.createdAt)}
                       </span>
                     </div>
-                    <p className="text-xs text-[#64748B] mt-1 break-words">
+                    <p className="text-xs text-[#757575] mt-1 break-words">
                       {its.map((i) => `${i.medicineName} (${i.qty})`).join(', ')}
                     </p>
                   </div>
                   <div className="flex items-center gap-3 shrink-0 ml-auto">
                     <div className="text-right">
-                      <p className="font-display font-extrabold text-base text-[#047857] tabular-nums">
+                      <p className="font-display font-extrabold text-base text-[#15803D] tabular-nums">
                         {formatIDR(s.total)}
                       </p>
-                      <p className="text-xs text-[#64748B] tabular-nums">
+                      <p className="text-xs text-[#757575] tabular-nums">
                         Bayar: {formatIDR(s.amountPaid)} &bull; Kembali:{' '}
                         {formatIDR(s.changeAmount)}
                       </p>
