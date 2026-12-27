@@ -11,7 +11,12 @@ import {
   sanitizeHeldCart,
   saveHeldTransactions,
 } from '../src/kasirDrafts.ts';
-import { parseMedicineSpreadsheet, sanitizeExcelCellValue } from '../src/excel.ts';
+import {
+  buildPbfExportData,
+  buildSupplierExportRows,
+  parseMedicineSpreadsheet,
+  sanitizeExcelCellValue,
+} from '../src/excel.ts';
 import {
   DELTA_OVERLAP_MS,
   REALTIME_MEDICINE_OVERLAP_MS,
@@ -1685,3 +1690,166 @@ test('getTimestampMs and isExpiryOnOrBeforeKey parse valid dates accurately and 
   assert.equal(isExpiryOnOrBeforeKey('   ', '2027-01-23'), false);
   assert.equal(isExpiryOnOrBeforeKey(null, '2027-01-23'), false);
 });
+
+test('buildPbfExportData and buildSupplierExportRows build sorted recap sheets and skip deleted rows', () => {
+  const purchases = [
+    {
+      id: 1,
+      remoteId: 'pbf-1',
+      updatedAt: 100,
+      terhapus: false,
+      pbfName: 'PT Enseval',
+      invoiceNo: 'INV-001',
+      date: '2026-12-10T08:00:00+07:00',
+      total: 111000,
+      ppn: 11000,
+      paymentType: 'CASH',
+      dueDate: '',
+      createdAt: '2026-12-10T08:00:00+07:00',
+    },
+    {
+      id: 2,
+      remoteId: 'pbf-2',
+      updatedAt: 200,
+      terhapus: false,
+      pbfName: 'pt enseval ',
+      invoiceNo: 'INV-002',
+      date: '2026-12-20',
+      total: 250000,
+      ppn: 0,
+      paymentType: 'KREDIT',
+      dueDate: '2027-01-20',
+      createdAt: '2026-12-20T09:00:00+07:00',
+    },
+    {
+      id: 3,
+      remoteId: 'pbf-3',
+      updatedAt: 300,
+      terhapus: false,
+      pbfName: 'PT Kimia Farma',
+      invoiceNo: 'KF-01',
+      date: '2026-12-15',
+      total: 80000,
+      ppn: 5000,
+      paymentType: 'CASH',
+      dueDate: '',
+      createdAt: '2026-12-15T10:00:00+07:00',
+    },
+    {
+      id: 4,
+      remoteId: 'pbf-del',
+      updatedAt: 400,
+      terhapus: true,
+      pbfName: 'PT Terhapus',
+      invoiceNo: 'DEL-1',
+      date: '2026-12-25',
+      total: 999999,
+      ppn: 0,
+      paymentType: 'KREDIT',
+      dueDate: '2027-01-01',
+      createdAt: '2026-12-25T10:00:00+07:00',
+    },
+  ];
+  const purchaseItems = [
+    {
+      id: 10,
+      purchaseId: 1,
+      purchaseRemoteId: 'pbf-1',
+      remoteId: 'pi-10',
+      updatedAt: 100,
+      terhapus: false,
+      medicineName: 'Paracetamol 500mg',
+      qty: 10,
+      unit: 'Strip',
+      buyPrice: 4000,
+      subtotal: 40000,
+    },
+    {
+      id: 11,
+      purchaseId: 1,
+      purchaseRemoteId: 'pbf-1',
+      remoteId: 'pi-11',
+      updatedAt: 100,
+      terhapus: false,
+      medicineName: 'Amoxicillin 500mg',
+      qty: 12,
+      unit: 'Strip',
+      buyPrice: 5000,
+      subtotal: 60000,
+    },
+    {
+      id: 12,
+      purchaseId: 2,
+      purchaseRemoteId: 'pbf-2',
+      remoteId: 'pi-12',
+      updatedAt: 200,
+      terhapus: false,
+      medicineName: 'Vitamin C',
+      qty: 50,
+      unit: 'Box',
+      buyPrice: 5000,
+      subtotal: 250000,
+    },
+    {
+      id: 13,
+      purchaseId: 2,
+      purchaseRemoteId: 'pbf-2',
+      remoteId: 'pi-13',
+      updatedAt: 201,
+      terhapus: true,
+      medicineName: 'Obat Dihapus',
+      qty: 1,
+      unit: 'Box',
+      buyPrice: 1000,
+      subtotal: 1000,
+    },
+  ];
+
+  const { invoiceRows, itemRows, supplierRows } = buildPbfExportData(purchases, purchaseItems);
+  assert.equal(invoiceRows.length, 3);
+  assert.deepEqual(
+    invoiceRows.map((r) => r['No. Faktur']),
+    ['INV-002', 'KF-01', 'INV-001']
+  );
+  // Invoice with no item rows falls back to total - ppn
+  assert.equal(invoiceRows[1]['Subtotal (Rp)'], 75000);
+  assert.equal(invoiceRows[1]['Jumlah Item'], 0);
+  // Invoice with active items uses summed item subtotals
+  assert.equal(invoiceRows[2]['Tanggal Beli'], '2026-12-10');
+  assert.equal(invoiceRows[2]['Subtotal (Rp)'], 100000);
+  assert.equal(invoiceRows[2]['PPN (Rp)'], 11000);
+  assert.equal(invoiceRows[2]['Total Faktur (Rp)'], 111000);
+  assert.equal(invoiceRows[2]['Jumlah Item'], 2);
+
+  assert.equal(itemRows.length, 3);
+  assert.deepEqual(
+    itemRows.map((r) => r['Nama Obat']),
+    ['Vitamin C', 'Paracetamol 500mg', 'Amoxicillin 500mg']
+  );
+
+  // Case-insensitive trimmed grouping across PT Enseval & pt enseval
+  assert.equal(supplierRows.length, 2);
+  assert.deepEqual(supplierRows[0], {
+    'Nama PBF': 'pt enseval',
+    'Jumlah Faktur': 2,
+    'Faktur Tunai': 1,
+    'Faktur Kredit': 1,
+    'Total Kredit (Rp)': 250000,
+    'Total PPN (Rp)': 11000,
+    'Total Belanja (Rp)': 361000,
+  });
+  assert.equal(supplierRows[1]['Nama PBF'], 'PT Kimia Farma');
+  assert.equal(supplierRows[1]['Total Belanja (Rp)'], 80000);
+
+  const suppliers = [
+    { id: 1, remoteId: 's-1', updatedAt: 1, terhapus: false, name: 'PT Enseval', contact: '0812', createdAt: '' },
+    { id: 2, remoteId: 's-2', updatedAt: 1, terhapus: false, name: 'PT Baru', contact: '', createdAt: '' },
+    { id: 3, remoteId: 's-3', updatedAt: 1, terhapus: true, name: 'PT Lama', contact: '0800', createdAt: '' },
+  ];
+  const supRows = buildSupplierExportRows(suppliers, purchases);
+  assert.deepEqual(supRows, [
+    { 'Nama Supplier': 'PT Baru', 'Kontak / WhatsApp': '', 'Jumlah Faktur': 0, 'Total Belanja (Rp)': 0 },
+    { 'Nama Supplier': 'PT Enseval', 'Kontak / WhatsApp': '0812', 'Jumlah Faktur': 2, 'Total Belanja (Rp)': 361000 },
+  ]);
+});
+

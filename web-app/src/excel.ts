@@ -1,4 +1,5 @@
 import type * as XLSX from 'xlsx-js-style';
+import type { Purchase, PurchaseItem, Supplier } from './types';
 
 export interface ExportXlsxOptions {
   title?: string;
@@ -9,6 +10,12 @@ export interface ExportXlsxOptions {
   percentColumns?: string[];
   totalRatioColumns?: Record<string, [string, string]>;
   totalLabelColumn?: string;
+}
+
+export interface WorkbookSheetSpec {
+  sheetName: string;
+  rows: Record<string, string | number>[];
+  options?: ExportXlsxOptions;
 }
 
 const THIN_BORDER = {
@@ -28,20 +35,18 @@ export function sanitizeExcelCellValue(val: string | number): string | number {
   return /^\s*[=+\-@\t\r]/.test(val) ? `'${val}` : val;
 }
 
-export async function exportRowsToXlsx(
-  filename: string,
+function appendStyledSheet(
+  XLSX: typeof import('xlsx-js-style'),
+  wb: XLSX.WorkBook,
   sheetName: string,
   rows: Record<string, string | number>[],
   options?: ExportXlsxOptions
-): Promise<void> {
-  const XLSX = await loadXlsx();
-  const wb = XLSX.utils.book_new();
+): void {
   if (rows.length === 0) {
     const ws = XLSX.utils.aoa_to_sheet(
       options?.title ? [[options.title], [options.subtitle ?? '']] : []
     );
     XLSX.utils.book_append_sheet(wb, ws, sheetName);
-    XLSX.writeFile(wb, filename);
     return;
   }
 
@@ -256,7 +261,181 @@ export async function exportRowsToXlsx(
   });
 
   XLSX.utils.book_append_sheet(wb, ws, sheetName);
+}
+
+export async function exportSheetsToXlsx(
+  filename: string,
+  sheets: WorkbookSheetSpec[]
+): Promise<void> {
+  const XLSX = await loadXlsx();
+  const wb = XLSX.utils.book_new();
+  for (const sheet of sheets) {
+    appendStyledSheet(XLSX, wb, sheet.sheetName, sheet.rows, sheet.options);
+  }
   XLSX.writeFile(wb, filename);
+}
+
+export async function exportRowsToXlsx(
+  filename: string,
+  sheetName: string,
+  rows: Record<string, string | number>[],
+  options?: ExportXlsxOptions
+): Promise<void> {
+  return exportSheetsToXlsx(filename, [{ sheetName, rows, options }]);
+}
+
+export interface PbfExportData {
+  invoiceRows: Record<string, string | number>[];
+  itemRows: Record<string, string | number>[];
+  supplierRows: Record<string, string | number>[];
+}
+
+const normalizeDateKey = (raw?: string | null): string => {
+  const s = (raw || '').trim().slice(0, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : (raw || '').trim();
+};
+
+export function buildPbfExportData(
+  purchases: Purchase[],
+  purchaseItems: PurchaseItem[]
+): PbfExportData {
+  const activePurchases = purchases
+    .filter((p) => !p.terhapus)
+    .slice()
+    .sort((a, b) => {
+      const da = normalizeDateKey(a.date);
+      const db = normalizeDateKey(b.date);
+      if (da !== db) return db.localeCompare(da);
+      return b.id - a.id;
+    });
+
+  const itemsByPurchase = new Map<number, PurchaseItem[]>();
+  for (const it of purchaseItems) {
+    if (it.terhapus) continue;
+    const arr = itemsByPurchase.get(it.purchaseId);
+    if (arr) arr.push(it);
+    else itemsByPurchase.set(it.purchaseId, [it]);
+  }
+
+  const invoiceRows: Record<string, string | number>[] = [];
+  const itemRows: Record<string, string | number>[] = [];
+  const supplierAgg = new Map<
+    string,
+    {
+      name: string;
+      invoiceCount: number;
+      cashCount: number;
+      creditCount: number;
+      creditTotal: number;
+      totalPpn: number;
+      totalSpend: number;
+    }
+  >();
+
+  for (const p of activePurchases) {
+    const pItems = itemsByPurchase.get(p.id) || [];
+    const dateKey = normalizeDateKey(p.date);
+    const dueKey = p.paymentType === 'KREDIT' ? normalizeDateKey(p.dueDate) : '';
+    const ppn = Math.round(p.ppn || 0);
+    const total = Math.round(p.total || 0);
+    const subtotal =
+      pItems.length > 0
+        ? pItems.reduce((sum, it) => sum + Math.round(it.subtotal || 0), 0)
+        : Math.max(0, total - ppn);
+
+    invoiceRows.push({
+      'Tanggal Beli': dateKey,
+      'No. Faktur': p.invoiceNo || '',
+      'Nama PBF': p.pbfName,
+      Pembayaran: p.paymentType,
+      'Jatuh Tempo': dueKey,
+      'Jumlah Item': pItems.length,
+      'Subtotal (Rp)': subtotal,
+      'PPN (Rp)': ppn,
+      'Total Faktur (Rp)': total,
+    });
+
+    for (const it of pItems) {
+      itemRows.push({
+        'Tanggal Beli': dateKey,
+        'No. Faktur': p.invoiceNo || '',
+        'Nama PBF': p.pbfName,
+        Pembayaran: p.paymentType,
+        'Nama Obat': it.medicineName,
+        Qty: Math.round(it.qty || 0),
+        Satuan: it.unit || '',
+        'Harga Beli (Rp)': Math.round(it.buyPrice || 0),
+        'Subtotal (Rp)': Math.round(it.subtotal || 0),
+      });
+    }
+
+    const supKey = p.pbfName.trim().toLowerCase();
+    const cur = supplierAgg.get(supKey) || {
+      name: p.pbfName.trim() || p.pbfName,
+      invoiceCount: 0,
+      cashCount: 0,
+      creditCount: 0,
+      creditTotal: 0,
+      totalPpn: 0,
+      totalSpend: 0,
+    };
+    cur.invoiceCount += 1;
+    if (p.paymentType === 'KREDIT') {
+      cur.creditCount += 1;
+      cur.creditTotal += total;
+    } else {
+      cur.cashCount += 1;
+    }
+    cur.totalPpn += ppn;
+    cur.totalSpend += total;
+    supplierAgg.set(supKey, cur);
+  }
+
+  const supplierRows = Array.from(supplierAgg.values())
+    .sort((a, b) => b.totalSpend - a.totalSpend || a.name.localeCompare(b.name, 'id-ID'))
+    .map((s) => ({
+      'Nama PBF': s.name,
+      'Jumlah Faktur': s.invoiceCount,
+      'Faktur Tunai': s.cashCount,
+      'Faktur Kredit': s.creditCount,
+      'Total Kredit (Rp)': s.creditTotal,
+      'Total PPN (Rp)': s.totalPpn,
+      'Total Belanja (Rp)': s.totalSpend,
+    }));
+
+  return { invoiceRows, itemRows, supplierRows };
+}
+
+export function buildSupplierExportRows(
+  suppliers: Supplier[],
+  purchases: Purchase[]
+): Record<string, string | number>[] {
+  const agg = new Map<string, { invoiceCount: number; totalSpend: number }>();
+  for (const p of purchases) {
+    if (p.terhapus) continue;
+    const key = p.pbfName.trim().toLowerCase();
+    const cur = agg.get(key) || { invoiceCount: 0, totalSpend: 0 };
+    cur.invoiceCount += 1;
+    cur.totalSpend += Math.round(p.total || 0);
+    agg.set(key, cur);
+  }
+
+  return suppliers
+    .filter((s) => !s.terhapus)
+    .slice()
+    .sort((a, b) => a.name.localeCompare(b.name, 'id-ID'))
+    .map((s) => {
+      const stats = agg.get(s.name.trim().toLowerCase()) || {
+        invoiceCount: 0,
+        totalSpend: 0,
+      };
+      return {
+        'Nama Supplier': s.name,
+        'Kontak / WhatsApp': s.contact || '',
+        'Jumlah Faktur': stats.invoiceCount,
+        'Total Belanja (Rp)': stats.totalSpend,
+      };
+    });
 }
 
 export async function exportMedicineTemplateXlsx(

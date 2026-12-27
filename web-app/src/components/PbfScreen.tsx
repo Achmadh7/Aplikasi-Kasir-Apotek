@@ -11,12 +11,19 @@ import {
   parseThousandID,
   dayKeyID,
   formatDateID,
+  formatLocaleDateTimeWIB,
   dueDaysLeft,
 } from '../types';
+import {
+  exportSheetsToXlsx,
+  exportRowsToXlsx,
+  buildPbfExportData,
+  buildSupplierExportRows,
+} from '../excel';
 import { ModalShell, PageHeader } from './ScreenShared';
 import { CapsuleBadge, LiquidSegmentedControl } from './CouiPrimitives';
 import { useProgressiveList, ListPaginationFooter } from './ProgressiveList';
-import { Trash2, Pencil, CheckCircle, X } from 'lucide-react';
+import { Trash2, Pencil, CheckCircle, X, Download } from 'lucide-react';
 
 interface PbfItemDraft {
   medicineName: string;
@@ -251,22 +258,117 @@ export const PbfScreen: React.FC = () => {
     return sub + parseThousandID(editPpn);
   }, [editItems, editPpn]);
 
+  const [exporting, setExporting] = useState(false);
+
+  const handleExportExcel = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const today = dayKeyID();
+      const printedAt = formatLocaleDateTimeWIB();
+      if (tab === 'FAKTUR') {
+        if (purchases.length === 0) {
+          notify('Belum ada faktur PBF untuk diekspor', 'info');
+          return;
+        }
+        const { invoiceRows, itemRows, supplierRows } = buildPbfExportData(
+          purchases,
+          purchaseItems
+        );
+        const creditCount = purchases.filter((p) => p.paymentType === 'KREDIT').length;
+        await exportSheetsToXlsx(`rekap-faktur-pbf-${today}.xlsx`, [
+          {
+            sheetName: 'Rekap Faktur',
+            rows: invoiceRows,
+            options: {
+              title: 'APOTEK LESTARI - REKAP FAKTUR PBF',
+              subtitle: `Dicetak: ${printedAt} | Total Faktur: ${invoiceRows.length} | Kredit Aktif: ${creditCount}`,
+              currencyColumns: ['Subtotal (Rp)', 'PPN (Rp)', 'Total Faktur (Rp)'],
+              sumColumns: ['Jumlah Item', 'Subtotal (Rp)', 'PPN (Rp)', 'Total Faktur (Rp)'],
+            },
+          },
+          {
+            sheetName: 'Detail Item PBF',
+            rows: itemRows,
+            options: {
+              title: 'APOTEK LESTARI - DETAIL ITEM PEMBELIAN PBF',
+              subtitle: `Dicetak: ${printedAt} | Total Baris Item: ${itemRows.length}`,
+              currencyColumns: ['Harga Beli (Rp)', 'Subtotal (Rp)'],
+              sumColumns: ['Qty', 'Subtotal (Rp)'],
+            },
+          },
+          {
+            sheetName: 'Rekap per Supplier',
+            rows: supplierRows,
+            options: {
+              title: 'APOTEK LESTARI - REKAP BELANJA PER SUPPLIER (PBF)',
+              subtitle: `Dicetak: ${printedAt} | Total Supplier Bertransaksi: ${supplierRows.length}`,
+              currencyColumns: ['Total Kredit (Rp)', 'Total PPN (Rp)', 'Total Belanja (Rp)'],
+              sumColumns: [
+                'Jumlah Faktur',
+                'Faktur Tunai',
+                'Faktur Kredit',
+                'Total Kredit (Rp)',
+                'Total PPN (Rp)',
+                'Total Belanja (Rp)',
+              ],
+            },
+          },
+        ]);
+        notify('Rekap Faktur PBF diekspor ke Excel', 'success');
+      } else {
+        if (suppliers.length === 0) {
+          notify('Belum ada daftar supplier untuk diekspor', 'info');
+          return;
+        }
+        const rows = buildSupplierExportRows(suppliers, purchases);
+        await exportRowsToXlsx(
+          `daftar-supplier-pbf-${today}.xlsx`,
+          'Daftar Supplier',
+          rows,
+          {
+            title: 'APOTEK LESTARI - DAFTAR SUPPLIER (PBF)',
+            subtitle: `Dicetak: ${printedAt} | Total Supplier: ${rows.length}`,
+            currencyColumns: ['Total Belanja (Rp)'],
+            sumColumns: ['Jumlah Faktur', 'Total Belanja (Rp)'],
+          }
+        );
+        notify('Daftar Supplier diekspor ke Excel', 'success');
+      }
+    } catch (err: any) {
+      notify('Gagal mengekspor Excel: ' + (err?.message || 'Terjadi kesalahan'), 'error');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <PageHeader
         title="Faktur PBF & Daftar Supplier"
         subtitle="Catatan belanja PBF (Tunai/Kredit), pengingat jatuh tempo, dan kontak supplier"
         action={
-          <LiquidSegmentedControl
-            compact
-            ariaLabel="Kategori halaman PBF"
-            value={tab}
-            onChange={setTab}
-            options={[
-              { id: 'FAKTUR', label: 'Faktur PBF', badge: purchases.length },
-              { id: 'PEMASOK', label: 'Supplier', badge: suppliers.length },
-            ]}
-          />
+          <>
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              disabled={exporting}
+              className="btn-press coui-btn-soft min-h-[42px] px-3.5 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 disabled:opacity-60"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              {exporting ? 'Mengekspor...' : 'Ekspor Excel'}
+            </button>
+            <LiquidSegmentedControl
+              compact
+              ariaLabel="Kategori halaman PBF"
+              value={tab}
+              onChange={setTab}
+              options={[
+                { id: 'FAKTUR', label: 'Faktur PBF', badge: purchases.length },
+                { id: 'PEMASOK', label: 'Supplier', badge: suppliers.length },
+              ]}
+            />
+          </>
         }
       />
 
